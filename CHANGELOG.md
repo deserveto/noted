@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve competing attachment changes for review whether a shared note updates live or changes while you save.
+
 - Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.
 - Standardized app typography on DM Sans.
 - Fixed shared-note previews asking signed-in users to sign in again or reloading after a brief loss of focus, such as when tapping a picture-in-picture window on Android.

@@ -10,6 +10,8 @@ import 'package:noted/models/note_model.dart';
 import 'package:noted/repositories/note_repository.dart';
 import 'package:noted/services/offline_note_store.dart';
 
+import 'support/draft_attachment_cases.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const uid = '11111111-1111-4111-8111-111111111111';
@@ -39,6 +41,114 @@ void main() {
           'created_at': '2026-01-01T00:00:00Z'
         },
       }));
+
+  for (final scenario in draftAttachmentCases) {
+    test('rejected revision reconciles ${scenario.name}', () async {
+      final original = base.copyWith(
+        userId: 'owner',
+        liveMemberIds: [uid],
+        liveRoles: {uid: 'edit'},
+        isFavorite: true,
+        revision: 3,
+        attachments: scenario.base,
+      );
+      final local = original.copyWith(
+        isFavorite: false,
+        attachments: scenario.local,
+      );
+      final remote =
+          original.copyWith(revision: 4, attachments: scenario.remote);
+      final requests = <Map<String, dynamic>>[];
+      final client = SupabaseClient('https://example.invalid', 'fake',
+          httpClient: MockClient((request) async {
+        expect(request.url.path, endsWith('/rpc/commit_note_revision'));
+        final params = jsonDecode(request.body) as Map<String, dynamic>;
+        requests.add(params);
+        final result = requests.length == 1
+            ? {'committed': false, 'remote': remote.toMap()}
+            : {
+                'committed': true,
+                'note': {
+                  ...remote.toMap(),
+                  'revision': 5,
+                  'attachments': params['p_attachments'],
+                },
+              };
+        return http.Response(jsonEncode(result), 200,
+            request: request, headers: {'content-type': 'application/json'});
+      }));
+      addTearDown(client.dispose);
+      await authenticate(client);
+
+      final save =
+          NoteRepository(client: client).saveCollaborative(local, original);
+      if (scenario.merged == null) {
+        await expectLater(
+          save,
+          throwsA(isA<NoteConflictException>().having(
+            (error) => error.currentNote.attachments,
+            'latest attachments',
+            scenario.remote,
+          )),
+        );
+        expect(requests, hasLength(1));
+      } else {
+        final saved = await save;
+        expect(requests, hasLength(2));
+        expect(requests.last['p_expected_revision'], 4);
+        expect(requests.last['p_attachments'], scenario.merged);
+        expect(requests.last['p_is_favorite'], isTrue);
+        expect(saved.attachments, scenario.merged);
+        expect(saved.revision, 5);
+        expect(saved.isFavorite, isFalse);
+      }
+      expect(requests.first['p_expected_revision'], 3);
+      expect(requests.first['p_attachments'], scenario.local);
+    });
+  }
+
+  test('replay keeps a media draft queued after a competing removal', () async {
+    final original = base.copyWith(attachments: [baseAttachment]);
+    final local = original.copyWith(attachments: [localAttachmentEdit]);
+    final remote = original.copyWith(revision: 1, attachments: []);
+    var requestCount = 0;
+    final client = SupabaseClient('https://example.invalid', 'fake',
+        httpClient: MockClient((request) async {
+      requestCount++;
+      expect(request.url.path, endsWith('/rpc/commit_note_revision'));
+      return http.Response(
+        jsonEncode({'committed': false, 'remote': remote.toMap()}),
+        200,
+        request: request,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+    addTearDown(client.dispose);
+    await authenticate(client);
+    await store.enqueue(
+        uid,
+        PendingNoteOperation(
+          opId: 'op1',
+          kind: PendingNoteOpKind.saveCollaborative,
+          noteId: original.noteId,
+          queuedAt: DateTime.utc(2026),
+          local: local,
+          base: original,
+        ));
+
+    await expectLater(
+      NoteRepository(client: client).flushOfflineOutbox(uid),
+      throwsA(isA<OfflineSyncException>().having(
+        (error) => error.cause,
+        'cause',
+        isA<NoteConflictException>(),
+      )),
+    );
+    expect(requestCount, 1);
+    final pending = (await store.loadOutbox(uid)).single;
+    expect(pending.local!.attachments, local.attachments);
+    expect(pending.base!.attachments, original.attachments);
+  });
 
   test('open note shows its queued draft while offline', () async {
     final client = SupabaseClient('https://example.invalid', 'fake',
