@@ -1,0 +1,10 @@
+[
+  {
+    "type": "fixed",
+    "text": "Shared note previews no longer ask signed-in users to sign in again or reload after a brief interruption, such as tapping a picture-in-picture window."
+  },
+  {
+    "type": "fixed",
+    "text": "The recording timer in the welcome tour stays on one line."
+  }
+]

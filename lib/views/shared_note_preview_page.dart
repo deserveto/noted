@@ -26,21 +26,26 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
     with WidgetsBindingObserver {
   Stream<NoteModel?>? _stream;
   String? _uid;
-  bool _foreground = true;
+  late AppLifecycleState _lifecycleState;
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    _lifecycleState =
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     setState(() {
-      _foreground = state == AppLifecycleState.resumed;
-      _stream = null;
-      _generation++;
+      _lifecycleState = state;
+      // A system overlay can take focus without sending the app to the background.
+      if (state != AppLifecycleState.resumed &&
+          state != AppLifecycleState.inactive) {
+        _resetStream();
+      }
     });
   }
 
@@ -50,74 +55,86 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
     super.dispose();
   }
 
+  void _resetStream() {
+    _stream = null;
+    _generation++;
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = context.watch<AuthViewModel>().user?.uid;
     if (_uid != uid) {
       _uid = uid;
-      _stream = null;
-      _generation++;
+      _resetStream();
     }
-    if (_foreground && uid != null) {
+    if (_lifecycleState == AppLifecycleState.resumed && uid != null) {
       _stream ??=
           context.read<NoteViewModel>().watchSharedPreview(widget.noteId);
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Shared note preview')),
-      body: !_foreground || uid == null
-          ? const Center(
-              child: Text('Preview unavailable. Sign in to continue.'))
-          : StreamBuilder<NoteModel?>(
-              key: ValueKey(_generation),
-              stream: _stream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                      child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: InlineError('Couldn’t load this shared note.',
-                        onRetry: () => setState(() {
-                              _stream = null;
-                              _generation++;
-                            })),
-                  ));
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                      child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading shared note'));
-                }
-                final note = snapshot.data;
-                if (note == null ||
-                    note.deletedAt != null ||
-                    !note.pendingSharedWithUserIds.contains(uid)) {
-                  return const Center(
-                      child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('This shared note is no longer available.'),
-                  ));
-                }
-                return Column(children: [
-                  Expanded(
-                      child: _SharedDocument(
-                          key: ValueKey(note.content), note: note)),
-                  SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: PendingShareActions(
-                          noteId: note.noteId,
-                          onResolved: () {
-                            if (mounted &&
-                                ModalRoute.of(context)?.isCurrent == true) {
-                              Navigator.pop(context);
-                            }
-                          },
-                        ),
-                      )),
-                ]);
-              },
-            ),
+      body: _buildBody(uid),
+    );
+  }
+
+  Widget _buildBody(String? uid) {
+    if (uid == null) {
+      return const Center(
+          child: Text('Preview unavailable. Sign in to continue.'));
+    }
+    if (_stream == null) return const SizedBox.shrink();
+
+    return Visibility(
+      visible: _lifecycleState == AppLifecycleState.resumed,
+      maintainState: true,
+      child: StreamBuilder<NoteModel?>(
+        key: ValueKey(_generation),
+        stream: _stream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+                child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: InlineError('Couldn’t load this shared note.',
+                  onRetry: () => setState(_resetStream)),
+            ));
+          }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+                child: CircularProgressIndicator(
+                    semanticsLabel: 'Loading shared note'));
+          }
+          final note = snapshot.data;
+          if (note == null ||
+              note.deletedAt != null ||
+              !note.pendingSharedWithUserIds.contains(uid)) {
+            return const Center(
+                child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('This shared note is no longer available.'),
+            ));
+          }
+          return Column(children: [
+            Expanded(
+                child:
+                    _SharedDocument(key: ValueKey(note.content), note: note)),
+            SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: PendingShareActions(
+                    noteId: note.noteId,
+                    onResolved: () {
+                      if (mounted &&
+                          ModalRoute.of(context)?.isCurrent == true) {
+                        Navigator.pop(context);
+                      }
+                    },
+                  ),
+                )),
+          ]);
+        },
+      ),
     );
   }
 }

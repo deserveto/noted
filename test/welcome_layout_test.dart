@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -143,6 +144,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.binding.transientCallbackCount, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('capture timer keeps all digits on one line', (tester) async {
+    await _mount(tester, width: 360, reduced: false);
+    await tester.pump(const Duration(seconds: 1));
+
+    const value = '0:00';
+    final timer = tester.renderObject<RenderParagraph>(find.text(value));
+    final boxes = timer.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: value.length),
+    );
+    expect(boxes, hasLength(1));
+    expect(timer.size.width,
+        closeTo(timer.getMaxIntrinsicWidth(double.infinity), .01));
   });
 
   testWidgets('animated scenes can complete their loops without layout errors',
