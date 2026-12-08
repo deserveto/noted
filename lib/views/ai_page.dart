@@ -396,8 +396,7 @@ class _AiPageState extends State<AiPage> {
                                           height: 1.5))))
                           : m['stopped'] == true
                               ? Text('Stopped. Nothing was written.',
-                                  style: theme.textTheme.bodySmall
-                                      ?.copyWith(fontStyle: FontStyle.italic))
+                                  style: theme.textTheme.bodySmall)
                               : _answer(context, m, notes)),
                 if (_busy)
                   const Padding(

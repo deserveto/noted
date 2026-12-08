@@ -76,21 +76,7 @@ class HomePage extends StatelessWidget {
                       letterSpacing: .96)),
               const SizedBox(height: 8),
               Text.rich(
-                  TextSpan(
-                      text: first.isEmpty ? '$greet.' : '$greet, ',
-                      children: [
-                        if (first.isNotEmpty)
-                          TextSpan(
-                              text: '$first.',
-                              style: TextStyle(
-                                  fontFamily: 'Newsreader',
-                                  fontVariations: const [
-                                    FontVariation('opsz', 32)
-                                  ],
-                                  fontStyle: FontStyle.italic,
-                                  fontWeight: FontWeight.w400,
-                                  color: theme.colorScheme.primary))
-                      ]),
+                  TextSpan(text: first.isEmpty ? '$greet.' : '$greet, $first.'),
                   style: theme.textTheme.headlineMedium),
               const SizedBox(height: 8),
               Text('Pick up where you left off.',

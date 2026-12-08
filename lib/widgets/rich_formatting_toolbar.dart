@@ -93,7 +93,7 @@ class RichFormattingToolbar extends StatelessWidget {
                     'Italic',
                     const Text('I',
                         style: TextStyle(
-                            fontFamily: 'Newsreader',
+                            fontFamily: 'DM Sans',
                             fontStyle: FontStyle.italic,
                             fontSize: 18)),
                     () => _toggle(q.Attribute.italic),

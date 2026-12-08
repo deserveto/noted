@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/note_model.dart';
 import '../utils/document_codec.dart';
 import '../utils/note_image_document.dart';
+import '../utils/note_text_style.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../widgets/note_attachments.dart';
@@ -179,6 +180,7 @@ class _SharedDocumentState extends State<_SharedDocument> {
           quill.QuillEditor.basic(
               controller: controller,
               config: const quill.QuillEditorConfig(
+                customStyleBuilder: noteTextStyle,
                 scrollable: false,
                 showCursor: false,
                 enableInteractiveSelection: false,

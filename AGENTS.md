@@ -17,7 +17,7 @@ The repository is a git repo (remote: `https://github.com/deserveto/noted.git`, 
 - **Private Media**: images, doodles, voice memos, and avatars stored in private Supabase Storage buckets (`note-media`, `avatars`) with `noted-media://` URIs resolved to short-lived signed URLs (`MediaUrlResolver`) and copied independently on share/duplication.
 - **Noted AI**: scoped note retrieval, source validation, structured blocks, cancellation, feedback, and chat history via the `noted-ai` Edge Function (OpenRouter `openrouter/free` default, configurable OpenAI-compatible adapter).
 - **Connections & Activity**: email connection requests, Resend email invitations, activity feed (`notifications`), quiet hours, and Sunday weekly recaps (`scheduled-maintenance`).
-- **Theme, Accessibility & Navigation**: light/dark/system themes (`AppColors`, `AppTheme`), DM Sans + Newsreader italic typography, App Lock (`AppLockGate`), and 5-tab shell (Home, Notes, AI, Connections, Profile).
+- **Theme, Accessibility & Navigation**: light/dark/system themes (`AppColors`, `AppTheme`), DM Sans typography, App Lock (`AppLockGate`), and 5-tab shell (Home, Notes, AI, Connections, Profile).
 
 ## Architecture
 
@@ -51,7 +51,7 @@ Key patterns:
 
 ## Design Direction
 
-- Approved UI reference: `C:/dev/NotedUIRevised` (preserve `docs/Logo.png`, DM Sans + Newsreader italic fonts, `AppColors`, light/dark palettes, and WYSIWYG Quill editing without visible Markdown markers).
+- Approved UI reference: `C:/dev/NotedUIRevised` (preserve `docs/Logo.png`, the bundled DM Sans font, `AppColors`, light/dark palettes, and WYSIWYG Quill editing without visible Markdown markers).
 - Consult `DESIGN.md` before any UI work and keep all golden tests in `test/goldens/` passing.
 
 ## Verification Expectations

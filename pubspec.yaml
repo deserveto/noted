@@ -2,7 +2,7 @@ name: noted
 description: "A peaceful space for personal and business notes."
 publish_to: "none"
 
-version: 2.0.2+5
+version: 2.0.3+6
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -45,7 +45,3 @@ flutter:
     - family: DM Sans
       fonts:
         - asset: assets/fonts/DMSans.ttf
-    - family: Newsreader
-      fonts:
-        - asset: assets/fonts/Newsreader-Italic.ttf
-          style: italic

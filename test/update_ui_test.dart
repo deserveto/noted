@@ -36,7 +36,6 @@ void main() {
   setUpAll(() async {
     for (final font in [
       ('DM Sans', 'assets/fonts/DMSans.ttf'),
-      ('Newsreader', 'assets/fonts/Newsreader-Italic.ttf')
     ]) {
       await (FontLoader(font.$1)..addFont(rootBundle.load(font.$2))).load();
     }

@@ -19,6 +19,7 @@ import '../utils/document_codec.dart';
 import '../utils/inline_ai_edit.dart';
 import '../utils/collaborative_document.dart';
 import '../utils/note_image_document.dart';
+import '../utils/note_text_style.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -986,6 +987,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       : null,
                                                 );
                                               },
+                                              customStyleBuilder: noteTextStyle,
                                               customStyles: quill.DefaultStyles(
                                                 h3: quill.DefaultTextBlockStyle(
                                                     TextStyle(
@@ -1006,22 +1008,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                     null),
                                                 quote: quill.DefaultTextBlockStyle(
                                                     TextStyle(
-                                                        fontFamily:
-                                                            'Newsreader',
-                                                        fontStyle:
-                                                            FontStyle.italic,
-                                                        fontSize: 19,
-                                                        height: 1.7,
+                                                        fontFamily: 'DM Sans',
+                                                        fontSize: 17,
+                                                        height: 1.55,
                                                         color: scheme
                                                             .onSurfaceVariant),
-                                                    const quill
-                                                        .HorizontalSpacing(
+                                                    const quill.HorizontalSpacing(
                                                         14, 0),
-                                                    const quill
-                                                        .VerticalSpacing(0, 9),
                                                     const quill.VerticalSpacing(
-                                                        0,
-                                                        0),
+                                                        0, 9),
+                                                    const quill.VerticalSpacing(
+                                                        0, 0),
                                                     BoxDecoration(
                                                         border: Border(
                                                             left: BorderSide(

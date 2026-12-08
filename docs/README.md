@@ -32,4 +32,4 @@ These documents capture decisions and findings at their original milestones. The
 
 The project icon is [`Logo.png`](Logo.png). The README's original vector banners live in [`assets/`](assets/); app screenshots reference the checked-in [Flutter golden fixtures](../test/goldens/) directly. They show fixture data, not production-user screenshots.
 
-Update visuals when the interface changes, inspect light and dark variants, and keep screenshots aligned with the matching tests. Font attribution is retained in the [DM Sans](../assets/fonts/DMSans-LICENSE.txt) and [Newsreader](../assets/fonts/Newsreader-LICENSE.txt) licenses.
+Update visuals when the interface changes, inspect light and dark variants, and keep screenshots aligned with the matching tests. The [DM Sans license](../assets/fonts/DMSans-LICENSE.txt) includes the font attribution.
