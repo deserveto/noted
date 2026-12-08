@@ -364,14 +364,11 @@ class _CaptureToolbar extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 7),
-        SizedBox(
-          width: 26,
-          child: Text(
-            '0:${(recording ? seconds : (t >= 8900 ? 14 : 0)).toString().padLeft(2, '0')}',
-            textAlign: TextAlign.end,
-            style: _sceneMeta(theme)
-                .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-          ),
+        Text(
+          '0:${(recording ? seconds : (t >= 8900 ? 14 : 0)).toString().padLeft(2, '0')}',
+          softWrap: false,
+          style: _sceneMeta(theme)
+              .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
       ],
     );
