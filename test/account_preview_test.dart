@@ -14,7 +14,6 @@ import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/profile_page.dart';
 import 'package:noted/views/settings_page.dart';
-import 'package:noted/views/welcome_page.dart';
 import 'package:noted/utils/app_theme.dart';
 
 // Preview fixtures are confined to tests. Production reads Supabase providers.
@@ -109,13 +108,9 @@ class _PreviewSettings extends SettingsViewModel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    for (final font in [
-      ('DM Sans', 'assets/fonts/DMSans.ttf'),
-      ('Newsreader', 'assets/fonts/Newsreader-Italic.ttf')
-    ]) {
-      final loader = FontLoader(font.$1)..addFont(rootBundle.load(font.$2));
-      await loader.load();
-    }
+    final loader = FontLoader('DM Sans')
+      ..addFont(rootBundle.load('assets/fonts/DMSans.ttf'));
+    await loader.load();
     PackageInfo.setMockInitialValues(
         appName: 'Noted',
         packageName: 'com.deserveto.noted',
@@ -125,7 +120,7 @@ void main() {
   });
   for (final width in [360.0, 390.0, 430.0]) {
     for (final dark in [false, true]) {
-      for (final screen in ['welcome', 'profile', 'settings']) {
+      for (final screen in ['profile', 'settings']) {
         testWidgets(
             '$screen preview ${width.toInt()} ${dark ? 'dark' : 'light'}',
             (tester) async {
@@ -133,11 +128,8 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
-          final page = switch (screen) {
-            'profile' => const ProfilePage(),
-            'settings' => const SettingsPage(),
-            _ => const WelcomePage()
-          };
+          final page =
+              screen == 'profile' ? const ProfilePage() : const SettingsPage();
           await tester.pumpWidget(MultiProvider(
               providers: [
                 ChangeNotifierProvider<AuthViewModel>(

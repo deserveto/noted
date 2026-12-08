@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.
+- Standardized app typography on DM Sans.
+
 ## 2.0.1 beta — build 4 — 2026-11-05
 
 - Added open-enrollment Android beta updates for every signed-in Noted account, with changelogs and release history in Settings.
@@ -16,7 +21,7 @@ A complete interface rebuild and backend transition for Noted, merged in [PR #50
 ### A new space for your notes
 
 - Rebuilt onboarding and the five-tab Home, Notes, AI, Connections, and Profile shell.
-- Added a warm sage-and-paper visual system, bundled DM Sans/Newsreader type, light/dark themes, responsive layouts, and golden coverage.
+- Added a warm sage-and-paper visual system, bundled typography, light/dark themes, responsive layouts, and golden coverage.
 - Added Quill rich-text writing, calendar organization, favorites, categories, note colors, trash/restore, and synced preferences.
 - Added images, drawings, voice memos, profile photos, account export/deletion, and app lock.
 

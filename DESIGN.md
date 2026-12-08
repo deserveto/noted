@@ -23,7 +23,7 @@ All colors live in `lib/utils/app_colors.dart`; both themes are composed in `app
 
 ## Type and shape
 
-DM Sans is the bundled UI font. Newsreader italic is reserved for headline accent words and quotations. Font licenses are in `assets/fonts/`. Optical sizing follows the UI text role. Page headings: 32px/600/-0.8px; hero:34px/600; body:15px; metadata:12–13px. Editor body uses the user's 14–20px preference, line height1.7. H3:19px/600. Use Theme text styles.
+DM Sans is the only typeface; headlines use one weight and one colour, with no serif or italic accent words. Font licenses are in `assets/fonts/`. Optical sizing follows the UI text role. Page headings: 32px/600/-0.8px; hero:34px/600; body:15px; metadata:12–13px. Editor body uses the user's 14–20px preference, line height1.7. H3:19px/600. Use Theme text styles.
 
 Main gutters24px; sheets20px. Note radii16px, surfaces18px, inputs/buttons16px, icon buttons12px, sheet top corners28px, pills fully rounded. Icon targets44px minimum. The shell FAB is56px with radius18px. Use the exact reference SVG paths in `widgets/reference_icon.dart`; Live always uses the broadcast path. New media play/pause/clock/numbering paths extend the reference set.
 
@@ -31,7 +31,7 @@ Main gutters24px; sheets20px. Note radii16px, surfaces18px, inputs/buttons16px, 
 
 Tabs: Home, Notes, AI, Connections, Profile. AI can be disabled in Settings. Favorites live inside Notes' All/Favorites/Live control. The FAB appears on Home/Notes. Main content is full width on phones, centered to700px on larger displays, without a fake device bezel. Editors/settings are routes; calendar/share/AI/recording/drawing/choice flows use sheets. Native shared-note links are `noted://app/notes/<id>` and remain member-only; auth recovery links use `noted://app/auth-callback`.
 
-Reuse `noted_ui.dart`, `NoteCard`, `NotesMasonry`, `CategoryChips`, `EmptyState` and `ReferenceIcon`. Cards show category, title, plain-text preview, relative edit time, favorite star and real collaborator avatars. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features. Sample cards never show simulated people or live status.
+Reuse `noted_ui.dart`, `NoteCard`, `NotesMasonry`, `CategoryChips`, `EmptyState` and `ReferenceIcon`. Cards show category, title, plain-text preview, relative edit time, favorite star and real collaborator avatars. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features. Onboarding card metadata starts with “Example”. The guided tour can demonstrate editing status with role labels.
 
 Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips; counts/save status use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet200–240ms motion; skeleton pulses use1200ms and flashcards300ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
 

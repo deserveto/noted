@@ -142,10 +142,9 @@ class NotedAvatar extends StatelessWidget {
 }
 
 class PageHeading extends StatelessWidget {
-  const PageHeading(
-      {super.key, required this.title, this.accent, this.metadata});
+  const PageHeading({super.key, required this.title, this.metadata});
   final String title;
-  final String? accent, metadata;
+  final String? metadata;
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -157,17 +156,7 @@ class PageHeading extends StatelessWidget {
                   ?.copyWith(fontSize: 13)),
           const SizedBox(height: 4)
         ],
-        Text.rich(
-            TextSpan(text: title, children: [
-              if (accent != null)
-                TextSpan(
-                    text: accent,
-                    style: const TextStyle(
-                        fontFamily: 'Newsreader',
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w400))
-            ]),
-            style: Theme.of(context).textTheme.headlineMedium),
+        Text(title, style: Theme.of(context).textTheme.headlineMedium),
       ]);
 }
 

@@ -126,8 +126,7 @@ class _NotesPageState extends State<NotesPage> {
             padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
             children: [
               PageHeading(
-                  title: 'Your ',
-                  accent: 'notes',
+                  title: 'Your notes',
                   metadata:
                       '${pluralize(vm.totalNotes, 'note')} · ${pluralize(vm.totalFavorites, 'favorite')}'),
               const SizedBox(height: 20),

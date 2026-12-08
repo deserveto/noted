@@ -24,7 +24,7 @@
 
 Noted is a Flutter app for everyday notes and work you share with others. Keep meeting notes beside a sketch or voice memo, organize research into personal workspaces, and invite someone to edit with you. Noted AI can answer questions about selected notes or turn them into flashcards you can save for later.
 
-The interface uses warm paper colors, sage accents, and bundled DM Sans with Newsreader italic. Supabase handles authentication, live updates, and private media. Android is the verified build target; see [release readiness](#release-readiness) for the remaining deployment and device checks.
+The interface uses warm paper colors, sage accents, and bundled DM Sans. Supabase handles authentication, live updates, and private media. Android is the verified build target; see [release readiness](#release-readiness) for the remaining deployment and device checks.
 
 ## A look inside
 
@@ -236,4 +236,4 @@ For bugs, include the steps to reproduce, expected and actual behavior, app vers
 
 Start from `main`, keep changes focused, and include verification results in your pull request. Follow the MVVM and Provider boundaries and the [repository instructions](AGENTS.md). For UI changes, read [DESIGN.md](DESIGN.md), inspect light and dark layouts, and review golden changes as images. For backend changes, add a versioned migration and test access control and concurrency behavior.
 
-This repository does not currently include a root software license. Bundled fonts retain their own [DM Sans](assets/fonts/DMSans-LICENSE.txt) and [Newsreader](assets/fonts/Newsreader-LICENSE.txt) licenses.
+This repository does not currently include a root software license. The bundled [DM Sans font retains its own license](assets/fonts/DMSans-LICENSE.txt).

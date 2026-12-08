@@ -26,9 +26,8 @@ class AiBlocks extends StatelessWidget {
                                 width: 2))),
                     child: Text('${b['x']}',
                         style: TextStyle(
-                            fontFamily: 'Newsreader',
-                            fontStyle: FontStyle.italic,
-                            fontSize: 18,
+                            fontFamily: 'DM Sans',
+                            fontSize: 17,
                             color: Theme.of(context)
                                 .colorScheme
                                 .onSurfaceVariant))),
