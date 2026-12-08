@@ -478,15 +478,53 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('A brief loss of focus preserves the shared note preview',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    final editor = find.byType(quill.QuillEditor);
+    final controller = tester.widget<quill.QuillEditor>(editor).controller;
+    final reads = server.reads;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(editor, findsNothing);
+    expect(find.bySemanticsLabel('Accept copy'), findsNothing);
+    expect(
+        find.text('Preview unavailable. Sign in to continue.'), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+        tester.widget<quill.QuillEditor>(editor).controller, same(controller));
+    expect(server.reads, reads);
+    semantics.dispose();
+    await finish(tester);
+  });
+
   testWidgets(
       'Backgrounding clears content and resuming rechecks the invitation',
       (tester) async {
     await open(tester);
+    final reads = server.reads;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
     expect(find.byType(quill.QuillEditor), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     server.source = invitation.copyWith(pendingSharedWithUserIds: []);
+    server.readGate = Completer<void>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(server.reads, reads);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byType(quill.QuillEditor), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(server.reads, greaterThan(reads));
+    server.readGate!.complete();
     await tester.pumpAndSettle();
     expect(
         find.text('This shared note is no longer available.'), findsOneWidget);

@@ -4,6 +4,7 @@
 
 - Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.
 - Standardized app typography on DM Sans.
+- Fixed shared-note previews asking signed-in users to sign in again or reloading after a brief loss of focus, such as when tapping a picture-in-picture window on Android.
 
 ## 2.0.1 beta — build 4 — 2026-11-05
 
