@@ -107,34 +107,68 @@ class OfflineNoteStore {
   String _outboxKey(String uid) => 'noted.outbox.notes.$uid';
   String _trashKey(String uid) => 'noted.cache.trash.$uid';
 
-  Future<List<NoteModel>> loadCachedNotes(String uid) async {
-    if (uid.isEmpty) return const [];
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_notesKey(uid));
-    if (raw == null || raw.isEmpty) return const [];
+  ({List<dynamic> notes, Set<String> hiddenDraftIds}) _decodeLibraryCache(
+    String? raw,
+  ) {
+    if (raw == null || raw.isEmpty) return (notes: [], hiddenDraftIds: {});
     try {
-      final list = jsonDecode(raw) as List;
-      return list
-          .whereType<Map>()
-          .map((e) => NoteModel.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
+      final decoded = jsonDecode(raw);
+      if (decoded is List) return (notes: decoded, hiddenDraftIds: {});
+      final cache = decoded as Map<String, dynamic>;
+      return (
+        notes: cache['notes'] as List,
+        hiddenDraftIds:
+            (cache['hiddenDraftIds'] as List).whereType<String>().toSet(),
+      );
     } catch (_) {
-      return const [];
+      return (notes: [], hiddenDraftIds: {});
     }
   }
 
-  Future<void> saveCachedNotes(String uid, List<NoteModel> notes) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _writeCachedNotes(uid, notes));
+  Future<({List<NoteModel> notes, Set<String> hiddenDraftIds})>
+      loadLibraryCache(
+    String uid,
+  ) async {
+    if (uid.isEmpty) {
+      return (notes: const <NoteModel>[], hiddenDraftIds: const <String>{});
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final cache = _decodeLibraryCache(prefs.getString(_notesKey(uid)));
+    try {
+      final notes = cache.notes
+          .whereType<Map>()
+          .map((e) => NoteModel.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+      return (notes: notes, hiddenDraftIds: cache.hiddenDraftIds);
+    } catch (_) {
+      return (notes: const <NoteModel>[], hiddenDraftIds: cache.hiddenDraftIds);
+    }
   }
 
-  Future<void> _writeCachedNotes(String uid, List<NoteModel> notes) async {
-    final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(notes.map((n) => n.toMap()).toList());
-    final key = _notesKey(uid);
-    if (prefs.getString(key) == encoded) return;
-    await prefs.setString(key, encoded);
+  Future<List<NoteModel>> loadCachedNotes(String uid) async =>
+      (await loadLibraryCache(uid)).notes;
+
+  Future<void> saveCachedNotes(
+    String uid,
+    List<NoteModel> notes, {
+    Set<String>? hiddenDraftIds,
+  }) {
+    if (uid.isEmpty) return Future<void>.value();
+    _bumpLibraryVersion(uid);
+    return _mutate(uid, () async {
+      final prefs = await SharedPreferences.getInstance();
+      final key = _notesKey(uid);
+      final previous = prefs.getString(key);
+      final hidden =
+          hiddenDraftIds ?? _decodeLibraryCache(previous).hiddenDraftIds;
+      final encoded = jsonEncode({
+        'notes': notes.map((n) => n.toMap()).toList(),
+        'hiddenDraftIds': hidden.toList()..sort(),
+      });
+      if (!await prefs.setString(key, encoded)) {
+        throw StateError('Could not save the Library cache.');
+      }
+    });
   }
 
   Future<List<NoteModel>> loadCachedPendingShares(String uid) async {
@@ -304,14 +338,20 @@ class OfflineNoteStore {
   /// Overlays queued local mutations onto `notes` so offline changes survive restarts.
   List<NoteModel> applyOutboxOverlay(
     List<NoteModel> notes,
-    List<PendingNoteOperation> outbox,
-  ) {
-    if (outbox.isEmpty) return notes;
+    List<PendingNoteOperation> outbox, {
+    Set<String> hiddenDraftIds = const {},
+  }) {
+    if (outbox.isEmpty && hiddenDraftIds.isEmpty) return notes;
     final byId = <String, NoteModel>{
-      for (final n in notes) n.noteId: n,
+      for (final n in notes)
+        if (!hiddenDraftIds.contains(n.noteId)) n.noteId: n,
     };
 
     for (final op in outbox) {
+      if (op.kind != PendingNoteOpKind.create &&
+          hiddenDraftIds.contains(op.noteId)) {
+        continue;
+      }
       switch (op.kind) {
         case PendingNoteOpKind.create:
           if (op.local != null && op.noteId.isNotEmpty) {

@@ -165,14 +165,16 @@ class NoteRepository {
             case PendingNoteOpKind.softDelete:
               await _applyDeletionState(
                 client: client,
+                userId: userId,
                 noteId: op.noteId,
-                deleted: true,
+                deletedAt: op.queuedAt,
               );
             case PendingNoteOpKind.restore:
               await _applyDeletionState(
                 client: client,
+                userId: userId,
                 noteId: op.noteId,
-                deleted: false,
+                deletedAt: null,
               );
             case PendingNoteOpKind.toggleFavorite:
               if (op.local != null && op.favoriteValue != null) {
@@ -250,30 +252,40 @@ class NoteRepository {
     if (rejected > 0) throw OfflineSyncException(rejected, rejectionCause);
   }
 
-  /// Writes `deleted_at` and verifies the authorized row was actually
-  /// affected. A zero-row write (missing, revoked or foreign note) throws
-  /// instead of reporting silent success. Idempotent: re-applying the same
-  /// terminal state succeeds.
+  /// A replay after a lost response keeps the existing deletion timestamp.
   Future<void> _applyDeletionState({
     required SupabaseClient client,
+    required String userId,
     required String noteId,
-    required bool deleted,
+    required DateTime? deletedAt,
   }) async {
-    final rows = await client
+    final deleting = deletedAt != null;
+    final update = client
         .from('notes')
-        .update({
-          'deleted_at':
-              deleted ? DateTime.now().toUtc().toIso8601String() : null,
-        })
+        .update({'deleted_at': deletedAt?.toUtc().toIso8601String()})
         .eq('note_id', noteId)
+        .eq('user_id', userId);
+    final rows = await (deleting
+            ? update.isFilter('deleted_at', null)
+            : update.not('deleted_at', 'is', null))
         .select('note_id');
-    if (rows.isEmpty) {
-      throw StateError(
-        deleted
-            ? 'This note could not be deleted. It may have been removed or you no longer have access.'
-            : 'This note could not be restored. It may have been removed or you no longer have access.',
-      );
-    }
+    if (rows.isNotEmpty) return;
+
+    final read = client
+        .from('notes')
+        .select('note_id')
+        .eq('note_id', noteId)
+        .eq('user_id', userId);
+    final alreadyApplied = await (deleting
+        ? read.not('deleted_at', 'is', null)
+        : read.isFilter('deleted_at', null));
+    if (alreadyApplied.isNotEmpty) return;
+
+    throw StateError(
+      deleting
+          ? 'This note could not be deleted. It may have been removed or you no longer have access.'
+          : 'This note could not be restored. It may have been removed or you no longer have access.',
+    );
   }
 
   Future<List<NoteModel>> _fetchLibrarySnapshot(
@@ -994,9 +1006,13 @@ class NoteRepository {
         }
       } catch (err) {
         if (allowOffline && _isTransientOfflineError(err) && uid != null) {
-          final cached = await _offlineStore.loadCachedNotes(uid);
+          final cache = await _offlineStore.loadLibraryCache(uid);
           final outbox = await _offlineStore.loadOutbox(uid);
-          final overlay = _offlineStore.applyOutboxOverlay(cached, outbox);
+          final overlay = _offlineStore.applyOutboxOverlay(
+            cache.notes,
+            outbox,
+            hiddenDraftIds: cache.hiddenDraftIds,
+          );
           if (request == generation &&
               client.auth.currentUser?.id == uid &&
               !controller.isClosed) {

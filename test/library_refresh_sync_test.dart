@@ -104,6 +104,8 @@ class _RecordingOfflineStore extends OfflineNoteStore {
 
   final List<List<String>> savedActiveNoteIds = [];
   int saveCachedNotesCalls = 0;
+  StateError? cacheWriteError;
+  StateError? nextOutboxReadError;
 
   void resetCounts() {
     saveCachedNotesCalls = 0;
@@ -111,10 +113,24 @@ class _RecordingOfflineStore extends OfflineNoteStore {
   }
 
   @override
-  Future<void> saveCachedNotes(String uid, List<NoteModel> notes) async {
+  Future<void> saveCachedNotes(
+    String uid,
+    List<NoteModel> notes, {
+    Set<String>? hiddenDraftIds,
+  }) async {
     saveCachedNotesCalls++;
     savedActiveNoteIds.add(notes.map((n) => n.noteId).toList());
-    await super.saveCachedNotes(uid, notes);
+    final error = cacheWriteError;
+    if (error != null) throw error;
+    await super.saveCachedNotes(uid, notes, hiddenDraftIds: hiddenDraftIds);
+  }
+
+  @override
+  Future<List<PendingNoteOperation>> loadOutbox(String uid) async {
+    final error = nextOutboxReadError;
+    nextOutboxReadError = null;
+    if (error != null) throw error;
+    return super.loadOutbox(uid);
   }
 }
 
@@ -577,6 +593,97 @@ void main() {
     expect((await store.loadOutbox(_uidA)).map((o) => o.noteId),
         containsAll(['n1', 'n3']));
   });
+
+  test(
+      'revoked draft stays hidden after restarting offline until access returns',
+      () async {
+    final server = _SyncTestServer({})..denyRpc = true;
+    final client = _FakeSupabaseClient(MockClient(server.handle));
+    addTearDown(client.dispose);
+    await _auth(client, _uidA);
+
+    const store = OfflineNoteStore();
+    final source = _note('n1', 'Remote title');
+    final draft = source.copyWith(title: 'Local edit');
+    final op = PendingNoteOperation(
+      opId: 'pending-edit',
+      kind: PendingNoteOpKind.saveCollaborative,
+      noteId: source.noteId,
+      queuedAt: DateTime.utc(2026),
+      local: draft,
+      base: source,
+    );
+    await store.enqueue(_uidA, op);
+    await store.enqueue(_uidB, op);
+
+    final online = NoteRepository(client: client);
+    final authoritative = online.watchNotes(_uidA).take(2).toList();
+    expect((await authoritative).map((notes) => notes.map((n) => n.title)), [
+      ['Local edit'],
+      [],
+    ]);
+    expect((await store.loadOutbox(_uidA)).single.local!.title, 'Local edit');
+    expect((await store.loadLibraryCache(_uidA)).hiddenDraftIds, {'n1'});
+
+    server.offline = true;
+    final restarted = NoteRepository(client: client);
+    expect(await restarted.watchNotes(_uidA).first, isEmpty);
+    await _auth(client, _uidB);
+    expect(
+        (await restarted.watchNotes(_uidB).first).single.title, 'Local edit');
+
+    await _auth(client, _uidA);
+    server.offline = false;
+    server.notes['n1'] = source;
+    final restored = await restarted.watchNotes(_uidA).take(2).toList();
+    expect(restored.last.single.title, 'Local edit');
+    expect((await store.loadLibraryCache(_uidA)).hiddenDraftIds, isEmpty);
+    server.offline = true;
+    expect(
+        (await NoteRepository(client: client).watchNotes(_uidA).first)
+            .single
+            .title,
+        'Local edit');
+  });
+
+  for (final failWrite in [true, false]) {
+    test(
+        'reports an error if publication cannot ${failWrite ? 'save notes' : 'read the outbox'}',
+        () async {
+      final server = _SyncTestServer({'n1': _note('n1', 'Remote')});
+      final store = _RecordingOfflineStore();
+      final failure = StateError('local storage failed');
+      if (failWrite) {
+        store.cacheWriteError = failure;
+      } else {
+        server.onOwnedGetAfterSnapshot = (read) async {
+          if (read == 1) store.nextOutboxReadError = failure;
+        };
+      }
+      final client = _FakeSupabaseClient(MockClient(server.handle));
+      addTearDown(client.dispose);
+      await _auth(client, _uidA);
+
+      final repo = NoteRepository(client: client, offlineStore: store);
+      final reported = Completer<Object>();
+      final recovered = Completer<List<NoteModel>>();
+      final sub = repo.watchNotes(_uidA).listen(
+            recovered.complete,
+            onError: reported.complete,
+          );
+      addTearDown(sub.cancel);
+      expect(await reported.future.timeout(const Duration(seconds: 5)),
+          same(failure));
+
+      store.cacheWriteError = null;
+      repo.refresh();
+      expect(
+          (await recovered.future.timeout(const Duration(seconds: 5)))
+              .single
+              .title,
+          'Remote');
+    });
+  }
 
   test('account switch cancels in-flight writes and isolates refresh signals',
       () async {

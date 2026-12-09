@@ -232,7 +232,8 @@ class LibrarySyncSession {
     final projSeq = ++_projectionSeq;
     final startSnapshotSeq = _snapshotSeq;
     try {
-      final cached = await _offlineStore.loadCachedNotes(userId);
+      final cache = await _offlineStore.loadLibraryCache(userId);
+      final cached = cache.notes;
       final outbox = await _offlineStore.loadOutbox(userId);
       if (_disposed ||
           projEpoch != _epoch ||
@@ -259,8 +260,11 @@ class LibrarySyncSession {
         visibleOutbox = outbox;
       }
 
-      if (cached.isEmpty && visibleOutbox.isEmpty) return;
-      final projected = _offlineStore.applyOutboxOverlay(cached, visibleOutbox);
+      final projected = _offlineStore.applyOutboxOverlay(
+        cached,
+        visibleOutbox,
+        hiddenDraftIds: cache.hiddenDraftIds,
+      );
       if (_lastEmittedNotes != null &&
           !_lastEventWasError &&
           sameNoteSnapshot(_lastEmittedNotes!, projected)) {
@@ -285,10 +289,11 @@ class LibrarySyncSession {
     int? deferredFlushSeq;
     Object? deferredSyncError;
     var deferredPasses = 0;
+    var cycleEpoch = _epoch;
 
     try {
       while (_pendingRefresh && !_disposed) {
-        final cycleEpoch = _epoch;
+        cycleEpoch = _epoch;
         final cycleMutationEpoch = _mutationEpoch;
         _pendingRefresh = false;
 
@@ -430,6 +435,15 @@ class LibrarySyncSession {
           continue;
         }
       }
+    } catch (error, stack) {
+      if (!_disposed && cycleEpoch == _epoch && !_controller.isClosed) {
+        if (_currentUserId() != userId) {
+          _invalidateAndEmitEmpty();
+        } else {
+          _lastEventWasError = true;
+          _controller.addError(error, stack);
+        }
+      }
     } finally {
       _running = false;
       _activeReadFlushSeq = null;
@@ -448,6 +462,7 @@ class LibrarySyncSession {
     required Object? syncError,
     required int completedFlushSeq,
   }) async {
+    final outbox = await _offlineStore.loadOutbox(userId);
     if (_disposed ||
         cycleEpoch != _epoch ||
         _currentUserId() != userId ||
@@ -460,9 +475,24 @@ class LibrarySyncSession {
         _lastPersistedStoreVersion != readStartStoreVersion ||
         !sameNoteSnapshot(_lastPersistedNotes!, sorted);
 
+    final authorizedIds = {for (final note in sorted) note.noteId};
+    final visibleOutbox = <PendingNoteOperation>[];
+    final hiddenDraftIds = <String>{};
+    for (final op in outbox) {
+      if (op.kind == PendingNoteOpKind.create ||
+          authorizedIds.contains(op.noteId)) {
+        visibleOutbox.add(op);
+      } else {
+        hiddenDraftIds.add(op.noteId);
+      }
+    }
     if (shouldWriteCache) {
       final expectedPostWriteVersion = readStartStoreVersion + 1;
-      await _offlineStore.saveCachedNotes(userId, sorted);
+      await _offlineStore.saveCachedNotes(
+        userId,
+        sorted,
+        hiddenDraftIds: hiddenDraftIds,
+      );
       if (_disposed || cycleEpoch != _epoch || _currentUserId() != userId) {
         return false;
       }
@@ -476,26 +506,12 @@ class LibrarySyncSession {
       _lastPersistedStoreVersion = expectedPostWriteVersion;
     }
 
-    final outbox = await _offlineStore.loadOutbox(userId);
-    if (_disposed ||
-        cycleEpoch != _epoch ||
-        _currentUserId() != userId ||
-        cycleMutationEpoch != _mutationEpoch) {
-      return false;
-    }
-
-    final authorizedIds = {for (final note in sorted) note.noteId};
     _hasAuthoritativeSnapshot = true;
     _lastAuthorizedIds = authorizedIds;
     if (completedFlushSeq > _lastCompletedFlushSeq) {
       _lastCompletedFlushSeq = completedFlushSeq;
     }
 
-    final visibleOutbox = outbox
-        .where((op) =>
-            op.kind == PendingNoteOpKind.create ||
-            authorizedIds.contains(op.noteId))
-        .toList();
     final overlaid = _offlineStore.applyOutboxOverlay(sorted, visibleOutbox);
 
     _snapshotSeq++;
