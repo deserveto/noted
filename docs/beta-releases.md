@@ -47,14 +47,19 @@ For the intended beta release, explicitly set version and channel even when the 
 flutter build apk --release --dart-define-from-file=.env.supabase.json --dart-define=NOTED_UPDATE_CHANNEL=beta --build-name 2.0.1 --build-number 5
 ```
 
-Use Android SDK Build Tools and Java on `PATH`. Set `NOTED_SIGNING_CERT_SHA256` to the previously verified signing certificate fingerprint in the process environment; colon-separated and plain hex fingerprints are accepted. Do not obtain the pin from the very APK being approved. The Build Tools directory contains `aapt.exe` and `lib/apksigner.jar` on Windows. Choose an installed stable version:
+Use Java 17 (`JAVA_HOME` or on `PATH`) and Android SDK Build Tools `36.0.0` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`, or override with `--build-tools`). Set `NOTED_SIGNING_CERT_SHA256` to the previously verified signing certificate fingerprint in the process environment; colon-separated and plain hex fingerprints are accepted. Do not obtain the pin from the very APK being approved. Run the shared read-only preflight before building to validate release identity, changelog schema, size budget, Java 17, and Build Tools `36.0.0` (`aapt` and `lib/apksigner.jar`) without publication credentials:
 
 ```powershell
-$betaBuildTools = 'C:/Users/your-user/AppData/Local/Android/Sdk/build-tools/36.0.0'
-node tools/releases/release.mjs verify --apk build/app/outputs/flutter-apk/app-release.apk --version 2.0.1 --build 5 --build-tools $betaBuildTools
+node tools/releases/release.mjs preflight --version 2.0.1 --build 5 --changelog tools/releases/2.0.1-build-5.json
 ```
 
-`verify` needs no Supabase administrator credentials and performs no network writes. It prints the validated version, build, minimum SDK, byte size, and APK SHA-256. Retain these values in the release record. The certificate pin and APK hash serve different purposes: Android verifies signing identity during installation; SHA-256 supports operator/readback verification. The app does **not** verify the binary downloaded by the external browser.
+After building the signed beta APK, run `verify` (omit `--build-tools` when `ANDROID_HOME` or `ANDROID_SDK_ROOT` contains `build-tools/36.0.0`, or pass `--build-tools <path>` explicitly):
+
+```powershell
+node tools/releases/release.mjs verify --apk build/app/outputs/flutter-apk/app-release.apk --version 2.0.1 --build 5
+```
+
+`preflight` and `verify` need no Supabase administrator credentials and perform no network writes. `verify` prints the validated version, build, minimum SDK, byte size, and APK SHA-256. Retain these values in the release record. The certificate pin and APK hash serve different purposes: Android verifies signing identity during installation; SHA-256 supports operator/readback verification. The app does **not** verify the binary downloaded by the external browser.
 
 Copy `tools/releases/changelog.example.json` to a reviewed, release-specific JSON file. Use an array of 1–30 entries, each containing only `type` (`added`, `changed`, or `fixed`) and `text` (1–500 characters). Text is plain readable release notes, not HTML or Markdown:
 
@@ -70,7 +75,7 @@ Copy `tools/releases/changelog.example.json` to a reviewed, release-specific JSO
 Only an operator authorized to publish should run this command. Provision `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the independently pinned `NOTED_SIGNING_CERT_SHA256` in a private process environment. The URL must be the trusted HTTPS project origin. Do not pass the service-role key as a command-line argument. This command changes the selected backend:
 
 ```powershell
-node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version 2.0.1 --build 5 --changelog tools/releases/2.0.1-build-5.json --build-tools $betaBuildTools
+node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version 2.0.1 --build 5 --changelog tools/releases/2.0.1-build-5.json
 ```
 
 The tool follows this order:
