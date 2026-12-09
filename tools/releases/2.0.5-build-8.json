@@ -1,0 +1,34 @@
+[
+  {
+    "type": "fixed",
+    "text": "Keep competing attachment edits available for review when two people edit a shared note."
+  },
+  {
+    "type": "fixed",
+    "text": "Keep revoked notes out of the offline Library while preserving drafts, and keep the original Trash date when a delete retries."
+  },
+  {
+    "type": "fixed",
+    "text": "Recover completed note copies when a database reply is interrupted, and clean up attachments left by failed copies."
+  },
+  {
+    "type": "fixed",
+    "text": "Keep private media and open study decks scoped to the signed-in account."
+  },
+  {
+    "type": "changed",
+    "text": "Improve how Noted AI finds notes in the selected scope and handles chat history and cancellation across account changes."
+  },
+  {
+    "type": "fixed",
+    "text": "Accept study deck titles with emoji within the character limit and apply edits to the same deck in order."
+  },
+  {
+    "type": "added",
+    "text": "Pause or resume the welcome tour animations at any time."
+  },
+  {
+    "type": "fixed",
+    "text": "Keep Connections available when live updates temporarily fail."
+  }
+]
