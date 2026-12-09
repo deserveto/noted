@@ -19,6 +19,7 @@ export interface CopyCleanupReservationRow {
 
 export interface CopyCleanupClaimResult {
   claimed: boolean;
+  committed?: boolean;
   userId: string | null;
 }
 
@@ -27,7 +28,7 @@ export interface CopyLifecycleStore {
   completeCopyCleanup(noteId: string): Promise<void>;
   claimCopyCleanup?(noteId: string, before: string): Promise<CopyCleanupClaimResult>;
   finishCopyCleanup?(noteId: string): Promise<void>;
-  getNote?(noteId: string): Promise<{ note_id: string } | null>;
+  getNote?(noteId: string): Promise<{ note_id: string; user_id: string } | null>;
 }
 
 export interface ScheduledCopyRecoveryStore {
@@ -176,9 +177,15 @@ export async function recoverAbandonedCopy(params: {
   claimBefore: string;
   knownPaths?: Iterable<string>;
   blobsAttempted?: boolean;
-}): Promise<{ outcome: 'cleaned' | 'skipped' | 'retry'; deleted: number }> {
+}): Promise<
+  | { outcome: 'committed'; userId: string; deleted: 0 }
+  | { outcome: 'cleaned' | 'skipped' | 'retry'; deleted: number }
+> {
   const claim = await params.store.claimCopyCleanup(params.noteId, params.claimBefore);
   if (!claim.claimed || !claim.userId) {
+    if (claim.committed === true && claim.userId) {
+      return { outcome: 'committed', userId: claim.userId, deleted: 0 };
+    }
     return { outcome: 'skipped', deleted: 0 };
   }
 
@@ -232,7 +239,10 @@ export async function executeIndependentNoteCopy<TCommitPayload>(params: {
 
   const attemptedPaths: string[] = [];
   let blobsAttempted = false;
-  let commitAttempted = false;
+  let attemptedCommit: {
+    copied: Awaited<ReturnType<typeof copyAttachmentsForNote>>;
+    commitPayload: TCommitPayload;
+  } | undefined;
 
   try {
     const copied = await copyAttachmentsForNote({
@@ -255,7 +265,7 @@ export async function executeIndependentNoteCopy<TCommitPayload>(params: {
       copiedAttachments: copied.attachments,
     });
 
-    commitAttempted = true;
+    attemptedCommit = { copied, commitPayload };
     await params.commitCopy(newNoteId, commitPayload);
 
     await params.store.completeCopyCleanup(newNoteId).catch(() => undefined);
@@ -265,7 +275,7 @@ export async function executeIndependentNoteCopy<TCommitPayload>(params: {
       const claimBefore = new Date(
         now().getTime() + IMMEDIATE_CLAIM_SKEW_MS,
       ).toISOString();
-      await recoverAbandonedCopy({
+      const recovery = await recoverAbandonedCopy({
         store: {
           claimCopyCleanup: params.store.claimCopyCleanup,
           finishCopyCleanup: params.store.finishCopyCleanup,
@@ -276,17 +286,15 @@ export async function executeIndependentNoteCopy<TCommitPayload>(params: {
         knownPaths: attemptedPaths,
         blobsAttempted,
       }).catch(() => undefined);
-    } else {
-      let safeToPurge = !commitAttempted;
-      if (commitAttempted && params.store.getNote) {
-        try {
-          const committed = await params.store.getNote(newNoteId);
-          safeToPurge = !committed || committed.note_id !== newNoteId;
-        } catch {
-          safeToPurge = false;
-        }
+      if (
+        attemptedCommit && recovery?.outcome === 'committed' &&
+        recovery.userId === params.targetUserId
+      ) {
+        return { noteId: newNoteId, ...attemptedCommit };
       }
-      if (safeToPurge && (attemptedPaths.length > 0 || blobsAttempted)) {
+      if (recovery && recovery.outcome !== 'skipped') throw err;
+    } else {
+      if (!attemptedCommit && blobsAttempted) {
         await purgeNoteCopyMedia({
           storage: params.storage,
           userId: params.targetUserId,
@@ -294,6 +302,13 @@ export async function executeIndependentNoteCopy<TCommitPayload>(params: {
           knownPaths: attemptedPaths,
           blobsAttempted,
         }).catch(() => undefined);
+      }
+    }
+    if (attemptedCommit && params.store.getNote) {
+      const note = await params.store.getNote(newNoteId).catch(() => null);
+      if (note?.note_id === newNoteId && note.user_id === params.targetUserId) {
+        await params.store.completeCopyCleanup(newNoteId).catch(() => undefined);
+        return { noteId: newNoteId, ...attemptedCommit };
       }
     }
     throw err;

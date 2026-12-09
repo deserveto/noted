@@ -527,7 +527,7 @@ test('commit failures recover inline-only & attachment blobs, protect committed 
     });
 
     let mutateRevisionBeforeCommit = false;
-    let dropCommitResponseAfterSqlSuccess = false;
+    let droppedCommitRpc = null;
     const admin = createPGliteAdmin(ctx, {
       async interceptRpc(name, args, runReal) {
         if (name === 'audit_duplicate_note' && mutateRevisionBeforeCommit) {
@@ -536,7 +536,7 @@ test('commit failures recover inline-only & attachment blobs, protect committed 
           );
           return await runReal();
         }
-        if (name === 'audit_accept_note_copy' && dropCommitResponseAfterSqlSuccess) {
+        if (name === droppedCommitRpc) {
           const real = await runReal();
           assert.equal(real.error, null);
           return { data: null, error: { message: 'connection reset after commit' } };
@@ -579,20 +579,19 @@ test('commit failures recover inline-only & attachment blobs, protect committed 
       0,
     );
 
-    // 3. Ambiguous commit timeout: SQL committed `acceptNoteCopy`, then PostgREST response dropped.
-    // Unified recovery claims via SQL first, sees the committed note, and MUST NOT delete its blobs!
-    dropCommitResponseAfterSqlSuccess = true;
+    droppedCommitRpc = 'audit_accept_note_copy';
     const ambiguousRes = await handleNoteSharingRequest(
       authedPost({ action: 'acceptNoteCopy', noteId: 'n_src' }, 'bob'),
       { verifyToken, store: sharingStore, storage, env: {} },
     );
-    assert.equal(ambiguousRes.status, 412);
+    assert.equal(ambiguousRes.status, 200);
 
     const bobNotes = await ctx.asService((tx) =>
       tx.query('SELECT note_id, content, attachments FROM public.notes WHERE user_id = $1', [BOB.uid]),
     );
     assert.equal(bobNotes.rows.length, 1);
     const committedId = bobNotes.rows[0].note_id;
+    assert.deepEqual(await ambiguousRes.json(), { ok: true, noteId: committedId });
     const bobBlobs = state.all('note-media').filter((p) => p.startsWith(`users/${BOB.uid}/notes/${committedId}/`));
     assert.equal(bobBlobs.length, 2);
     assert.ok(bobNotes.rows[0].content.includes(`users/${BOB.uid}/notes/${committedId}/`));
@@ -608,6 +607,20 @@ test('commit failures recover inline-only & attachment blobs, protect committed 
       (await ctx.db.query('SELECT count(*)::int AS n FROM public.audit_copy_cleanup_reservations')).rows[0].n,
       0,
     );
+
+    droppedCommitRpc = 'audit_duplicate_note';
+    const duplicateRes = await handleNoteSharingRequest(
+      authedPost({ action: 'duplicateNote', noteId: 'n_src' }, 'bob'),
+      { verifyToken, store: sharingStore, storage, env: {} },
+    );
+    assert.equal(duplicateRes.status, 200);
+    const duplicateId = (await duplicateRes.json()).noteId;
+    assert.notEqual(duplicateId, committedId);
+    const duplicates = await ctx.asService((tx) =>
+      tx.query('SELECT note_id FROM public.notes WHERE note_id = $1 AND user_id = $2', [duplicateId, BOB.uid]),
+    );
+    assert.equal(duplicates.rows.length, 1);
+    assert.equal(state.all('note-media').filter((p) => p.startsWith(`users/${BOB.uid}/notes/${duplicateId}/`)).length, 2);
   } finally {
     await ctx.db.close();
   }

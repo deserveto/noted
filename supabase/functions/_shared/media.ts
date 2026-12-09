@@ -219,6 +219,7 @@ export async function deleteStoragePrefixRecursively(
   const cleanPrefix = prefix.replace(/^\/+|\/+$/g, '');
   let deleted = 0;
   const pageSize = 500;
+  let previousFiles: string | undefined;
 
   while (true) {
     const { data, error } = await bucket.list(cleanPrefix, { limit: pageSize, offset: 0 });
@@ -247,12 +248,16 @@ export async function deleteStoragePrefixRecursively(
     }
 
     if (filePaths.length > 0) {
+      const files = JSON.stringify(filePaths.sort());
+      if (deleted === before && files === previousFiles) {
+        throw new AppError('internal', 'Storage cleanup made no progress.');
+      }
+      previousFiles = files;
       const { error: removeError } = await bucket.remove(filePaths);
       if (removeError) throw new AppError('internal', `Storage deletion failed: ${removeError.message}`);
       deleted += filePaths.length;
     }
 
-    if (data.length < pageSize) break;
     if (deleted === before) throw new AppError('internal', 'Storage cleanup made no progress.');
     // Folder entries are virtual and disappear after their contents are removed.
     // Re-list from the beginning because deletion shifts the next page left.

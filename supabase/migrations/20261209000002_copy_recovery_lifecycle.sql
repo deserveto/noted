@@ -9,6 +9,7 @@ CREATE OR REPLACE FUNCTION public.audit_claim_copy_cleanup(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog AS $$
 DECLARE
   r public.audit_copy_cleanup_reservations%ROWTYPE;
+  committed_owner uuid;
 BEGIN
   IF NOT public.is_privileged_context() THEN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
@@ -27,8 +28,12 @@ BEGIN
     RETURN jsonb_build_object('claimed', false);
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.notes WHERE note_id = r.note_id) THEN
+  SELECT user_id INTO committed_owner FROM public.notes WHERE note_id = r.note_id;
+  IF FOUND THEN
     DELETE FROM public.audit_copy_cleanup_reservations WHERE note_id = r.note_id;
+    IF committed_owner = r.user_id THEN
+      RETURN jsonb_build_object('claimed', false, 'committed', true, 'userId', r.user_id);
+    END IF;
     RETURN jsonb_build_object('claimed', false);
   END IF;
 
