@@ -1084,4 +1084,3 @@ test('mixed-mode selection outside scope is verified and revalidated, and narrow
     await harness.db.close();
   }
 });
-
