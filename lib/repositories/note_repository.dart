@@ -8,6 +8,7 @@ import '../models/note_model.dart';
 import '../services/offline_note_store.dart';
 import '../services/supabase_service.dart';
 import '../utils/note_draft_reconciliation.dart';
+import 'library_sync.dart';
 import 'paginated_query.dart';
 
 export '../utils/note_draft_reconciliation.dart' show NoteConflictException;
@@ -16,15 +17,35 @@ class NoteRepository {
   NoteRepository({
     SupabaseClient? client,
     OfflineNoteStore? offlineStore,
+    Duration libraryPollInterval = const Duration(seconds: 30),
   })  : _clientOverride = client,
-        _offlineStore = offlineStore ?? const OfflineNoteStore();
+        _offlineStore = offlineStore ?? const OfflineNoteStore(),
+        _libraryPollInterval = libraryPollInterval;
 
   final SupabaseClient? _clientOverride;
   final OfflineNoteStore _offlineStore;
-  static final StreamController<void> _localRefresh =
-      StreamController<void>.broadcast();
+  final Duration _libraryPollInterval;
+  static final StreamController<LibraryRefreshSignal> _localRefresh =
+      StreamController<LibraryRefreshSignal>.broadcast();
   static final Map<String, Future<void>> _outboxFlushes = {};
   static final Map<String, Future<void>> _mutationChains = {};
+  static final Map<String, int> _flushSeqs = {};
+
+  int _flushSeqFor(String userId) => _flushSeqs[userId] ?? 0;
+
+  void _notifyLocalRefresh({
+    String? userId,
+    bool localMutation = false,
+    bool projectLocal = false,
+    int? coveredByFlushSeq,
+  }) {
+    _localRefresh.add(LibraryRefreshSignal(
+      userId: userId,
+      localMutation: localMutation,
+      projectLocal: projectLocal,
+      coveredByFlushSeq: coveredByFlushSeq,
+    ));
+  }
 
   /// Serializes delete/restore server work per account so a later intent
   /// always executes after an earlier one, including in-flight replay.
@@ -49,7 +70,7 @@ class NoteRepository {
   }
 
   /// Refreshes all active note streams after foreground/session recovery.
-  void refresh() => _localRefresh.add(null);
+  void refresh() => _notifyLocalRefresh();
 
   SupabaseClient? get _maybeClient =>
       _clientOverride ?? SupabaseService.maybeClient;
@@ -109,142 +130,214 @@ class NoteRepository {
     final outbox = await _offlineStore.loadOutbox(userId);
     if (outbox.isEmpty) return;
 
+    var applied = 0;
     var rejected = 0;
     Object? rejectionCause;
-    for (final op in outbox) {
-      if (client.auth.currentUser?.id != userId) break;
-      try {
-        switch (op.kind) {
-          case PendingNoteOpKind.create:
-            if (op.local != null) {
-              try {
-                await client.from('notes').insert(
-                      op.local!.toInsertRow(assignedNoteId: op.noteId),
-                    );
-              } on PostgrestException catch (error) {
-                if (error.code != '23505') rethrow;
-                // An earlier attempt may have committed before its response
-                // was lost. Rebase later queued edits rather than overwrite it.
+    try {
+      for (final op in outbox) {
+        if (client.auth.currentUser?.id != userId) break;
+        try {
+          switch (op.kind) {
+            case PendingNoteOpKind.create:
+              if (op.local != null) {
+                try {
+                  await client.from('notes').insert(
+                        op.local!.toInsertRow(assignedNoteId: op.noteId),
+                      );
+                } on PostgrestException catch (error) {
+                  if (error.code != '23505') rethrow;
+                  // An earlier attempt may have committed before its response
+                  // was lost. Rebase later queued edits rather than overwrite it.
+                  await _commitCollaborativeOnline(
+                    client: client,
+                    local: op.local!,
+                    base: op.base ?? op.local!,
+                  );
+                }
+              }
+            case PendingNoteOpKind.saveCollaborative:
+              if (op.local != null && op.base != null) {
                 await _commitCollaborativeOnline(
                   client: client,
                   local: op.local!,
-                  base: op.base ?? op.local!,
+                  base: op.base!,
                 );
               }
-            }
-          case PendingNoteOpKind.saveCollaborative:
-            if (op.local != null && op.base != null) {
-              await _commitCollaborativeOnline(
+            case PendingNoteOpKind.softDelete:
+              await _applyDeletionState(
                 client: client,
-                local: op.local!,
-                base: op.base!,
+                userId: userId,
+                noteId: op.noteId,
+                deletedAt: op.queuedAt,
               );
-            }
-          case PendingNoteOpKind.softDelete:
-            await _applyDeletionState(
-              client: client,
-              noteId: op.noteId,
-              deleted: true,
-            );
-          case PendingNoteOpKind.restore:
-            await _applyDeletionState(
-              client: client,
-              noteId: op.noteId,
-              deleted: false,
-            );
-          case PendingNoteOpKind.toggleFavorite:
-            if (op.local != null && op.favoriteValue != null) {
-              await _applyFavoriteOnline(
+            case PendingNoteOpKind.restore:
+              await _applyDeletionState(
                 client: client,
-                uid: userId,
-                note: op.local!,
-                targetFavorite: op.favoriteValue!,
+                userId: userId,
+                noteId: op.noteId,
+                deletedAt: null,
               );
-            }
-        }
-        await _offlineStore.removeOp(userId, op.opId);
-      } catch (err) {
-        if (_isTransientOfflineError(err)) {
-          // Stop replay and preserve remaining queue for next reconnect.
-          break;
-        }
-        if (err is NoteConflictException &&
-            op.local != null &&
-            op.local!.attachments.isEmpty &&
-            !op.local!.content.contains('noted-media://') &&
-            client.auth.currentUser?.id == userId) {
-          // Preserve the user's offline draft as a recovery copy before clearing outbox.
-          // Stable identity also makes recovery idempotent after response loss.
-          final recoveryId = 'offline-${op.opId}';
-          final baseTitle = op.local!.title.trim().isEmpty
-              ? 'Untitled'
-              : op.local!.title.trim();
-          final recoveryTitle = '$baseTitle (Offline conflict copy)';
-          final recoveryNote = op.local!.copyWith(
-            noteId: recoveryId,
-            userId: userId,
-            title: recoveryTitle.length > 1000
-                ? recoveryTitle.substring(0, 1000)
-                : recoveryTitle,
-            isFavorite: false,
-            liveMemberIds: const [],
-            liveRoles: const {},
-            sharedWithUserIds: const [],
-            pendingSharedWithUserIds: const [],
-            sourceOwnerId: '',
-            sourceNoteId: '',
-            ownerName: '',
-            ownerEmail: '',
-            revision: 0,
-            clearDeletedAt: true,
-            updatedAt: DateTime.now(),
-          );
-          try {
-            await client.from('notes').upsert(
-                recoveryNote.toInsertRow(assignedNoteId: recoveryId),
-                onConflict: 'note_id',
-                ignoreDuplicates: true);
-            await _offlineStore.removeOp(userId, op.opId);
-            continue;
-          } catch (copyErr) {
-            if (_isTransientOfflineError(copyErr)) {
-              break;
+            case PendingNoteOpKind.toggleFavorite:
+              if (op.local != null && op.favoriteValue != null) {
+                await _applyFavoriteOnline(
+                  client: client,
+                  uid: userId,
+                  note: op.local!,
+                  targetFavorite: op.favoriteValue!,
+                );
+              }
+          }
+          await _offlineStore.removeOp(userId, op.opId);
+          applied++;
+        } catch (err) {
+          if (_isTransientOfflineError(err)) {
+            // Stop replay and preserve remaining queue for next reconnect.
+            break;
+          }
+          if (err is NoteConflictException &&
+              op.local != null &&
+              op.local!.attachments.isEmpty &&
+              !op.local!.content.contains('noted-media://') &&
+              client.auth.currentUser?.id == userId) {
+            // Preserve the user's offline draft as a recovery copy before clearing outbox.
+            // Stable identity also makes recovery idempotent after response loss.
+            final recoveryId = 'offline-${op.opId}';
+            final baseTitle = op.local!.title.trim().isEmpty
+                ? 'Untitled'
+                : op.local!.title.trim();
+            final recoveryTitle = '$baseTitle (Offline conflict copy)';
+            final recoveryNote = op.local!.copyWith(
+              noteId: recoveryId,
+              userId: userId,
+              title: recoveryTitle.length > 1000
+                  ? recoveryTitle.substring(0, 1000)
+                  : recoveryTitle,
+              isFavorite: false,
+              liveMemberIds: const [],
+              liveRoles: const {},
+              sharedWithUserIds: const [],
+              pendingSharedWithUserIds: const [],
+              sourceOwnerId: '',
+              sourceNoteId: '',
+              ownerName: '',
+              ownerEmail: '',
+              revision: 0,
+              clearDeletedAt: true,
+              updatedAt: DateTime.now(),
+            );
+            try {
+              await client.from('notes').upsert(
+                  recoveryNote.toInsertRow(assignedNoteId: recoveryId),
+                  onConflict: 'note_id',
+                  ignoreDuplicates: true);
+              await _offlineStore.removeOp(userId, op.opId);
+              applied++;
+              continue;
+            } catch (copyErr) {
+              if (_isTransientOfflineError(copyErr)) {
+                break;
+              }
             }
           }
+          // Preserve the sole durable draft on every rejected write, including
+          // failed recovery and media drafts that cannot be copied independently.
+          rejectionCause = err;
+          rejected++;
         }
-        // Preserve the sole durable draft on every rejected write, including
-        // failed recovery and media drafts that cannot be copied independently.
-        rejectionCause = err;
-        rejected++;
+      }
+    } finally {
+      if (applied > 0) {
+        _flushSeqs[userId] = (_flushSeqs[userId] ?? 0) + 1;
       }
     }
     if (rejected > 0) throw OfflineSyncException(rejected, rejectionCause);
   }
 
-  /// Writes `deleted_at` and verifies the authorized row was actually
-  /// affected. A zero-row write (missing, revoked or foreign note) throws
-  /// instead of reporting silent success. Idempotent: re-applying the same
-  /// terminal state succeeds.
+  /// A replay after a lost response keeps the existing deletion timestamp.
   Future<void> _applyDeletionState({
     required SupabaseClient client,
+    required String userId,
     required String noteId,
-    required bool deleted,
+    required DateTime? deletedAt,
   }) async {
-    final rows = await client
+    final deleting = deletedAt != null;
+    final update = client
         .from('notes')
-        .update({
-          'deleted_at':
-              deleted ? DateTime.now().toUtc().toIso8601String() : null,
-        })
+        .update({'deleted_at': deletedAt?.toUtc().toIso8601String()})
         .eq('note_id', noteId)
+        .eq('user_id', userId);
+    final rows = await (deleting
+            ? update.isFilter('deleted_at', null)
+            : update.not('deleted_at', 'is', null))
         .select('note_id');
-    if (rows.isEmpty) {
-      throw StateError(
-        deleted
-            ? 'This note could not be deleted. It may have been removed or you no longer have access.'
-            : 'This note could not be restored. It may have been removed or you no longer have access.',
-      );
+    if (rows.isNotEmpty) return;
+
+    final read = client
+        .from('notes')
+        .select('note_id')
+        .eq('note_id', noteId)
+        .eq('user_id', userId);
+    final alreadyApplied = await (deleting
+        ? read.not('deleted_at', 'is', null)
+        : read.isFilter('deleted_at', null));
+    if (alreadyApplied.isNotEmpty) return;
+
+    throw StateError(
+      deleting
+          ? 'This note could not be deleted. It may have been removed or you no longer have access.'
+          : 'This note could not be restored. It may have been removed or you no longer have access.',
+    );
+  }
+
+  Future<List<NoteModel>> _fetchLibrarySnapshot(
+    SupabaseClient client,
+    String userId,
+  ) async {
+    final results = await Future.wait<dynamic>([
+      fetchAllPages((start, end) => client
+          .from('notes')
+          .select()
+          .eq('user_id', userId)
+          .isFilter('deleted_at', null)
+          .order('note_id')
+          .range(start, end)),
+      fetchAllPages((start, end) => client
+          .from('notes')
+          .select()
+          .contains('live_member_ids', [userId])
+          .isFilter('deleted_at', null)
+          .order('note_id')
+          .range(start, end)),
+      fetchAllPages((start, end) => client
+          .from('user_favorites')
+          .select('note_id')
+          .eq('user_id', userId)
+          .order('note_id')
+          .range(start, end)),
+    ]);
+
+    final ownedRows = results[0] as List<dynamic>;
+    final liveRows = results[1] as List<dynamic>;
+    final favRows = results[2] as List<dynamic>;
+
+    final favSet = favRows
+        .whereType<Map>()
+        .map((r) => r['note_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final merged = <String, NoteModel>{};
+    for (final raw in [...ownedRows, ...liveRows]) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      final note = NoteModel.fromMap(map);
+      if (note.deletedAt != null) continue;
+      merged[note.noteId] = note.userId == userId
+          ? note
+          : note.copyWith(isFavorite: favSet.contains(note.noteId));
     }
+
+    return merged.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   }
 
   Stream<List<NoteModel>> watchNotes(String userId) {
@@ -253,146 +346,32 @@ class NoteRepository {
       return Stream<List<NoteModel>>.value(const []);
     }
 
-    late final StreamController<List<NoteModel>> controller;
-    RealtimeChannel? channel;
-    StreamSubscription<void>? localSub;
-    StreamSubscription<AuthState>? authSub;
-    Timer? pollTimer;
-    var generation = 0;
-
-    Future<void> emitCachedIfAvailable() async {
-      final cached = await _offlineStore.loadCachedNotes(userId);
-      final outbox = await _offlineStore.loadOutbox(userId);
-      if (client.auth.currentUser?.id == userId &&
-          (cached.isNotEmpty || outbox.isNotEmpty) &&
-          !controller.isClosed) {
-        controller.add(_offlineStore.applyOutboxOverlay(cached, outbox));
-      }
-    }
-
-    Future<void> refresh({bool projectLocal = true}) async {
-      final request = ++generation;
-      OfflineSyncException? syncError;
-      try {
-        if (client.auth.currentUser?.id != userId) {
-          if (!controller.isClosed) controller.add(const []);
-          return;
-        }
-        // Project the durable local state immediately so a slow or failing
-        // refresh never leaves a stale card beside a deletion snackbar.
-        try {
-          final cachedEarly = await _offlineStore.loadCachedNotes(userId);
-          final outboxEarly = await _offlineStore.loadOutbox(userId);
-          if (projectLocal &&
-              request == generation &&
-              client.auth.currentUser?.id == userId &&
-              !controller.isClosed &&
-              (cachedEarly.isNotEmpty || outboxEarly.isNotEmpty)) {
-            controller.add(
-                _offlineStore.applyOutboxOverlay(cachedEarly, outboxEarly));
-          }
-        } catch (_) {
-          // Optimistic emission is best-effort; authoritative fetch follows.
-        }
-        try {
-          await flushOfflineOutbox(userId);
-        } on OfflineSyncException catch (error) {
-          // Keep rejected drafts visible while still refreshing authorized rows.
-          syncError = error;
-        }
-
-        final results = await Future.wait<dynamic>([
-          fetchAllPages((start, end) => client
-              .from('notes')
-              .select()
-              .eq('user_id', userId)
-              .isFilter('deleted_at', null)
-              .order('note_id')
-              .range(start, end)),
-          fetchAllPages((start, end) => client
-              .from('notes')
-              .select()
-              .contains('live_member_ids', [userId])
-              .isFilter('deleted_at', null)
-              .order('note_id')
-              .range(start, end)),
-          fetchAllPages((start, end) => client
-              .from('user_favorites')
-              .select('note_id')
-              .eq('user_id', userId)
-              .order('note_id')
-              .range(start, end)),
-        ]);
-
-        final ownedRows = results[0] as List<dynamic>;
-        final liveRows = results[1] as List<dynamic>;
-        final favRows = results[2] as List<dynamic>;
-
-        final favSet = favRows
-            .whereType<Map>()
-            .map((r) => r['note_id']?.toString() ?? '')
-            .where((id) => id.isNotEmpty)
-            .toSet();
-
-        final merged = <String, NoteModel>{};
-        for (final raw in [...ownedRows, ...liveRows]) {
-          final map = Map<String, dynamic>.from(raw as Map);
-          final note = NoteModel.fromMap(map);
-          if (note.deletedAt != null) continue;
-          merged[note.noteId] = note.userId == userId
-              ? note
-              : note.copyWith(isFavorite: favSet.contains(note.noteId));
-        }
-
-        final sorted = merged.values.toList()
-          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-
-        if (request != generation || client.auth.currentUser?.id != userId) {
-          return;
-        }
-        await _offlineStore.saveCachedNotes(userId, sorted);
-        final outbox = await _offlineStore.loadOutbox(userId);
-        final authorizedIds = merged.keys.toSet();
-        final visibleOutbox = outbox
-            .where((op) =>
-                op.kind == PendingNoteOpKind.create ||
-                authorizedIds.contains(op.noteId))
-            .toList();
-        if (request == generation &&
-            client.auth.currentUser?.id == userId &&
-            !controller.isClosed) {
-          controller
-              .add(_offlineStore.applyOutboxOverlay(sorted, visibleOutbox));
-          if (syncError != null) controller.addError(syncError);
-        }
-      } catch (err) {
-        if (_isTransientOfflineError(err)) {
-          await emitCachedIfAvailable();
-          return;
-        }
-        if (request == generation &&
-            client.auth.currentUser?.id == userId &&
-            !controller.isClosed) {
-          controller.addError(err);
-        }
-      }
-    }
-
-    controller = StreamController<List<NoteModel>>(
-      onListen: () {
-        // Initial subscription already emitted its cached projection above.
-        emitCachedIfAvailable().then((_) => refresh(projectLocal: false));
-        localSub = _localRefresh.stream.listen((_) => refresh());
-        authSub = client.auth.onAuthStateChange.listen((_) => refresh());
-        pollTimer =
-            Timer.periodic(const Duration(seconds: 30), (_) => refresh());
-        channel = client
-            .channel('notes-library-$userId-${identityHashCode(controller)}')
+    late final LibrarySyncSession session;
+    session = LibrarySyncSession(
+      userId: userId,
+      offlineStore: _offlineStore,
+      currentUserId: () => client.auth.currentUser?.id,
+      flushOutbox: flushOfflineOutbox,
+      currentFlushSeq: _flushSeqFor,
+      fetchRemoteSnapshot: (uid) => _fetchLibrarySnapshot(client, uid),
+      isTransientOfflineError: _isTransientOfflineError,
+      isOfflineSyncError: (err) => err is OfflineSyncException,
+      localRefreshStream: _localRefresh.stream,
+      pollInterval: _libraryPollInterval,
+      subscribeAuth: (onAuthEvent) =>
+          client.auth.onAuthStateChange.listen((authState) {
+        onAuthEvent(
+          isInitialSession: authState.event == AuthChangeEvent.initialSession,
+        );
+      }),
+      attachRealtime: (onRemoteChange, onSubscribed) {
+        final channel = client
+            .channel('notes-library-$userId-${identityHashCode(session)}')
             .onPostgresChanges(
               event: PostgresChangeEvent.all,
               schema: 'public',
               table: 'notes',
-              callback: (_) => refresh(),
+              callback: (_) => onRemoteChange(),
             )
             .onPostgresChanges(
               event: PostgresChangeEvent.all,
@@ -403,24 +382,15 @@ class NoteRepository {
                 column: 'user_id',
                 value: userId,
               ),
-              callback: (_) => refresh(),
+              callback: (_) => onRemoteChange(),
             )
             .subscribe((status, _) {
-          if (status == RealtimeSubscribeStatus.subscribed) refresh();
+          if (status == RealtimeSubscribeStatus.subscribed) onSubscribed();
         });
-      },
-      onCancel: () async {
-        await localSub?.cancel();
-        await authSub?.cancel();
-        pollTimer?.cancel();
-        generation++;
-        if (channel != null) {
-          await client.removeChannel(channel!);
-        }
+        return () => client.removeChannel(channel);
       },
     );
-
-    return controller.stream;
+    return session.stream;
   }
 
   Future<void> addNote(NoteModel note) async {
@@ -441,7 +411,10 @@ class NoteRepository {
       await _client
           .from('notes')
           .insert(savedNote.toInsertRow(assignedNoteId: assignedId));
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: _maybeClient?.auth.currentUser?.id ?? savedNote.userId,
+        localMutation: true,
+      );
       return assignedId;
     } catch (err) {
       if (_isTransientOfflineError(err) && note.userId.isNotEmpty) {
@@ -455,7 +428,11 @@ class NoteRepository {
             local: savedNote,
           ),
         );
-        _localRefresh.add(null);
+        _notifyLocalRefresh(
+          userId: note.userId,
+          localMutation: true,
+          projectLocal: true,
+        );
         return assignedId;
       }
       rethrow;
@@ -549,7 +526,11 @@ class NoteRepository {
             local: optimistic,
             base: base,
           ));
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: uid,
+        localMutation: true,
+        projectLocal: true,
+      );
       return optimistic;
     }
     try {
@@ -558,7 +539,10 @@ class NoteRepository {
         local: local,
         base: base,
       );
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: uid,
+        localMutation: true,
+      );
       return saved;
     } catch (err) {
       final uid = _maybeClient?.auth.currentUser?.id ?? local.userId;
@@ -575,7 +559,11 @@ class NoteRepository {
             base: base,
           ),
         );
-        _localRefresh.add(null);
+        _notifyLocalRefresh(
+          userId: uid,
+          localMutation: true,
+          projectLocal: true,
+        );
         return optimistic;
       }
       rethrow;
@@ -617,14 +605,28 @@ class NoteRepository {
         ]..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
         await _offlineStore.saveCachedTrash(uid, nextTrash);
       }
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: uid,
+        localMutation: true,
+        projectLocal: true,
+      );
+      var flushed = false;
       try {
-        await _flushCoveringOp(uid, op.opId);
+        flushed = await _flushCoveringOp(uid, op.opId);
       } catch (_) {
-        _localRefresh.add(null);
+        _notifyLocalRefresh(
+          userId: uid,
+          localMutation: true,
+          projectLocal: true,
+        );
         rethrow;
       }
-      _localRefresh.add(null);
+      if (flushed) {
+        _notifyLocalRefresh(
+          userId: uid,
+          coveredByFlushSeq: _flushSeqFor(uid),
+        );
+      }
     });
   }
 
@@ -662,14 +664,28 @@ class NoteRepository {
         ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
         await _offlineStore.saveCachedNotes(uid, nextActive);
       }
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: uid,
+        localMutation: true,
+        projectLocal: true,
+      );
+      var flushed = false;
       try {
-        await _flushCoveringOp(uid, op.opId);
+        flushed = await _flushCoveringOp(uid, op.opId);
       } catch (_) {
-        _localRefresh.add(null);
+        _notifyLocalRefresh(
+          userId: uid,
+          localMutation: true,
+          projectLocal: true,
+        );
         rethrow;
       }
-      _localRefresh.add(null);
+      if (flushed) {
+        _notifyLocalRefresh(
+          userId: uid,
+          coveredByFlushSeq: _flushSeqFor(uid),
+        );
+      }
     });
   }
 
@@ -692,13 +708,14 @@ class NoteRepository {
   /// is offline (transient break) or the call joined an in-flight replay that
   /// started before the op was enqueued; retry covers the latter, and the
   /// bounded loop keeps offline queueing prompt instead of hanging.
-  Future<void> _flushCoveringOp(String uid, String opId) async {
+  Future<bool> _flushCoveringOp(String uid, String opId) async {
     for (var attempt = 0; attempt < 3; attempt++) {
       await flushOfflineOutbox(uid);
       final remaining = await _offlineStore.loadOutbox(uid);
-      if (!remaining.any((op) => op.opId == opId)) return;
-      if (attempt == 2) return;
+      if (!remaining.any((op) => op.opId == opId)) return true;
+      if (attempt == 2) return false;
     }
+    return false;
   }
 
   Future<void> permanentlyDeleteNote(String noteId) async {
@@ -710,7 +727,10 @@ class NoteRepository {
       },
       clientOverride: _clientOverride,
     );
-    _localRefresh.add(null);
+    _notifyLocalRefresh(
+      userId: _maybeClient?.auth.currentUser?.id,
+      localMutation: true,
+    );
   }
 
   Stream<List<NoteModel>> watchDeletedNotes(String userId) {
@@ -721,12 +741,14 @@ class NoteRepository {
 
     late final StreamController<List<NoteModel>> controller;
     RealtimeChannel? channel;
-    StreamSubscription<void>? localSub;
+    StreamSubscription<LibraryRefreshSignal>? localSub;
+    var generation = 0;
 
-    Future<void> emitCachedIfAvailable() async {
+    Future<void> emitCachedIfAvailable(int request) async {
       final cached = await _offlineStore.loadCachedTrash(userId);
       final outbox = await _offlineStore.loadOutbox(userId);
-      if (client.auth.currentUser?.id == userId &&
+      if (request == generation &&
+          client.auth.currentUser?.id == userId &&
           (cached.isNotEmpty || outbox.isNotEmpty) &&
           !controller.isClosed) {
         controller.add(_offlineStore.applyTrashOverlay(cached, outbox));
@@ -734,17 +756,19 @@ class NoteRepository {
     }
 
     Future<void> refresh() async {
+      final request = ++generation;
       try {
         if (client.auth.currentUser?.id != userId) {
           if (!controller.isClosed) controller.add(const []);
           return;
         }
-        await emitCachedIfAvailable();
+        await emitCachedIfAvailable(request);
         try {
           await flushOfflineOutbox(userId);
         } catch (_) {
           // Trash still refreshes from the server; rejected ops stay queued.
         }
+        if (request != generation) return;
         if (client.auth.currentUser?.id != userId) {
           if (!controller.isClosed) controller.add(const []);
           return;
@@ -757,6 +781,9 @@ class NoteRepository {
             .order('note_id')
             .range(start, end));
 
+        if (request != generation || client.auth.currentUser?.id != userId) {
+          return;
+        }
         final list = rows
             .map((r) => NoteModel.fromMap(Map<String, dynamic>.from(r)))
             .where((n) => n.deletedAt != null)
@@ -767,15 +794,19 @@ class NoteRepository {
         final outbox = await _offlineStore.loadOutbox(userId);
         final overlaid = _offlineStore.applyTrashOverlay(list, outbox);
 
-        if (!controller.isClosed && client.auth.currentUser?.id == userId) {
+        if (request == generation &&
+            !controller.isClosed &&
+            client.auth.currentUser?.id == userId) {
           controller.add(overlaid);
         }
       } catch (err) {
         if (_isTransientOfflineError(err)) {
-          await emitCachedIfAvailable();
+          await emitCachedIfAvailable(request);
           return;
         }
-        if (!controller.isClosed) {
+        if (request == generation &&
+            client.auth.currentUser?.id == userId &&
+            !controller.isClosed) {
           controller.addError(err);
         }
       }
@@ -784,7 +815,9 @@ class NoteRepository {
     controller = StreamController<List<NoteModel>>(
       onListen: () {
         refresh();
-        localSub = _localRefresh.stream.listen((_) => refresh());
+        localSub = _localRefresh.stream
+            .where((signal) => signal.appliesTo(userId))
+            .listen((_) => refresh());
         channel = client
             .channel('notes-trash-$userId-${identityHashCode(controller)}')
             .onPostgresChanges(
@@ -801,6 +834,7 @@ class NoteRepository {
             .subscribe();
       },
       onCancel: () async {
+        generation++;
         await localSub?.cancel();
         if (channel != null) {
           await client.removeChannel(channel!);
@@ -851,7 +885,7 @@ class NoteRepository {
 
     late final StreamController<NoteModel?> controller;
     RealtimeChannel? channel;
-    StreamSubscription<void>? localSub;
+    StreamSubscription<LibraryRefreshSignal>? localSub;
     StreamSubscription<AuthState>? authSub;
     Timer? pollTimer;
     var generation = 0;
@@ -895,9 +929,13 @@ class NoteRepository {
         }
       } catch (err) {
         if (allowOffline && _isTransientOfflineError(err) && uid != null) {
-          final cached = await _offlineStore.loadCachedNotes(uid);
+          final cache = await _offlineStore.loadLibraryCache(uid);
           final outbox = await _offlineStore.loadOutbox(uid);
-          final overlay = _offlineStore.applyOutboxOverlay(cached, outbox);
+          final overlay = _offlineStore.applyOutboxOverlay(
+            cache.notes,
+            outbox,
+            hiddenDraftIds: cache.hiddenDraftIds,
+          );
           if (request == generation &&
               client.auth.currentUser?.id == uid &&
               !controller.isClosed) {
@@ -921,7 +959,9 @@ class NoteRepository {
     controller = StreamController<NoteModel?>(
       onListen: () {
         refresh();
-        localSub = _localRefresh.stream.listen((_) => refresh());
+        localSub = _localRefresh.stream
+            .where((signal) => uid != null && signal.appliesTo(uid))
+            .listen((_) => refresh());
         authSub = client.auth.onAuthStateChange.listen((_) => refresh());
         pollTimer =
             Timer.periodic(const Duration(seconds: 30), (_) => refresh());
@@ -1117,7 +1157,10 @@ class NoteRepository {
         note: note,
         targetFavorite: target,
       );
-      _localRefresh.add(null);
+      _notifyLocalRefresh(
+        userId: uid,
+        localMutation: true,
+      );
     } catch (err) {
       if (_isTransientOfflineError(err)) {
         await _offlineStore.enqueue(
@@ -1131,7 +1174,11 @@ class NoteRepository {
             favoriteValue: target,
           ),
         );
-        _localRefresh.add(null);
+        _notifyLocalRefresh(
+          userId: uid,
+          localMutation: true,
+          projectLocal: true,
+        );
         return;
       }
       rethrow;
@@ -1153,7 +1200,10 @@ class NoteRepository {
       },
       clientOverride: _clientOverride,
     );
-    _localRefresh.add(null);
+    _notifyLocalRefresh(
+      userId: _maybeClient?.auth.currentUser?.id,
+      localMutation: true,
+    );
   }
 
   Future<void> setLiveRole(
@@ -1171,7 +1221,10 @@ class NoteRepository {
       },
       clientOverride: _clientOverride,
     );
-    _localRefresh.add(null);
+    _notifyLocalRefresh(
+      userId: _maybeClient?.auth.currentUser?.id,
+      localMutation: true,
+    );
   }
 
   Stream<List<NoteModel>> watchPendingSharedNotes(String userId) {
@@ -1182,10 +1235,16 @@ class NoteRepository {
 
     late final StreamController<List<NoteModel>> controller;
     RealtimeChannel? channel;
-    StreamSubscription<void>? localSub;
+    StreamSubscription<LibraryRefreshSignal>? localSub;
+    var generation = 0;
 
     Future<void> refresh() async {
+      final request = ++generation;
       try {
+        if (client.auth.currentUser?.id != userId) {
+          if (!controller.isClosed) controller.add(const []);
+          return;
+        }
         final rows = await fetchAllPages((start, end) => client
             .from('notes')
             .select()
@@ -1194,22 +1253,33 @@ class NoteRepository {
             .order('note_id')
             .range(start, end));
 
+        if (request != generation || client.auth.currentUser?.id != userId) {
+          return;
+        }
         final notes = rows
             .map((r) => NoteModel.fromMap(Map<String, dynamic>.from(r)))
             .toList()
           ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
         await _offlineStore.saveCachedPendingShares(userId, notes);
-        if (!controller.isClosed) {
+        if (request == generation &&
+            client.auth.currentUser?.id == userId &&
+            !controller.isClosed) {
           controller.add(notes);
         }
       } catch (err) {
         if (_isTransientOfflineError(err)) {
           final cached = await _offlineStore.loadCachedPendingShares(userId);
-          if (!controller.isClosed) controller.add(cached);
+          if (request == generation &&
+              client.auth.currentUser?.id == userId &&
+              !controller.isClosed) {
+            controller.add(cached);
+          }
           return;
         }
-        if (!controller.isClosed) {
+        if (request == generation &&
+            client.auth.currentUser?.id == userId &&
+            !controller.isClosed) {
           controller.addError(err);
         }
       }
@@ -1218,7 +1288,9 @@ class NoteRepository {
     controller = StreamController<List<NoteModel>>(
       onListen: () {
         refresh();
-        localSub = _localRefresh.stream.listen((_) => refresh());
+        localSub = _localRefresh.stream
+            .where((signal) => signal.appliesTo(userId))
+            .listen((_) => refresh());
         channel = client
             .channel('notes-pending-$userId-${identityHashCode(controller)}')
             .onPostgresChanges(
@@ -1230,6 +1302,7 @@ class NoteRepository {
             .subscribe();
       },
       onCancel: () async {
+        generation++;
         await localSub?.cancel();
         if (channel != null) {
           await client.removeChannel(channel!);
@@ -1254,7 +1327,10 @@ class NoteRepository {
       },
       clientOverride: _clientOverride,
     );
-    _localRefresh.add(null);
+    _notifyLocalRefresh(
+      userId: userId,
+      localMutation: true,
+    );
   }
 
   Future<void> declineShare(String noteId, String userId) async {
@@ -1262,7 +1338,10 @@ class NoteRepository {
       'decline_note_share',
       params: {'p_note_id': noteId},
     );
-    _localRefresh.add(null);
+    _notifyLocalRefresh(
+      userId: userId,
+      localMutation: true,
+    );
   }
 }
 
