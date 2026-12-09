@@ -73,16 +73,6 @@ class OfflineNoteStore {
   // Shared across repository/store instances: the editor and library use the
   // same per-account preference value.
   static final Map<String, Future<void>> _mutations = {};
-  static final Map<String, int> _libraryVersions = {};
-
-  /// Monotonic per-account revision incremented synchronously whenever active
-  /// notes cache, outbox, or account state is queued for mutation.
-  int libraryVersionFor(String uid) => _libraryVersions[uid] ?? 0;
-
-  void _bumpLibraryVersion(String uid) {
-    if (uid.isEmpty) return;
-    _libraryVersions[uid] = (_libraryVersions[uid] ?? 0) + 1;
-  }
 
   Future<void> _mutate(String uid, Future<void> Function() action) {
     final previous = _mutations[uid] ?? Future<void>.value();
@@ -123,18 +113,13 @@ class OfflineNoteStore {
     }
   }
 
-  Future<void> saveCachedNotes(String uid, List<NoteModel> notes) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _writeCachedNotes(uid, notes));
-  }
-
-  Future<void> _writeCachedNotes(String uid, List<NoteModel> notes) async {
+  Future<void> saveCachedNotes(String uid, List<NoteModel> notes) async {
+    if (uid.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(notes.map((n) => n.toMap()).toList());
-    final key = _notesKey(uid);
-    if (prefs.getString(key) == encoded) return;
-    await prefs.setString(key, encoded);
+    await prefs.setString(
+      _notesKey(uid),
+      jsonEncode(notes.map((n) => n.toMap()).toList()),
+    );
   }
 
   Future<List<NoteModel>> loadCachedPendingShares(String uid) async {
@@ -153,18 +138,14 @@ class OfflineNoteStore {
     }
   }
 
-  Future<void> saveCachedPendingShares(String uid, List<NoteModel> notes) {
-    if (uid.isEmpty) return Future<void>.value();
-    return _mutate(uid, () => _writeCachedPendingShares(uid, notes));
-  }
-
-  Future<void> _writeCachedPendingShares(
+  Future<void> saveCachedPendingShares(
       String uid, List<NoteModel> notes) async {
+    if (uid.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(notes.map((n) => n.toMap()).toList());
-    final key = _pendingSharesKey(uid);
-    if (prefs.getString(key) == encoded) return;
-    await prefs.setString(key, encoded);
+    await prefs.setString(
+      _pendingSharesKey(uid),
+      jsonEncode(notes.map((n) => n.toMap()).toList()),
+    );
   }
 
   Future<List<NoteModel>> loadCachedTrash(String uid) async {
@@ -183,17 +164,13 @@ class OfflineNoteStore {
     }
   }
 
-  Future<void> saveCachedTrash(String uid, List<NoteModel> notes) {
-    if (uid.isEmpty) return Future<void>.value();
-    return _mutate(uid, () => _writeCachedTrash(uid, notes));
-  }
-
-  Future<void> _writeCachedTrash(String uid, List<NoteModel> notes) async {
+  Future<void> saveCachedTrash(String uid, List<NoteModel> notes) async {
+    if (uid.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(notes.map((n) => n.toMap()).toList());
-    final key = _trashKey(uid);
-    if (prefs.getString(key) == encoded) return;
-    await prefs.setString(key, encoded);
+    await prefs.setString(
+      _trashKey(uid),
+      jsonEncode(notes.map((n) => n.toMap()).toList()),
+    );
   }
 
   Future<List<PendingNoteOperation>> loadOutbox(String uid) async {
@@ -216,11 +193,8 @@ class OfflineNoteStore {
   Future<void> saveOutbox(
     String uid,
     List<PendingNoteOperation> operations,
-  ) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _writeOutbox(uid, operations));
-  }
+  ) =>
+      _mutate(uid, () => _writeOutbox(uid, operations));
 
   Future<void> _writeOutbox(
     String uid,
@@ -238,11 +212,8 @@ class OfflineNoteStore {
     );
   }
 
-  Future<void> enqueue(String uid, PendingNoteOperation op) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _enqueue(uid, op));
-  }
+  Future<void> enqueue(String uid, PendingNoteOperation op) =>
+      _mutate(uid, () => _enqueue(uid, op));
 
   Future<void> _enqueue(String uid, PendingNoteOperation op) async {
     if (uid.isEmpty) return;
@@ -286,11 +257,8 @@ class OfflineNoteStore {
     await _writeOutbox(uid, current);
   }
 
-  Future<void> removeOp(String uid, String opId) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _removeOp(uid, opId));
-  }
+  Future<void> removeOp(String uid, String opId) =>
+      _mutate(uid, () => _removeOp(uid, opId));
 
   Future<void> _removeOp(String uid, String opId) async {
     if (uid.isEmpty) return;
@@ -406,11 +374,7 @@ class OfflineNoteStore {
     return null;
   }
 
-  Future<void> clearUser(String uid) {
-    if (uid.isEmpty) return Future<void>.value();
-    _bumpLibraryVersion(uid);
-    return _mutate(uid, () => _clearUser(uid));
-  }
+  Future<void> clearUser(String uid) => _mutate(uid, () => _clearUser(uid));
 
   Future<void> _clearUser(String uid) async {
     if (uid.isEmpty) return;
