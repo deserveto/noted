@@ -21,6 +21,8 @@ class StudyDecksPage extends StatefulWidget {
 class _StudyDecksPageState extends State<StudyDecksPage> {
   late final StudyDeckRepository _repo;
   StreamSubscription<String?>? _accountSub;
+  final _pendingDeckChanges = <(String, String)>{};
+  Route<dynamic>? _deckRoute;
   List<StudyDeck>? _decks;
   String? _error;
   String? _activeUserId;
@@ -65,6 +67,13 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
   void _handleAccountChange(String? nextUserId) {
     if (!mounted || nextUserId == _activeUserId) return;
     _generation++;
+    final route = _deckRoute;
+    _deckRoute = null;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
     setState(() {
       _activeUserId = nextUserId;
       _decks = null;
@@ -94,40 +103,72 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
       if (mounted && generation == _generation) {
         setState(() {
           _decks = null;
-          _error =
-              'Could not load decks. Check your connection and try again.';
+          _error = 'Could not load decks. Check your connection and try again.';
         });
       }
     }
   }
 
-  Future<void> _rename(StudyDeck deck) async {
-    final title = await showDialog<String>(
-      context: context,
-      builder: (_) => _RenameDeckDialog(initialTitle: deck.title),
-    );
-    if (title == null || title.isEmpty) return;
-    final generation = _generation;
+  Future<T?> _pushDeckRoute<T>(Route<T> route) async {
+    _deckRoute = route;
     try {
-      final updated =
-          await _repo.rename(deck.id, title, userId: _activeUserId);
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        final next = [
-          for (final existing in _decks ?? const <StudyDeck>[])
-            existing.id == updated.id ? updated : existing,
-        ]..sort(StudyDeck.compareByRecency);
-        _decks = next;
-      });
-    } catch (_) {
-      if (mounted && generation == _generation) {
-        notedToast(context, 'Could not rename deck.');
-      }
+      return await Navigator.of(context).push(route);
+    } finally {
+      if (identical(_deckRoute, route)) _deckRoute = null;
     }
   }
 
+  bool _canDisplayDeck(BuildContext context, String userId, int generation) {
+    final auth = _maybeAuth(context);
+    return mounted &&
+        generation == _generation &&
+        _activeUserId == userId &&
+        _repo.currentUserId == userId &&
+        (auth == null || auth.user?.uid == userId);
+  }
+
+  Future<void> _openDeck(StudyDeck deck) async {
+    final userId = _activeUserId;
+    if (userId == null) return;
+    final generation = _generation;
+    await _pushDeckRoute(MaterialPageRoute<void>(builder: (context) {
+      if (!_canDisplayDeck(context, userId, generation)) {
+        return const SizedBox.shrink();
+      }
+      return Scaffold(
+        appBar: AppBar(title: Text(deck.title)),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Flashcards(cards: deck.cardMaps),
+        ),
+      );
+    }));
+  }
+
+  Future<void> _rename(StudyDeck deck) async {
+    final userId = _activeUserId;
+    if (userId == null) return;
+    final generation = _generation;
+    final title = await _pushDeckRoute(DialogRoute<String>(
+      context: context,
+      builder: (context) => _canDisplayDeck(context, userId, generation)
+          ? _RenameDeckDialog(initialTitle: deck.title)
+          : const SizedBox.shrink(),
+    ));
+    if (title == null || !mounted || generation != _generation) return;
+    await _updateDeck(
+      deck,
+      userId,
+      () => _repo.rename(deck.id, title, userId: userId),
+      failure: 'Could not rename deck.',
+    );
+  }
+
   Future<void> _delete(StudyDeck deck) async {
-    final ok = await showDialog<bool>(
+    final userId = _activeUserId;
+    if (userId == null) return;
+    final generation = _generation;
+    final ok = await _pushDeckRoute(DialogRoute<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
                 title: const Text('Delete deck?'),
@@ -139,22 +180,48 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
                   FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       child: const Text('Delete'))
-                ]));
-    if (ok != true) return;
+                ])));
+    if (ok != true || !mounted || generation != _generation) return;
+    await _updateDeck(
+      deck,
+      userId,
+      () async {
+        await _repo.delete(deck.id, userId: userId);
+        return null;
+      },
+      failure: 'Could not delete deck.',
+    );
+  }
+
+  Future<void> _updateDeck(
+    StudyDeck deck,
+    String userId,
+    Future<StudyDeck?> Function() change, {
+    required String failure,
+  }) async {
+    final key = (userId, deck.id);
+    if (_repo.currentUserId != userId || !_pendingDeckChanges.add(key)) return;
     final generation = _generation;
+    setState(() {});
     try {
-      await _repo.delete(deck.id, userId: _activeUserId);
+      final updated = await change();
       if (!mounted || generation != _generation) return;
       setState(() {
         _decks = [
           for (final existing in _decks ?? const <StudyDeck>[])
-            if (existing.id != deck.id) existing,
-        ];
+            if (existing.id != deck.id)
+              existing
+            else if (updated != null)
+              updated,
+        ]..sort(StudyDeck.compareByRecency);
       });
     } catch (_) {
       if (mounted && generation == _generation) {
-        notedToast(context, 'Could not delete deck.');
+        notedToast(context, failure);
       }
+    } finally {
+      _pendingDeckChanges.remove(key);
+      if (mounted && _activeUserId == userId) setState(() {});
     }
   }
 
@@ -180,20 +247,10 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
                                 ListTile(
                                     title: Text(deck.title),
                                     subtitle: Text('${deck.cardCount} cards'),
-                                    onTap: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                            builder: (_) => Scaffold(
-                                                appBar: AppBar(
-                                                    title: Text(deck.title)),
-                                                body: Padding(
-                                                    padding:
-                                                        const EdgeInsets.all(
-                                                            24),
-                                                    child: Flashcards(
-                                                        cards:
-                                                            deck.cardMaps))))),
+                                    onTap: () => _openDeck(deck),
                                     trailing: PopupMenuButton<String>(
+                                        enabled: !_pendingDeckChanges
+                                            .contains((_activeUserId, deck.id)),
                                         onSelected: (action) =>
                                             action == 'rename'
                                                 ? _rename(deck)
@@ -234,23 +291,38 @@ class _RenameDeckDialogState extends State<_RenameDeckDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Rename deck'),
-        content: TextField(
-          decoration: const InputDecoration(labelText: 'Deck name'),
-          controller: _controller,
-          maxLength: StudyDeck.maxTitleLength,
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, _controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: _controller,
+        builder: (context, value, _) {
+          const limit = StudyDeck.maxTitleLength;
+          final length = StudyDeck.titleLength(value.text);
+          final valid = length > 0 && length <= limit;
+          return AlertDialog(
+            title: const Text('Rename deck'),
+            content: TextField(
+              decoration: InputDecoration(
+                labelText: 'Deck name',
+                counterText: '$length/$limit',
+                semanticCounterText: '$length of $limit characters',
+                errorText:
+                    length > limit ? 'Use up to $limit characters.' : null,
+              ),
+              controller: _controller,
+              autofocus: true,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: valid
+                    ? () => Navigator.pop(context, value.text.trim())
+                    : null,
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
       );
 }

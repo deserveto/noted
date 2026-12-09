@@ -70,10 +70,12 @@ class _FakeDeckBackend {
   bool failList = false;
   bool failSave = false;
   bool failRename = false;
+  Completer<void>? renameGate;
   bool failDelete = false;
   DateTime clock = DateTime.utc(2026, 12, 1, 10, 0, 0);
 
-  void seed(Map<String, dynamic> row) => rows.add(Map<String, dynamic>.from(row));
+  void seed(Map<String, dynamic> row) =>
+      rows.add(Map<String, dynamic>.from(row));
 
   MockClient createTransport() => MockClient((request) async {
         requests.add(request);
@@ -134,6 +136,7 @@ class _FakeDeckBackend {
 
         if (method == 'PATCH') {
           patchCount++;
+          await renameGate?.future;
           if (failRename) {
             return _jsonResponse(
               {'message': 'rename failed'},
@@ -255,7 +258,8 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('StudyDeckRepository', () {
-    test('saveFromBlocks preserves flashcard conversion, order, and single source',
+    test(
+        'saveFromBlocks preserves flashcard conversion, order, and single source',
         () async {
       final recordedRequests = <http.Request>[];
       final client = _createClient(MockClient((request) async {
@@ -378,7 +382,8 @@ void main() {
       expect(decks.last.id, 'deck-1000');
       expect(queries, hasLength(2));
       expect(queries.first['user_id'], 'eq.$_userA');
-      expect(queries.first['order'], 'updated_at.desc.nullslast,id.desc.nullslast');
+      expect(queries.first['order'],
+          'updated_at.desc.nullslast,id.desc.nullslast');
     });
 
     test('rename and delete enforce user scoping and handle missing decks',
@@ -406,18 +411,43 @@ void main() {
       final renamed = await repo.rename('deck-1', '  Updated Title  ');
       expect(renamed.title, 'Updated Title');
       expect(renamed.updatedAt, DateTime.utc(2026, 12, 2, 12, 0, 0));
-      expect(backend.requests.last.url.queryParameters['user_id'], 'eq.$_userA');
+      expect(
+          backend.requests.last.url.queryParameters['user_id'], 'eq.$_userA');
       expect(backend.requests.last.url.queryParameters['id'], 'eq.deck-1');
 
       await expectLater(repo.rename('deck-1', '   '), throwsArgumentError);
-      await expectLater(
-          repo.rename('deck-1', 'a' * 201), throwsArgumentError);
+      await expectLater(repo.rename('deck-1', 'a' * 201), throwsArgumentError);
 
       await repo.delete('deck-1');
-      expect(backend.requests.last.url.queryParameters['user_id'], 'eq.$_userA');
+      expect(
+          backend.requests.last.url.queryParameters['user_id'], 'eq.$_userA');
       expect(backend.requests.last.url.queryParameters['id'], 'eq.deck-1');
 
       await expectLater(repo.delete('deck-1'), throwsStateError);
+    });
+
+    test('save and rename count title length in Unicode code points', () async {
+      final backend = _FakeDeckBackend();
+      final client = _createClient(backend.createTransport());
+      addTearDown(client.dispose);
+      await _authenticate(client, _userA);
+
+      final repo = StudyDeckRepository(client: client);
+      const cards = [StudyFlashcard(question: 'Question?', answer: 'Answer.')];
+      final title = '🎉' * StudyDeck.maxTitleLength;
+      final saved = await repo.saveDeck(cards: cards, title: ' $title ');
+      expect(saved.title, title);
+
+      final accentedTitle = 'é' * (StudyDeck.maxTitleLength ~/ 2);
+      final renamed = await repo.rename(saved.id, accentedTitle);
+      expect(renamed.title, accentedTitle);
+
+      final tooLong = '${accentedTitle}e';
+      await expectLater(
+          repo.saveDeck(cards: cards, title: tooLong), throwsArgumentError);
+      await expectLater(repo.rename(saved.id, tooLong), throwsArgumentError);
+      expect(backend.postCount, 1);
+      expect(backend.patchCount, 1);
     });
 
     test('rejects unauthenticated access and mid-flight account switches',
@@ -581,10 +611,35 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.enterText(find.byType(TextField), ('é' * 100) + 'x');
+      await tester.pump();
+      expect(find.text('201/200'), findsOneWidget);
+      expect(find.text('Use up to 200 characters.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
       await tester.enterText(find.byType(TextField), 'Biology review');
-      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+
+      final renameGate = backend.renameGate = Completer<void>();
+      await tester.tap(save);
       await tester.pumpAndSettle();
 
+      Finder deckMenu(String title) => find.descendant(
+            of: find.widgetWithText(ListTile, title),
+            matching: find.byType(PopupMenuButton<String>),
+          );
+      bool menuEnabled(String title) =>
+          tester.widget<PopupMenuButton<String>>(deckMenu(title)).enabled;
+
+      expect(menuEnabled('Newer deck'), isTrue);
+      expect(menuEnabled('Older deck'), isFalse);
+      expect(backend.patchCount, 1);
+
+      renameGate.complete();
+      await tester.pumpAndSettle();
+      expect(menuEnabled('Biology review'), isTrue);
       expect(backend.patchCount, 1);
       expect(backend.getCount, 1);
       expect(find.text('Biology review'), findsOneWidget);
@@ -674,8 +729,8 @@ void main() {
       await tester.ensureVisible(find.text('Save to study decks'));
       await tester.tap(find.text('Save to study decks'));
       await tester.pumpAndSettle();
-      expect(
-          find.text('Could not save deck. Check your connection.'), findsOneWidget);
+      expect(find.text('Could not save deck. Check your connection.'),
+          findsOneWidget);
 
       // Load failure and retry in StudyDecksPage.
       await tester.tap(find.byTooltip('Saved decks'));
@@ -712,7 +767,8 @@ void main() {
       expect(find.text('Chemistry'), findsOneWidget);
     });
 
-    testWidgets('switching accounts clears previous decks and loads new account',
+    testWidgets(
+        'switching accounts closes private decks and loads the new list',
         (tester) async {
       final backend = _FakeDeckBackend()
         ..seed({
@@ -759,6 +815,13 @@ void main() {
       expect(find.text('Alice deck'), findsOneWidget);
       expect(find.text('Bob deck'), findsNothing);
 
+      await tester.tap(find.text('Alice deck'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alice Q'), findsOneWidget);
+      await tester.tap(find.text('Tap to reveal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alice A'), findsOneWidget);
+
       // Switch to Bob.
       await _authenticate(client, _userB);
       auth.switchUser(
@@ -772,7 +835,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Alice deck'), findsNothing);
+      expect(find.text('Alice A', skipOffstage: false), findsNothing);
       expect(find.text('Bob deck'), findsOneWidget);
+
+      await tester.tap(find.text('Bob deck'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bob Q'), findsOneWidget);
 
       // Sign out clears Bob's deck.
       await client.auth.signOut(scope: SignOutScope.local);
@@ -780,6 +848,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bob deck'), findsNothing);
+      expect(find.text('Bob Q', skipOffstage: false), findsNothing);
       expect(
         find.text('Could not load decks. Check your connection and try again.'),
         findsOneWidget,

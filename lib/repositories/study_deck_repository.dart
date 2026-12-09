@@ -27,8 +27,7 @@ class StudyDeckRepository {
   Stream<String?> get onAccountChanged {
     final client = _maybeClient;
     if (client == null) return const Stream<String?>.empty();
-    return client.auth.onAuthStateChange
-        .map((state) => state.session?.user.id);
+    return client.auth.onAuthStateChange.map((state) => state.session?.user.id);
   }
 
   (SupabaseClient, String) _requireSession({String? expectedUserId}) {
@@ -67,8 +66,7 @@ class StudyDeckRepository {
     return rows
         .map(StudyDeck.fromMap)
         .where((deck) =>
-            deck.id.isNotEmpty &&
-            (deck.userId.isEmpty || deck.userId == uid))
+            deck.id.isNotEmpty && (deck.userId.isEmpty || deck.userId == uid))
         .toList(growable: false);
   }
 
@@ -107,7 +105,7 @@ class StudyDeckRepository {
       );
     }
     final normalizedTitle = StudyDeck.normalizeTitle(title);
-    if (normalizedTitle.length > StudyDeck.maxTitleLength) {
+    if (StudyDeck.titleLength(normalizedTitle) > StudyDeck.maxTitleLength) {
       throw ArgumentError.value(
         title,
         'title',
@@ -134,7 +132,8 @@ class StudyDeckRepository {
     String? userId,
   }) async {
     final trimmed = title.trim();
-    if (trimmed.isEmpty || trimmed.length > StudyDeck.maxTitleLength) {
+    if (trimmed.isEmpty ||
+        StudyDeck.titleLength(trimmed) > StudyDeck.maxTitleLength) {
       throw ArgumentError.value(
         title,
         'title',

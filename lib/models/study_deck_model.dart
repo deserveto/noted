@@ -62,6 +62,8 @@ class StudyDeck {
       .map((card) => Map<String, dynamic>.from(card.toMap()))
       .toList(growable: false);
 
+  static int titleLength(String title) => title.trim().runes.length;
+
   static String normalizeTitle(String? raw) {
     final trimmed = raw?.trim() ?? '';
     return trimmed.isEmpty ? defaultTitle : trimmed;
@@ -106,8 +108,10 @@ class StudyDeck {
         'title': title,
         'cards': cards.map((card) => card.toMap()).toList(growable: false),
         if (sourceNoteId != null) 'source_note_id': sourceNoteId,
-        if (createdAt != null) 'created_at': createdAt!.toUtc().toIso8601String(),
-        if (updatedAt != null) 'updated_at': updatedAt!.toUtc().toIso8601String(),
+        if (createdAt != null)
+          'created_at': createdAt!.toUtc().toIso8601String(),
+        if (updatedAt != null)
+          'updated_at': updatedAt!.toUtc().toIso8601String(),
       };
 
   StudyDeck copyWith({
