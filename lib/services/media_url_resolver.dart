@@ -15,11 +15,15 @@ class _CachedSignedUrl {
 typedef _ObjectPath = (String bucket, String path);
 
 class _SigningScope {
-  _SigningScope(this.session);
+  _SigningScope(Session? session)
+      : _session = session == null ? null : WeakReference(session);
 
-  final Session? session;
+  final WeakReference<Session>? _session;
   final cached = <_ObjectPath, _CachedSignedUrl>{};
   final pending = <_ObjectPath, Future<String?>>{};
+
+  bool matches(Session? session) =>
+      session == null ? _session == null : identical(_session?.target, session);
 }
 
 /// Resolves private Supabase Storage references (`noted-media://<bucket>/<path>`
@@ -62,9 +66,12 @@ class MediaUrlResolver {
     final owner = signer ?? client;
     if (owner == null) return null;
     final session = client?.auth.currentSession;
-    if (client != null && session == null) return null;
+    if (client != null && session == null) {
+      _scopes[owner] = null;
+      return null;
+    }
     final scope = _scopes[owner];
-    if (scope != null && identical(scope.session, session)) return scope;
+    if (scope != null && scope.matches(session)) return scope;
     return _scopes[owner] = _SigningScope(session);
   }
 
