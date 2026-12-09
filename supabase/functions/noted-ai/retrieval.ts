@@ -118,6 +118,33 @@ function chunkIds(ids: string[], size = ID_CHUNK_SIZE): string[][] {
   return chunks;
 }
 
+function createActiveOwnerFilter(admin: any): (rows: any[]) => Promise<any[]> {
+  const activeOwners = new Map<string, Promise<boolean>>();
+  const accountIsActive = async (ownerId: string): Promise<boolean> => {
+    const { data, error } = await admin.rpc('audit_account_active', {
+      p_user_id: ownerId,
+    });
+    if (error || typeof data !== 'boolean') {
+      throw new AppError('internal', 'Could not verify note owner for AI.');
+    }
+    return data;
+  };
+
+  return async (rows) => {
+    const ownerIds = [...new Set<string>(rows.map((row) => String(row.user_id)))];
+    const allowed = new Set<string>();
+    for (const owners of chunkIds(ownerIds)) {
+      await Promise.all(owners.map(async (ownerId) => {
+        if (!activeOwners.has(ownerId)) {
+          activeOwners.set(ownerId, accountIsActive(ownerId));
+        }
+        if (await activeOwners.get(ownerId)) allowed.add(ownerId);
+      }));
+    }
+    return rows.filter((row) => allowed.has(String(row.user_id)));
+  };
+}
+
 async function fetchAccessibleNotesByIds(
   admin: any,
   uid: string,
@@ -139,7 +166,7 @@ async function fetchAccessibleNotesByIds(
       if (isAccessibleNoteRow(row, uid)) results.push(row);
     }
   }
-  return results;
+  return createActiveOwnerFilter(admin)(results);
 }
 
 async function retrieveScopedNotesViaPostgrest(params: {
@@ -151,6 +178,7 @@ async function retrieveScopedNotesViaPostgrest(params: {
 }): Promise<ScopedNoteRecord[]> {
   const { admin, uid, scope, terms, limit } = params;
   if (limit <= 0) return [];
+  const filterActiveOwners = createActiveOwnerFilter(admin);
 
   if (scope.kind === 'notes') {
     const rows = await fetchAccessibleNotesByIds(admin, uid, scope.ids, AI_NOTE_COLUMNS);
@@ -180,9 +208,10 @@ async function retrieveScopedNotesViaPostgrest(params: {
         ),
       ]);
       const assigned = new Set((assignments ?? []).map((a: any) => String(a.note_id)));
-      const notes = [...owned, ...live]
-        .filter((row) => !assigned.has(String(row.note_id)))
-        .map((row) => mapNoteRow(row));
+      const unassigned = [...owned, ...live].filter(
+        (row) => !assigned.has(String(row.note_id)),
+      );
+      const notes = (await filterActiveOwners(unassigned)).map((row) => mapNoteRow(row));
       return rankNotesForPrompt(notes, terms.join(' '), limit);
     }
 
@@ -230,7 +259,8 @@ async function retrieveScopedNotesViaPostgrest(params: {
     )
       .filter((row) => String(row.user_id) !== uid)
       .sort((a, b) => String(a.note_id).localeCompare(String(b.note_id)));
-    const notes = [...ownedFavs, ...liveFavRows].map((row) =>
+    const activeOwnedFavs = await filterActiveOwners(ownedFavs);
+    const notes = [...activeOwnedFavs, ...liveFavRows].map((row) =>
       mapNoteRow(row, { isFavorite: true }),
     );
     return rankNotesForPrompt(notes, terms.join(' '), limit);
@@ -261,37 +291,33 @@ async function retrieveScopedNotesViaPostgrest(params: {
         'note_id',
       ),
     ]);
-    const notes = [...owned, ...live].map((row) => mapNoteRow(row));
+    const notes = (await filterActiveOwners([...owned, ...live])).map((row) => mapNoteRow(row));
     return rankNotesForPrompt(notes, terms.join(' '), limit);
   }
 
   // Broad ('all') fallback: top-N directly when prompt has no search terms.
   if (terms.length === 0) {
-    const [ownedRes, liveRes] = await Promise.all([
-      admin
-        .from('notes')
-        .select(AI_NOTE_COLUMNS)
-        .eq('user_id', uid)
-        .is('deleted_at', null)
-        .is('deletion_started_at', null)
-        .order('updated_at', { ascending: false })
-        .limit(limit),
-      admin
-        .from('notes')
-        .select(AI_NOTE_COLUMNS)
-        .contains('live_member_ids', [uid])
-        .neq('user_id', uid)
-        .is('deleted_at', null)
-        .is('deletion_started_at', null)
-        .order('updated_at', { ascending: false })
-        .limit(limit),
-    ]);
-    if (ownedRes.error || liveRes.error) {
-      throw new AppError('internal', 'Could not read notes for AI.');
-    }
-    const notes = [...(ownedRes.data ?? []), ...(liveRes.data ?? [])].map((row) =>
-      mapNoteRow(row),
-    );
+    const readRecent = async (owned: boolean): Promise<any[]> => {
+      const rows: any[] = [];
+      for (let offset = 0; rows.length < limit; offset += limit) {
+        const query = admin.from('notes').select(AI_NOTE_COLUMNS)
+          .is('deleted_at', null)
+          .is('deletion_started_at', null);
+        const { data, error } = await (owned
+          ? query.eq('user_id', uid)
+          : query.contains('live_member_ids', [uid]).neq('user_id', uid))
+          .order('updated_at', { ascending: false })
+          .order('note_id', { ascending: true })
+          .range(offset, offset + limit - 1);
+        if (error || !data) throw new AppError('internal', 'Could not read notes for AI.');
+        const activeRows = await filterActiveOwners(data);
+        rows.push(...activeRows);
+        if (data.length < limit || (owned && activeRows.length === 0)) break;
+      }
+      return rows;
+    };
+    const [owned, live] = await Promise.all([readRecent(true), readRecent(false)]);
+    const notes = [...owned, ...live].map((row) => mapNoteRow(row));
     return rankNotesForPrompt(notes, '', limit);
   }
 
@@ -316,7 +342,7 @@ async function retrieveScopedNotesViaPostgrest(params: {
       'note_id',
     ),
   ]);
-  const notes = [...owned, ...live].map((row) => mapNoteRow(row));
+  const notes = (await filterActiveOwners([...owned, ...live])).map((row) => mapNoteRow(row));
   return rankNotesForPrompt(notes, terms.join(' '), limit);
 }
 
@@ -440,8 +466,9 @@ export function createSupabaseAiRetrieval(admin: any): AiRetrievalAdapter {
         .is('deletion_started_at', null)
         .maybeSingle();
       if (error) throw new AppError('internal', 'Could not read selected note.');
-      if (!data || !isAccessibleNoteRow(data, uid)) return null;
-      return mapNoteRow(data);
+      if (!isAccessibleNoteRow(data, uid)) return null;
+      const [note] = await createActiveOwnerFilter(admin)([data]);
+      return note ? mapNoteRow(note) : null;
     },
     async filterAccessibleNoteIds(uid, noteIds) {
       const rows = await fetchAccessibleNotesByIds(admin, uid, noteIds, AI_ACCESS_COLUMNS);

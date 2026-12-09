@@ -276,6 +276,8 @@ test('noted_ai_search_text matches plainTextFromContent for prompt-term matching
       }),
       JSON.stringify({ notedDocument: 1, ops: [] }),
       '   {"notedDocument":1,"ops":[{"insert":"Leading spaces JSON"}]}',
+      '\uFEFF\u00A0\u2028\u000B{"notedDocument":1,"ops":[{"insert":"road"},{"insert":"map"}]}',
+      'v{"notedDocument":1,"ops":[{"insert":"road"},{"insert":"map"}]}',
       '{malformed json with **bold** and <p>html_tag</p> #roadmap',
       '<div class="ignored">Alpha</div> **beta** _gamma_ `delta` ~eps~ >quote #hash a-b',
       'Plain text with\tmultiple\n\nnewlines and spaces',
@@ -357,7 +359,7 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
         // Include split-word Quill ops on own_12 to prove exact Quill plain-text matching
         const content =
           i === 12
-            ? JSON.stringify({
+            ? '\uFEFF' + JSON.stringify({
                 notedDocument: 1,
                 ops: [{ insert: 'Launch road' }, { insert: 'map', attributes: { bold: true } }, { insert: ' budget budget\n' }],
               })
@@ -481,19 +483,32 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
         ]);
       }
 
-      // Note owned by an account being deleted must be excluded by the SQL retrieval RPC
       await tx.query(
-        `INSERT INTO public.notes (note_id, user_id, title, content, category, live_member_ids, live_roles)
-         VALUES ('deleting_owner_1', $1, 'Deleting roadmap budget', 'roadmap budget', 'Work', ARRAY[$2]::uuid[], jsonb_build_object($2::text, 'view'))`,
+        `INSERT INTO public.notes (note_id, user_id, title, content, category, live_member_ids, live_roles, updated_at)
+         VALUES
+           ('deleting_owner_1', $1, 'Deleting roadmap budget', 'roadmap budget', 'Work', ARRAY[$2]::uuid[], jsonb_build_object($2::text, 'view'), '2099-01-01'),
+           ('deleting_owner_default', $1, 'Private default note', 'roadmap budget', 'Work', ARRAY[$2]::uuid[], jsonb_build_object($2::text, 'view'), '2099-01-01')`,
         [CHARLIE, ALICE],
+      );
+      await tx.query(
+        "INSERT INTO public.personal_workspace_notes (user_id, note_id, workspace_id) VALUES ($1, 'deleting_owner_1', $2)",
+        [ALICE, WS_ALPHA],
+      );
+      await tx.query(
+        "INSERT INTO public.user_favorites (user_id, note_id) VALUES ($1, 'deleting_owner_1')",
+        [ALICE],
+      );
+      await tx.query(
+        `INSERT INTO public.notes (note_id, user_id, live_member_ids, live_roles, updated_at)
+         VALUES
+           ('tie_b', $1, ARRAY[$2]::uuid[], jsonb_build_object($2::text, 'view'), '2098-01-01'),
+           ('tie_a', $1, ARRAY[$2]::uuid[], jsonb_build_object($2::text, 'view'), '2098-01-01')`,
+        [BOB, ALICE],
       );
       await tx.query('SELECT public.audit_begin_account_deletion($1)', [CHARLIE]);
     });
 
-    // Build authoritative JS baseline collections matching legacy listAccessibleNotes semantics
-    // (RPC path additionally excludes notes owned by accounts in deleting_accounts up front).
-    const buildBaseline = (excludeDeletingOwner) =>
-      harness.asService(async (tx) => {
+    const baseline = await harness.asService(async (tx) => {
         const owned = (
           await tx.query(
             `SELECT * FROM public.notes WHERE user_id = $1 AND deleted_at IS NULL AND deletion_started_at IS NULL ORDER BY note_id ASC`,
@@ -502,10 +517,8 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
         ).rows;
         const live = (
           await tx.query(
-            excludeDeletingOwner
-              ? `SELECT * FROM public.notes WHERE live_member_ids @> ARRAY[$1]::uuid[] AND user_id <> $1 AND deleted_at IS NULL AND deletion_started_at IS NULL AND user_id <> $2 ORDER BY note_id ASC`
-              : `SELECT * FROM public.notes WHERE live_member_ids @> ARRAY[$1]::uuid[] AND user_id <> $1 AND deleted_at IS NULL AND deletion_started_at IS NULL ORDER BY note_id ASC`,
-            excludeDeletingOwner ? [ALICE, CHARLIE] : [ALICE],
+            `SELECT * FROM public.notes WHERE live_member_ids @> ARRAY[$1]::uuid[] AND user_id <> $1 AND deleted_at IS NULL AND deletion_started_at IS NULL AND user_id <> $2 ORDER BY note_id ASC`,
+            [ALICE, CHARLIE],
           )
         ).rows;
         const favs = new Set(
@@ -531,9 +544,6 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
         }));
       });
 
-    const baselineRpc = await buildBaseline(true);
-    const baselineFallback = await buildBaseline(false);
-
     const scopeMatrix = [
       [{ kind: 'all' }, 'Summarize roadmap budget budget quarterly'],
       [{ kind: 'all' }, 'hi'],
@@ -541,16 +551,15 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
       [{ kind: 'workspace', id: 'default' }, 'Summarize roadmap budget'],
       [{ kind: 'workspace', id: 'not-a-uuid' }, 'Summarize roadmap'],
       [{ kind: 'fav' }, 'Summarize roadmap'],
-      [{ kind: 'cat', cat: 'Personal' }, 'Summarize roadmap'],
+      [{ kind: 'cat', cat: 'Work' }, 'Summarize roadmap'],
       [{ kind: 'cat', cat: 123 }, 'Summarize roadmap'],
-      [{ kind: 'notes', ids: ['own_00', 'live_00', 'revoked_1', 'trashed_1', 'pending_1'] }, 'roadmap'],
+      [{ kind: 'notes', ids: ['own_00', 'live_00', 'revoked_1', 'trashed_1', 'pending_1', 'deleting_owner_1', 'deleting_owner_default'] }, 'roadmap'],
       [{ kind: 'notes', ids: [] }, 'roadmap'],
     ];
 
     for (const simulateMissingRetrievalRpcs of [false, true]) {
       const { admin } = createPgliteSupabaseAdmin(harness, { simulateMissingRetrievalRpcs });
       const store = createSupabaseNotedAiStore(admin);
-      const baseline = simulateMissingRetrievalRpcs ? baselineFallback : baselineRpc;
 
       for (const [scope, prompt] of scopeMatrix) {
         const expected = rankNotesForPrompt(scopedNotes(baseline, scope), prompt, 8).map(
@@ -575,13 +584,27 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
         );
       }
 
+      const latest = await store.retrieveScopedNotes({
+        uid: ALICE, scope: { kind: 'all' }, terms: [], limit: 1,
+      });
+      assert.deepEqual(latest.map((note) => note.id), ['tie_a']);
+      const splitWord = await store.retrieveScopedNotes({
+        uid: ALICE,
+        scope: { kind: 'notes', ids: ['own_12', 'own_13'] },
+        terms: ['roadmap'],
+        limit: 1,
+      });
+      assert.deepEqual(splitWord.map((note) => note.id), ['own_12']);
+      assert.deepEqual(
+        [...await store.filterAccessibleNoteIds(ALICE, ['live_05', 'deleting_owner_1'])],
+        ['live_05'],
+      );
+
       // Verify Bob's personal workspace assignment on live_05 keeps live_05 in Alice's 'default' workspace
       const defaultVerified = await store.filterScopedAccessibleNoteIds({
         uid: ALICE,
         scope: { kind: 'workspace', id: 'default' },
-        noteIds: simulateMissingRetrievalRpcs
-          ? ['live_05', 'own_00', 'revoked_1', 'trashed_1']
-          : ['live_05', 'own_00', 'revoked_1', 'trashed_1', 'deleting_owner_1'],
+        noteIds: ['live_05', 'own_00', 'revoked_1', 'trashed_1', 'deleting_owner_default'],
       });
       assert.deepEqual([...defaultVerified].sort(), ['live_05']);
 
@@ -589,7 +612,7 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
       const favVerified = await store.filterScopedAccessibleNoteIds({
         uid: ALICE,
         scope: { kind: 'fav' },
-        noteIds: ['own_00', 'own_07', 'live_00', 'live_04', 'revoked_1', 'trashed_1'],
+        noteIds: ['own_00', 'own_07', 'live_00', 'live_04', 'revoked_1', 'trashed_1', 'deleting_owner_1'],
       });
       assert.deepEqual([...favVerified].sort(), ['live_00', 'own_00']);
     }
@@ -708,6 +731,8 @@ test('narrowed AI retrieval preserves ranking, personal workspaces, favorites, h
       { prompt: 'edit', selection: 'roadmap', selectionNoteId: 'revoked_1', selectionOnly: true },
       { prompt: 'edit', selection: 'roadmap', selectionNoteId: 'trashed_1', selectionOnly: true },
       { prompt: 'edit', selection: 'roadmap', selectionNoteId: 'pending_1', selectionOnly: true },
+      { prompt: 'edit', selection: 'roadmap', selectionNoteId: 'deleting_owner_1', selectionOnly: true },
+      { prompt: 'edit', selection: 'roadmap', selectionNoteId: 'deleting_owner_1', scope: { kind: 'notes', ids: ['own_00'] } },
     ]) {
       const res = await handleNotedAiRequest(postAi(badPayload), {
         verifyToken,
@@ -934,7 +959,7 @@ test('access loss during generation fails closed across selection-only, uncited 
       assert.equal(await countMessages(), initialMsgCount);
     }
 
-    // 6. Note owner begins account deletion mid-generation -> atomic commit rejects cleanly (403)
+    // 6. An owner deletion barrier installed mid-generation is caught before commit.
     await harness.asService((tx) =>
       tx.query(
         `UPDATE public.notes SET live_member_ids = ARRAY[$1]::uuid[], live_roles = jsonb_build_object($1::text, 'view') WHERE note_id = 'race_note'`,
@@ -949,7 +974,10 @@ test('access loss during generation fails closed across selection-only, uncited 
       }),
       {
         verifyToken,
-        store,
+        store: {
+          ...store,
+          async commitAiExchange() { assert.fail('Deleting owner reached AI commit'); },
+        },
         env: { aiApiKey: 'test-key' },
         fetchImpl: async () => {
           await harness.asService((tx) =>
