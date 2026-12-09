@@ -8,6 +8,7 @@ import 'workspaces_page.dart';
 import '../repositories/ai_repository.dart';
 import '../utils/app_colors.dart';
 import '../utils/note_navigation.dart';
+import '../viewmodels/ai_conversation_viewmodel.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -28,8 +29,10 @@ class AiPage extends StatefulWidget {
       this.onInlineEdit,
       this.compact = false,
       this.embedded = false,
-      this.repository});
+      this.repository,
+      this.conversation});
   final AiRepository? repository;
+  final AiConversationViewModel? conversation;
   final List<String>? initialNoteIds;
   final String? initialPrompt, selection, selectionNoteId;
   final Map<String, dynamic>? initialScope;
@@ -41,24 +44,29 @@ class AiPage extends StatefulWidget {
 }
 
 class _AiPageState extends State<AiPage> {
-  late final AiRepository _repo;
+  late final AiConversationViewModel _conversation;
+  late final bool _ownsConversation;
   final _text = TextEditingController(), _scroll = ScrollController();
-  late String _chatId;
-  late Map<String, dynamic> _scope;
-  final List<Map<String, dynamic>> _messages = [];
-  bool _busy = false, _historyEnabled = true, _lastInline = false;
-  String? _requestId, _error, _lastPrompt;
-  int _generation = 0;
-  int? _historyEpoch;
+  int _lastMessageCount = 0;
+  bool _wasBusy = false;
+  String? _lastError;
+
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? AiRepository();
-    _chatId = _repo.newId();
-    _scope = widget.initialScope ??
-        (widget.initialNoteIds == null
-            ? {'kind': 'all'}
-            : {'kind': 'notes', 'ids': widget.initialNoteIds});
+    _ownsConversation = widget.conversation == null;
+    _conversation = widget.conversation ??
+        AiConversationViewModel(
+          widget.repository ?? AiRepository(),
+          initialScope: widget.initialScope,
+          initialNoteIds: widget.initialNoteIds,
+          selection: widget.selection,
+          selectionNoteId: widget.selectionNoteId,
+        );
+    _lastMessageCount = _conversation.messages.length;
+    _wasBusy = _conversation.isBusy;
+    _lastError = _conversation.error;
+    _conversation.addListener(_onConversationChanged);
     if (widget.initialPrompt?.trim().isNotEmpty == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _send(widget.initialPrompt!);
@@ -66,65 +74,56 @@ class _AiPageState extends State<AiPage> {
     }
   }
 
+  AuthViewModel? _watchOptionalAuth(BuildContext context) {
+    try {
+      return context.watch<AuthViewModel>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final preferences = context.watch<SettingsViewModel>();
-    final history = preferences.settings.aiHistory;
-    final cleared =
-        _historyEpoch != null && _historyEpoch != preferences.aiHistoryEpoch;
-    _historyEpoch = preferences.aiHistoryEpoch;
-    if (cleared || (_historyEnabled && !history)) {
-      _generation++;
-      _busy = false;
-      _requestId = null;
-      _error = null;
-      _lastPrompt = null;
-      _messages.clear();
-      _chatId = _repo.newId();
+    final auth = _watchOptionalAuth(context);
+    if (auth != null) {
+      _conversation.bindUser(auth.user?.uid, notify: false);
     }
-    _historyEnabled = history;
+    final preferences = context.watch<SettingsViewModel>();
+    _conversation.syncPreferences(
+      aiHistory: preferences.settings.aiHistory,
+      aiHistoryEpoch: preferences.aiHistoryEpoch,
+      notify: false,
+    );
+    _lastMessageCount = _conversation.messages.length;
+    _wasBusy = _conversation.isBusy;
+    _lastError = _conversation.error;
+  }
+
+  void _onConversationChanged() {
+    if (!mounted) return;
+    final currentCount = _conversation.messages.length;
+    final shouldScroll = currentCount > _lastMessageCount ||
+        (_conversation.isBusy && !_wasBusy) ||
+        (_conversation.error != null && _conversation.error != _lastError);
+    _lastMessageCount = currentCount;
+    _wasBusy = _conversation.isBusy;
+    _lastError = _conversation.error;
+    setState(() {});
+    if (shouldScroll) {
+      _toBottom();
+    }
   }
 
   @override
   void dispose() {
-    if (_requestId != null) {
-      _repo.stop(_requestId!).catchError((Object _) {});
+    _conversation.removeListener(_onConversationChanged);
+    if (_ownsConversation) {
+      _conversation.dispose();
     }
     _text.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  List<NoteModel> _pool(List<NoteModel> notes) => switch (_scope['kind']) {
-        'fav' => notes.where((n) => n.isFavorite).toList(),
-        'cat' => notes.where((n) => n.category == _scope['cat']).toList(),
-        'notes' => notes
-            .where((n) => (_scope['ids'] as List? ?? []).contains(n.noteId))
-            .toList(),
-        _ => notes
-      };
-  String _scopeLabel(List<NoteModel> notes) {
-    if (_scope['kind'] == 'workspace') {
-      return _scope['id'] == 'default' ? 'Default workspace' : 'Workspace';
-    }
-    if (_scope['kind'] == 'fav') return 'Favorites';
-    if (_scope['kind'] == 'cat') return '${_scope['cat']} notes';
-    if (_scope['kind'] == 'notes') {
-      final ids = _scope['ids'] as List? ?? [];
-      if (ids.length == 1) {
-        final n = notes.where((n) => n.noteId == ids.first);
-        return widget.compact
-            ? 'This note'
-            : n.isEmpty
-                ? 'Selected note'
-                : n.first.title.isEmpty
-                    ? 'Untitled'
-                    : n.first.title;
-      }
-      return '${ids.length} notes';
-    }
-    return 'All notes';
   }
 
   void _toBottom() {
@@ -142,86 +141,9 @@ class _AiPageState extends State<AiPage> {
   Future<void> _send(String raw,
       {bool retry = false, bool inline = false}) async {
     final prompt = raw.trim();
-    if (prompt.isEmpty || _busy) return;
-    final generation = ++_generation, request = _repo.newId();
-    setState(() {
-      _busy = true;
-      _requestId = request;
-      _error = null;
-      _lastPrompt = prompt;
-      _lastInline = inline;
-      if (!retry) _messages.add({'role': 'user', 'text': prompt});
-      _text.clear();
-    });
-    _toBottom();
-    try {
-      final answer = await _repo.ask(
-          prompt: prompt,
-          scope: _scope,
-          chatId: _chatId,
-          requestId: request,
-          selection: widget.selection,
-          selectionNoteId: widget.selectionNoteId);
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _messages.add({
-          ...answer,
-          'role': 'ai',
-          'id': answer['messageId'],
-          'prompt': prompt,
-          'inline': inline,
-        });
-        _busy = false;
-        _requestId = null;
-      });
-    } on AiServiceException catch (error) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _busy = false;
-          _requestId = null;
-          _error = error.message.isNotEmpty
-              ? error.message
-              : 'Couldn’t reach Noted AI. Please retry.';
-        });
-      }
-    } catch (error) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _busy = false;
-          _requestId = null;
-          _error = 'Couldn’t reach Noted AI. Please retry.';
-        });
-      }
-    }
-    _toBottom();
-  }
-
-  Future<void> _stop() async {
-    final request = _requestId;
-    if (request == null) return;
-    final generation = ++_generation;
-    setState(() {
-      _busy = false;
-      _requestId = null;
-      _messages.add({'role': 'ai', 'stopped': true});
-    });
-    try {
-      await _repo.stop(request);
-    } catch (error) {
-      if (mounted && generation == _generation) {
-        setState(() => _error = 'Couldn’t stop the request. Please retry.');
-      }
-    }
-  }
-
-  void _newChat() {
-    if (_busy) return;
-    setState(() {
-      _chatId = _repo.newId();
-      _messages.clear();
-      _error = null;
-      _lastPrompt = null;
-    });
+    if (prompt.isEmpty || _conversation.isBusy) return;
+    _text.clear();
+    await _conversation.send(prompt, retry: retry, inline: inline);
   }
 
   Future<void> _save(List<dynamic> blocks, String? intent) async {
@@ -274,16 +196,9 @@ class _AiPageState extends State<AiPage> {
   }
 
   Future<void> _feedback(Map<String, dynamic> m, String value) async {
-    final uid = context.read<AuthViewModel>().user?.uid;
-    if (uid == null) return;
-    final selected = m['fb'] == value ? null : value;
-    try {
-      if (_historyEnabled && m['id'] != null) {
-        await _repo.feedback(uid, _chatId, m['id'] as String, selected);
-      }
-      if (mounted) setState(() => m['fb'] = selected);
-    } catch (error) {
-      if (mounted) notedToast(context, 'Couldn’t save feedback.');
+    final saved = await _conversation.submitFeedback(m, value);
+    if (!saved && mounted) {
+      notedToast(context, 'Couldn’t save feedback.');
     }
   }
 
@@ -337,7 +252,7 @@ class _AiPageState extends State<AiPage> {
                           style: theme.textTheme.titleMedium
                               ?.copyWith(fontSize: widget.compact ? 15 : 19)),
                       if (widget.compact)
-                        Text(_scopeLabel(notes),
+                        Text(_conversation.scopeLabel(notes, compact: true),
                             style: theme.textTheme.bodySmall)
                     ])),
                 if (!widget.compact)
@@ -348,14 +263,15 @@ class _AiPageState extends State<AiPage> {
                           MaterialPageRoute<void>(
                               builder: (_) => const StudyDecksPage())),
                       icon: const ReferenceIcon('cards')),
-                if (_historyEnabled && !widget.compact)
+                if (_conversation.historyEnabled && !widget.compact)
                   IconButton(
                       tooltip: 'Chat history',
-                      onPressed: _busy ? null : _history,
+                      onPressed: _conversation.isBusy ? null : _history,
                       icon: const ReferenceIcon('history')),
                 IconButton(
                     tooltip: 'New chat',
-                    onPressed: _busy ? null : _newChat,
+                    onPressed:
+                        _conversation.isBusy ? null : _conversation.newChat,
                     icon: const ReferenceIcon('plus')),
                 if (widget.compact)
                   IconButton(
@@ -368,8 +284,9 @@ class _AiPageState extends State<AiPage> {
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                   children: [
-                if (_messages.isEmpty && !_busy) _welcome(context, notes),
-                for (final m in _messages)
+                if (_conversation.messages.isEmpty && !_conversation.isBusy)
+                  _welcome(context, notes),
+                for (final m in _conversation.messages)
                   Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: m['role'] == 'user'
@@ -398,7 +315,7 @@ class _AiPageState extends State<AiPage> {
                               ? Text('Stopped. Nothing was written.',
                                   style: theme.textTheme.bodySmall)
                               : _answer(context, m, notes)),
-                if (_busy)
+                if (_conversation.isBusy)
                   const Padding(
                       padding: EdgeInsets.only(top: 16),
                       child: SurfacePanel(
@@ -415,17 +332,14 @@ class _AiPageState extends State<AiPage> {
                                 'Reading your notes and writing a suggestion…',
                                 style: TextStyle(fontSize: 13)))
                       ]))),
-                if (_error != null)
+                if (_conversation.error != null)
                   Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: InlineError(_error!,
-                          onRetry: _busy || _lastPrompt == null
-                              ? null
-                              : () => _send(_lastPrompt!,
-                                  retry: true, inline: _lastInline))),
-                if (!_busy &&
-                    _messages
-                        .any((m) => m['role'] == 'ai' && m['stopped'] != true))
+                      child: InlineError(_conversation.error!,
+                          onRetry: _conversation.canRetry
+                              ? _conversation.retryLast
+                              : null)),
+                if (!_conversation.isBusy && _conversation.hasAssistantAnswer)
                   Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -473,7 +387,9 @@ class _AiPageState extends State<AiPage> {
                               child: Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: TextButton(
-                                      onPressed: _busy ? null : _pickScope,
+                                      onPressed: _conversation.isBusy
+                                          ? null
+                                          : _pickScope,
                                       style: TextButton.styleFrom(
                                           backgroundColor: theme.colorScheme
                                               .surfaceContainerHighest,
@@ -492,14 +408,20 @@ class _AiPageState extends State<AiPage> {
                                                 size: 14),
                                             const SizedBox(width: 6),
                                             Flexible(
-                                                child: Text(_scopeLabel(notes),
+                                                child: Text(
+                                                    _conversation.scopeLabel(
+                                                        notes,
+                                                        compact:
+                                                            widget.compact),
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: const TextStyle(
                                                         fontSize: 12))),
-                                            if (_scope['kind'] != 'workspace')
-                                              Text(' · ${_pool(notes).length}',
+                                            if (_conversation.scope['kind'] !=
+                                                'workspace')
+                                              Text(
+                                                  ' · ${_conversation.scopedNotes(notes).length}',
                                                   style:
                                                       theme.textTheme.bodySmall)
                                           ]))),
@@ -508,9 +430,11 @@ class _AiPageState extends State<AiPage> {
                             SizedBox.square(
                                 dimension: 44,
                                 child: IconButton.filled(
-                                    tooltip: _busy ? 'Stop generating' : 'Send',
-                                    onPressed: _busy
-                                        ? _stop
+                                    tooltip: _conversation.isBusy
+                                        ? 'Stop generating'
+                                        : 'Send',
+                                    onPressed: _conversation.isBusy
+                                        ? _conversation.stop
                                         : _text.text.trim().isEmpty
                                             ? null
                                             : () => _send(_text.text),
@@ -520,7 +444,7 @@ class _AiPageState extends State<AiPage> {
                                         foregroundColor:
                                             theme.colorScheme.onPrimary),
                                     icon: ReferenceIcon(
-                                        _busy ? 'stop' : 'arrow',
+                                        _conversation.isBusy ? 'stop' : 'arrow',
                                         size: 16))),
                           ]),
                         ])),
@@ -651,29 +575,30 @@ class _AiPageState extends State<AiPage> {
         if (widget.initialNoteIds?.length == 1)
           ChoiceChip(
               label: const Text('This note'),
-              selected: _scope['kind'] == 'notes' &&
+              selected: _conversation.scope['kind'] == 'notes' &&
                   widget.initialNoteIds?.length == 1 &&
-                  (_scope['ids'] as List? ?? []).length == 1 &&
-                  (_scope['ids'] as List).first == widget.initialNoteIds!.first,
+                  (_conversation.scope['ids'] as List? ?? []).length == 1 &&
+                  (_conversation.scope['ids'] as List).first ==
+                      widget.initialNoteIds!.first,
               onSelected: widget.initialNoteIds?.length == 1
-                  ? (_) => setState(() => _scope = {
+                  ? (_) => _conversation.setScope({
                         'kind': 'notes',
                         'ids': widget.initialNoteIds,
                       })
                   : null),
         ChoiceChip(
             label: const Text('Workspace'),
-            selected: _scope['kind'] == 'workspace',
+            selected: _conversation.scope['kind'] == 'workspace',
             onSelected: (_) async {
               final id = await pickWorkspace(context);
               if (id != null && mounted) {
-                setState(() => _scope = {'kind': 'workspace', 'id': id});
+                _conversation.setScope({'kind': 'workspace', 'id': id});
               }
             }),
         ChoiceChip(
             label: const Text('All notes'),
-            selected: _scope['kind'] == 'all',
-            onSelected: (_) => setState(() => _scope = {'kind': 'all'})),
+            selected: _conversation.scope['kind'] == 'all',
+            onSelected: (_) => _conversation.setScope({'kind': 'all'})),
       ]),
       const SizedBox(height: 16),
       SurfacePanel(
@@ -749,7 +674,7 @@ class _AiPageState extends State<AiPage> {
               },
               child: const Text('Copy')),
           OutlinedButton(
-              onPressed: _busy
+              onPressed: _conversation.isBusy
                   ? null
                   : () => _send(m['prompt'] as String? ?? '',
                       retry: true, inline: true),
@@ -835,11 +760,11 @@ class _AiPageState extends State<AiPage> {
             if (m['inline'] != true || widget.onInlineEdit == null || hasCards)
               IconButton(
                   tooltip: 'Retry',
-                  onPressed: _busy
+                  onPressed: _conversation.isBusy
                       ? null
                       : () => _send(
                           m['prompt'] as String? ??
-                              _lastPrompt ??
+                              _conversation.lastPrompt ??
                               'Summarize this',
                           retry: true,
                           inline: m['inline'] == true),
@@ -868,8 +793,8 @@ class _AiPageState extends State<AiPage> {
 
   Future<void> _pickScope() async {
     final notes = context.read<NoteViewModel>().notes;
-    final selected =
-        Set<String>.from((_scope['ids'] as List? ?? []).whereType<String>());
+    final selected = Set<String>.from(
+        (_conversation.scope['ids'] as List? ?? []).whereType<String>());
     bool specific = false;
     final result = await notedSheet<Map<String, dynamic>>(context,
         label: 'Choose context',
@@ -979,16 +904,15 @@ class _AiPageState extends State<AiPage> {
     if (result?['kind'] == 'workspace_pick' && mounted) {
       final id = await pickWorkspace(context);
       if (id != null && mounted) {
-        setState(() => _scope = {'kind': 'workspace', 'id': id});
+        _conversation.setScope({'kind': 'workspace', 'id': id});
       }
     } else if (result != null && mounted) {
-      setState(() => _scope = result);
+      _conversation.setScope(result);
     }
   }
 
   Future<void> _history() async {
-    final uid = context.read<AuthViewModel>().user?.uid;
-    if (uid == null) return;
+    if (_conversation.boundUserId == null) return;
     await notedSheet<void>(context,
         label: 'Chat history',
         tall: true,
@@ -1000,7 +924,7 @@ class _AiPageState extends State<AiPage> {
                       style: Theme.of(context).textTheme.titleLarge)),
               Expanded(
                   child: StreamBuilder<List<Map<String, dynamic>>>(
-                      stream: _repo.history(uid),
+                      stream: _conversation.watchHistory(),
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return const Padding(
@@ -1065,41 +989,33 @@ class _AiPageState extends State<AiPage> {
                                                   ]));
                                       edit.dispose();
                                       if (title?.isNotEmpty == true) {
-                                        try {
-                                          await _repo.rename(uid,
-                                              d['id'] as String? ?? '', title!);
-                                        } catch (error) {
-                                          if (context.mounted) {
-                                            notedToast(
-                                                context, 'Couldn’t rename.');
-                                          }
+                                        final renamed =
+                                            await _conversation.renameChat(
+                                                d['id'] as String? ?? '',
+                                                title!);
+                                        if (!renamed && context.mounted) {
+                                          notedToast(
+                                              context, 'Couldn’t rename.');
                                         }
                                       }
                                     },
                                     icon:
                                         const ReferenceIcon('edit', size: 16)),
                                 onTap: () async {
-                                  try {
-                                    final messages = await _repo.messages(
-                                        uid, d['id'] as String? ?? '');
-                                    if (!mounted || !context.mounted) return;
+                                  final result = await _conversation.openChat(
+                                    chatId: d['id'] as String? ?? '',
+                                    scope: d['scope'] is Map
+                                        ? Map<String, dynamic>.from(
+                                            d['scope'] as Map)
+                                        : null,
+                                  );
+                                  if (!mounted || !context.mounted) return;
+                                  if (result == AiHistoryOpenResult.opened) {
                                     Navigator.pop(context);
-                                    setState(() {
-                                      _chatId = d['id'] as String? ?? _chatId;
-                                      _messages
-                                        ..clear()
-                                        ..addAll(messages);
-                                      _scope = Map<String, dynamic>.from(
-                                          d['scope'] as Map? ??
-                                              {'kind': 'all'});
-                                      _error = null;
-                                    });
                                     _toBottom();
-                                  } catch (error) {
-                                    if (context.mounted) {
-                                      notedToast(
-                                          context, 'Couldn’t open chat.');
-                                    }
+                                  } else if (result ==
+                                      AiHistoryOpenResult.failed) {
+                                    notedToast(context, 'Couldn’t open chat.');
                                   }
                                 })
                         ]);

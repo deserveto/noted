@@ -5,7 +5,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/models/note_model.dart';
 import 'package:noted/models/settings_model.dart';
+import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/ai_repository.dart';
+import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/ai_page.dart';
@@ -82,6 +84,20 @@ class AiSettings extends ChangeNotifier implements SettingsViewModel {
   @override
   SettingsModel get settings =>
       SettingsModel(aiHistory: history, reduceMotion: true);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class AiAuth extends ChangeNotifier implements AuthViewModel {
+  AiAuth(this._user);
+  UserModel? _user;
+  @override
+  UserModel? get user => _user;
+  void switchUser(UserModel? next) {
+    _user = next;
+    notifyListeners();
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -413,5 +429,57 @@ void main() {
     await tester.pumpWidget(harness(repo));
     final textField = tester.widget<TextField>(find.byType(TextField).last);
     expect(textField.autofocus, isFalse);
+  });
+  testWidgets(
+      'account replacement during an active request clears state and discards late answer',
+      (tester) async {
+    final repo = TestAi();
+    final auth = AiAuth(UserModel(
+      uid: 'user-a',
+      name: 'Alice',
+      email: 'alice@example.com',
+      createdAt: DateTime(2026),
+    ));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+        ChangeNotifierProvider<NoteViewModel>(create: (_) => AiNotes()),
+        ChangeNotifierProvider<SettingsViewModel>(
+            create: (_) => AiSettings(history: true)),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: AiPage(
+          repository: repo,
+          initialNoteIds: const ['one'],
+          initialPrompt: 'Summarize this note',
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.byTooltip('Stop generating'), findsOneWidget);
+
+    auth.switchUser(UserModel(
+      uid: 'user-b',
+      name: 'Bob',
+      email: 'bob@example.com',
+      createdAt: DateTime(2026),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(repo.stops, 1);
+    expect(find.text('Summarize this note'), findsNothing);
+    expect(find.text('Ask Noted'), findsWidgets);
+
+    repo.answer.complete({
+      'blocks': [
+        {'t': 'p', 'x': 'Stale answer for user A'},
+      ],
+      'sources': <String>[],
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stale answer for user A'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
