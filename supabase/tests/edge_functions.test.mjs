@@ -454,7 +454,14 @@ test('account verifies password before full deletion and scheduled-maintenance r
     from(bucket) {
       return {
         async copy() { return { error: null }; },
-        async list() { return { data: bucket === 'avatars' ? [{ name: 'avatar.jpg' }] : [], error: null }; },
+        async list() {
+          return {
+            data: bucket === 'avatars' && !removedMedia.some((path) => path.endsWith('/avatar.jpg'))
+              ? [{ name: 'avatar.jpg' }]
+              : [],
+            error: null,
+          };
+        },
         async remove(paths) { removedMedia.push(...paths); return { error: null }; },
       };
     },
@@ -820,6 +827,8 @@ test('security & reliability guards: UUID validation, wildcard email rejection, 
     async updateNote() {},
     async reserveCopyCleanup() {},
     async completeCopyCleanup() {},
+    async claimCopyCleanup() { return { claimed: true, userId: ALICE.uid }; },
+    async finishCopyCleanup() {},
     async duplicateNote(_noteId, _actorId, _revision, row) {
       if (failInsert) throw new Error('db constraint failed');
       insertedNotes.push(row);

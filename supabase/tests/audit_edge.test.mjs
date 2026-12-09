@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deleteNoteMediaObjects, deleteStoragePrefixRecursively } from '../functions/_shared/media.ts';
+import { executeIndependentNoteCopy } from '../functions/_shared/note_copy_lifecycle.ts';
 
 test('storage deletion rejects returned and thrown failures', async () => {
   for (const remove of [async () => ({error:{message:'failed'}}), async () => { throw Error('failed'); }]) {
@@ -12,6 +13,48 @@ test('storage deletion rejects returned and thrown failures', async () => {
 test('recursive deletion fails closed on list errors', async () => {
   const storage = {from: () => ({list: async () => ({data:null,error:{message:'failed'}}),remove:async()=>({error:null})})};
   await assert.rejects(deleteStoragePrefixRecursively(storage,'note-media','users/u'));
+});
+
+test('copy cleanup verifies an empty prefix after deleting a short Storage page', async () => {
+  const prefix = 'users/u/notes/n';
+  const files = new Set(['initial.png']);
+  const storage = {
+    from: () => ({
+      async list(requestedPrefix) {
+        assert.equal(requestedPrefix, prefix);
+        return { data: [...files].map((name) => ({ name, id: name })), error: null };
+      },
+      async remove(paths) {
+        for (const path of paths) files.delete(path.slice(prefix.length + 1));
+        if (paths.includes(`${prefix}/initial.png`)) files.add('late.png');
+        return { error: null };
+      },
+    }),
+  };
+
+  assert.equal(await deleteStoragePrefixRecursively(storage, 'note-media', prefix), 2);
+  assert.equal(files.size, 0);
+});
+
+test('a skipped copy cleanup claim cannot confirm an ambiguous commit', async () => {
+  const commitError = new Error('copy RPC timed out');
+  await assert.rejects(executeIndependentNoteCopy({
+    store: {
+      async reserveCopyCleanup() {},
+      async claimCopyCleanup() { return { claimed: false, userId: null }; },
+      async getNote() { throw new Error('lookup unavailable'); },
+      async completeCopyCleanup() { assert.fail('Unconfirmed reservation was completed'); },
+      async finishCopyCleanup() { assert.fail('Unclaimed reservation was finished'); },
+    },
+    storage: { from() { assert.fail('Unclaimed prefix was touched'); } },
+    sourceNoteId: 'source',
+    targetUserId: 'recipient',
+    content: '',
+    attachments: [],
+    buildCommitPayload: () => ({}),
+    async commitCopy() { throw commitError; },
+    generateNoteId: () => 'copy',
+  }), commitError);
 });
 import { handleNotedAiRequest } from '../functions/noted-ai/handler.ts';
 import { handleScheduledMaintenanceRequest } from '../functions/scheduled-maintenance/handler.ts';
@@ -150,9 +193,9 @@ test('copy reserves cleanup before writing blobs and retains reservation on fail
  assert.equal(response.status,412);assert.deepEqual(events,['reserve','copy']);
 });
 test('scheduler retries failed reserved copy cleanup without touching committed copies',async()=>{
- let fail=true;const finished=[],claims=[];
+ let fail=true, hasFile=true;const finished=[],claims=[];
  const store={listCopySweeps:async()=>[],listCopyCleanup:async()=>[{note_id:'orphan',user_id:user},{note_id:'committed',user_id:user}],claimCopyCleanup:async(id)=>{claims.push(id);return id==='committed'?{claimed:false,userId:null}:{claimed:true,userId:user}},finishCopyCleanup:async id=>finished.push(id),listPendingEmailNotifications:async()=>[],listRecapCandidates:async()=>[],cleanupEphemeralRows:async()=>{}};
- const storage={from:()=>({list:async()=>fail?{data:null,error:{message:'offline'}}:{data:[{name:'f',id:'file'}],error:null},remove:async()=>({error:null})})};
+ const storage={from:()=>({list:async()=>fail?{data:null,error:{message:'offline'}}:{data:hasFile?[{name:'f',id:'file'}]:[],error:null},remove:async()=>{hasFile=false;return {error:null}}})};
  const run=()=>handleScheduledMaintenanceRequest(new Request('https://local',{method:'POST',headers:{'x-cron-secret':'secret','Content-Type':'application/json'},body:JSON.stringify({job:'hourly'})}),{cronSecret:'secret',store,storage,env:{},now:()=>new Date('2026-10-26T12:00:00Z')});
  assert.equal((await run()).status,200);assert.deepEqual(finished,[]);fail=false;
  assert.equal((await run()).status,200);assert.deepEqual(finished,['orphan']);assert.deepEqual(claims,['orphan','committed','orphan','committed']);
