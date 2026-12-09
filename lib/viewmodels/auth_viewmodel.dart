@@ -194,14 +194,15 @@ class AuthViewModel extends ChangeNotifier {
 
   Future<void> _syncUser(String? uid) async {
     final generation = ++_syncGeneration;
-    if (_sessionUid != null && _sessionUid != uid) {
+    final sessionChanged = _sessionUid != null && _sessionUid != uid;
+    if (sessionChanged) {
       _sessionEpoch++;
       _isPasswordRecovery = false;
       _isLoading = false;
     }
     _sessionUid = uid;
     if (uid == null) {
-      if (_user != null) {
+      if (_user != null || sessionChanged) {
         ProfileRepository.clearCache();
         MediaUrlResolver.clearCache();
       }
@@ -211,7 +212,7 @@ class AuthViewModel extends ChangeNotifier {
       return;
     }
 
-    if (_user != null && _user!.uid != uid) {
+    if (sessionChanged || (_user != null && _user!.uid != uid)) {
       ProfileRepository.clearCache();
       MediaUrlResolver.clearCache();
       _user = null;

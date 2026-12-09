@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'supabase_service.dart';
@@ -7,15 +9,41 @@ class _CachedSignedUrl {
   final String url;
   final DateTime expiresAt;
 
-  bool get isFresh => DateTime.now().isBefore(expiresAt);
+  bool isFreshAt(DateTime now) => now.isBefore(expiresAt);
+}
+
+class _PendingSign {
+  const _PendingSign({
+    required this.epoch,
+    required this.signer,
+    required this.client,
+    required this.future,
+  });
+
+  final int epoch;
+  final Future<String> Function(String bucket, String path)? signer;
+  final SupabaseClient? client;
+  final Future<String?> future;
+
+  bool isEligible({
+    required int epoch,
+    required Future<String> Function(String bucket, String path)? signer,
+    required SupabaseClient? client,
+  }) {
+    if (this.epoch != epoch) return false;
+    if (signer != null || this.signer != null) {
+      return identical(this.signer, signer);
+    }
+    return identical(this.client, client);
+  }
 }
 
 /// Resolves private Supabase Storage references (`noted-media://<bucket>/<path>`
 /// or raw object paths) into short-lived signed URLs with a per-session TTL cache.
 ///
 /// Signed URLs expire on the server after 60 minutes (`signedUrlTtlSeconds = 3600`);
-/// the client refreshes cached entries after 50 minutes and clears all entries on
-/// sign-out or account switch.
+/// the client refreshes cached entries after 50 minutes and clears all entries and
+/// in-flight signing work on sign-out or account switch.
 class MediaUrlResolver {
   MediaUrlResolver._();
 
@@ -26,6 +54,9 @@ class MediaUrlResolver {
   static const String avatarsBucket = 'avatars';
 
   static final Map<String, _CachedSignedUrl> _cache = {};
+  static final Map<(String, Object), _PendingSign> _inFlight = {};
+  static int _cacheEpoch = 0;
+  static DateTime Function() _clock = DateTime.now;
   static Future<String> Function(String bucket, String path)? _signerOverride;
 
   static void setSignerForTesting(
@@ -34,8 +65,14 @@ class MediaUrlResolver {
     _signerOverride = signer;
   }
 
+  static void setClockForTesting(DateTime Function()? clock) {
+    _clock = clock ?? DateTime.now;
+  }
+
   static void clearCache() {
+    _cacheEpoch++;
     _cache.clear();
+    _inFlight.clear();
   }
 
   static String canonicalUri(String bucket, String path) {
@@ -90,13 +127,19 @@ class MediaUrlResolver {
     );
     if (parsed == null) {
       final trimmed = reference.trim();
-      return trimmed.isEmpty ? null : trimmed;
+      if (trimmed.isEmpty || trimmed.startsWith(schemePrefix)) {
+        return null;
+      }
+      return trimmed;
     }
 
     final key = '${parsed.bucket}/${parsed.path}';
     final cached = _cache[key];
-    if (cached != null && cached.isFresh) {
-      return cached.url;
+    if (cached != null) {
+      if (cached.isFreshAt(_clock())) {
+        return cached.url;
+      }
+      _cache.remove(key);
     }
     return null;
   }
@@ -107,13 +150,6 @@ class MediaUrlResolver {
     String defaultBucket = noteMediaBucket,
     SupabaseClient? clientOverride,
   }) async {
-    final immediate = peekResolved(
-      reference,
-      fallbackPath: fallbackPath,
-      defaultBucket: defaultBucket,
-    );
-    if (immediate != null) return immediate;
-
     final parsed = parsePrivateRef(
       reference,
       fallbackPath: fallbackPath,
@@ -121,29 +157,85 @@ class MediaUrlResolver {
     );
     if (parsed == null) {
       final trimmed = reference.trim();
-      return trimmed.isEmpty ? null : trimmed;
+      if (trimmed.isEmpty || trimmed.startsWith(schemePrefix)) {
+        return null;
+      }
+      return trimmed;
     }
 
     final key = '${parsed.bucket}/${parsed.path}';
-    try {
-      final String signed;
-      if (_signerOverride != null) {
-        signed = await _signerOverride!(parsed.bucket, parsed.path);
-      } else {
-        final client = clientOverride ?? SupabaseService.maybeClient;
-        if (client == null) return null;
-        signed = await client.storage
-            .from(parsed.bucket)
-            .createSignedUrl(parsed.path, signedUrlTtlSeconds);
+    final cached = _cache[key];
+    if (cached != null) {
+      if (cached.isFreshAt(_clock())) {
+        return cached.url;
       }
-
-      _cache[key] = _CachedSignedUrl(
-        url: signed,
-        expiresAt: DateTime.now().add(_cacheValidDuration),
-      );
-      return signed;
-    } catch (_) {
-      return null;
+      _cache.remove(key);
     }
+
+    final activeSigner = _signerOverride;
+    final client = activeSigner == null
+        ? (clientOverride ?? SupabaseService.maybeClient)
+        : null;
+    if (activeSigner == null && client == null) return null;
+
+    final epoch = _cacheEpoch;
+    final sessionUserId = client?.auth.currentUser?.id;
+    final inFlightKey = (key, (activeSigner ?? client)!);
+    final existing = _inFlight[inFlightKey];
+    if (existing != null &&
+        existing.isEligible(
+          epoch: epoch,
+          signer: activeSigner,
+          client: client,
+        )) {
+      return existing.future;
+    }
+
+    final completer = Completer<String?>();
+    final pending = _PendingSign(
+      epoch: epoch,
+      signer: activeSigner,
+      client: client,
+      future: completer.future,
+    );
+    _inFlight[inFlightKey] = pending;
+
+    () async {
+      String? result;
+      try {
+        final String signed;
+        if (activeSigner != null) {
+          signed = await activeSigner(parsed.bucket, parsed.path);
+        } else {
+          signed = await client!.storage
+              .from(parsed.bucket)
+              .createSignedUrl(parsed.path, signedUrlTtlSeconds);
+        }
+
+        final trimmedSigned = signed.trim();
+        final isStale = epoch != _cacheEpoch ||
+            (activeSigner != null &&
+                !identical(_signerOverride, activeSigner)) ||
+            (client != null && client.auth.currentUser?.id != sessionUserId);
+        if (trimmedSigned.isNotEmpty && !isStale) {
+          _cache[key] = _CachedSignedUrl(
+            url: trimmedSigned,
+            expiresAt: _clock().add(_cacheValidDuration),
+          );
+          result = trimmedSigned;
+        }
+      } catch (_) {
+        result = null;
+      } finally {
+        if (identical(_inFlight[inFlightKey], pending)) {
+          _inFlight.remove(inFlightKey);
+        }
+        if (!completer.isCompleted) {
+          completer.complete(result);
+        }
+      }
+    }();
+
+    return completer.future;
   }
 }

@@ -185,6 +185,9 @@ class AuthRepository {
     final client = _maybeClient;
     if (client != null) {
       await client.auth.signOut();
+      if (client.auth.currentUser == null) {
+        MediaUrlResolver.clearCache();
+      }
     }
   }
 
