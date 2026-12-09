@@ -41,6 +41,19 @@ class TestAi extends Fake implements AiRepository {
   }
 }
 
+class DelayedHistoryAi extends TestAi {
+  final historyMessages = Completer<List<Map<String, dynamic>>>();
+
+  @override
+  Stream<List<Map<String, dynamic>>> history(String uid) => Stream.value([
+        {'id': 'saved-chat', 'title': 'Saved chat'},
+      ]);
+
+  @override
+  Future<List<Map<String, dynamic>>> messages(String uid, String chatId) =>
+      historyMessages.future;
+}
+
 class DelayedStopAi extends TestAi {
   final cancellation = Completer<void>();
   final secondAnswer = Completer<Map<String, dynamic>>();
@@ -406,6 +419,45 @@ void main() {
     expect(find.text('Summarize this note'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('dismissing History discards a chat still loading',
+      (tester) async {
+    final repo = DelayedHistoryAi();
+    final user = UserModel(
+      uid: 'account',
+      name: 'User',
+      email: 'test@example.com',
+      createdAt: DateTime.utc(2026, 1, 1),
+    );
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthViewModel>(create: (_) => AiAuth(user)),
+        ChangeNotifierProvider<NoteViewModel>(create: (_) => AiNotes()),
+        ChangeNotifierProvider<SettingsViewModel>(
+            create: (_) => AiSettings(history: true)),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: AiPage(repository: repo, initialPrompt: 'Current prompt'),
+      ),
+    ));
+    repo.answer.complete({'blocks': [], 'sources': []});
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Chat history'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saved chat'));
+    await tester.pump();
+    await tester.tapAt(const Offset(400, 20));
+    repo.historyMessages.complete([
+      {'role': 'user', 'text': 'Saved prompt'},
+    ]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Current prompt'), findsOneWidget);
+    expect(find.text('Saved prompt'), findsNothing);
+    expect(find.text('Chat history'), findsNothing);
+  });
+
   testWidgets('flashcards reveal answers and move between cards',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

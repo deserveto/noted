@@ -913,6 +913,7 @@ class _AiPageState extends State<AiPage> {
 
   Future<void> _history() async {
     if (_conversation.boundUserId == null) return;
+    final history = _conversation.watchHistory();
     await notedSheet<void>(context,
         label: 'Chat history',
         tall: true,
@@ -924,7 +925,7 @@ class _AiPageState extends State<AiPage> {
                       style: Theme.of(context).textTheme.titleLarge)),
               Expanded(
                   child: StreamBuilder<List<Map<String, dynamic>>>(
-                      stream: _conversation.watchHistory(),
+                      stream: history,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return const Padding(
@@ -1002,14 +1003,21 @@ class _AiPageState extends State<AiPage> {
                                     icon:
                                         const ReferenceIcon('edit', size: 16)),
                                 onTap: () async {
+                                  final route = ModalRoute.of(context);
                                   final result = await _conversation.openChat(
+                                    isSelectionActive: () =>
+                                        mounted && route?.isCurrent == true,
                                     chatId: d['id'] as String? ?? '',
                                     scope: d['scope'] is Map
                                         ? Map<String, dynamic>.from(
                                             d['scope'] as Map)
                                         : null,
                                   );
-                                  if (!mounted || !context.mounted) return;
+                                  if (!mounted ||
+                                      !context.mounted ||
+                                      route?.isCurrent != true) {
+                                    return;
+                                  }
                                   if (result == AiHistoryOpenResult.opened) {
                                     Navigator.pop(context);
                                     _toBottom();

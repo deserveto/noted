@@ -15,10 +15,15 @@ class AiServiceException implements Exception {
   String toString() => message;
 }
 
+class _PendingAiRequest {
+  Future<void> Function()? cancel;
+}
+
 class AiRepository {
   AiRepository({SupabaseClient? client}) : _clientOverride = client;
 
   final SupabaseClient? _clientOverride;
+  final _pendingRequests = <String, _PendingAiRequest>{};
 
   SupabaseClient? get _maybeClient =>
       _clientOverride ?? SupabaseService.maybeClient;
@@ -40,7 +45,24 @@ class AiRepository {
     String? selectionNoteId,
     bool selectionOnly = false,
   }) async {
+    final pending = _PendingAiRequest();
+    _pendingRequests[requestId] = pending;
     try {
+      final client = _client;
+      final userId = client.auth.currentUser?.id;
+      final session = await client.auth.getSession();
+      if (!identical(_pendingRequests[requestId], pending) ||
+          client.auth.currentUser?.id != userId) {
+        throw const AiServiceException('AI request was stopped.',
+            code: 'cancelled');
+      }
+      if (session == null || session.user.id != userId) {
+        throw const AiServiceException('Sign in to use Noted AI.',
+            code: 'unauthenticated');
+      }
+
+      final accessToken = session.accessToken;
+      pending.cancel = () => _cancelRequest(client, requestId, accessToken);
       return await SupabaseService.invokeFunction(
         'noted-ai',
         {
@@ -59,16 +81,30 @@ class AiRepository {
             'selectionNoteId': selectionNoteId,
           },
         },
-        clientOverride: _clientOverride,
+        clientOverride: client,
+        accessToken: accessToken,
       );
     } on BackendFunctionException catch (error) {
       throw AiServiceException(error.message, code: error.code);
     } on BackendNotConfiguredException catch (error) {
       throw AiServiceException(error.message, code: 'failed-precondition');
+    } finally {
+      if (identical(_pendingRequests[requestId], pending)) {
+        _pendingRequests.remove(requestId);
+      }
     }
   }
 
   Future<void> stop(String requestId) async {
+    final pending = _pendingRequests.remove(requestId);
+    await pending?.cancel?.call();
+  }
+
+  Future<void> _cancelRequest(
+    SupabaseClient client,
+    String requestId,
+    String accessToken,
+  ) async {
     try {
       await SupabaseService.invokeFunction(
         'noted-ai',
@@ -76,7 +112,8 @@ class AiRepository {
           'action': 'cancel',
           'requestId': requestId,
         },
-        clientOverride: _clientOverride,
+        clientOverride: client,
+        accessToken: accessToken,
       );
     } on BackendFunctionException catch (error) {
       throw AiServiceException(error.message, code: error.code);

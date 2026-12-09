@@ -62,7 +62,8 @@ class AiConversationViewModel extends ChangeNotifier {
   bool get hasAssistantAnswer =>
       _messages.any((m) => m['role'] == 'ai' && m['stopped'] != true);
 
-  List<NoteModel> scopedNotes(List<NoteModel> notes) => switch (_scope['kind']) {
+  List<NoteModel> scopedNotes(List<NoteModel> notes) =>
+      switch (_scope['kind']) {
         'fav' => notes.where((n) => n.isFavorite).toList(),
         'cat' => notes.where((n) => n.category == _scope['cat']).toList(),
         'notes' => notes
@@ -183,6 +184,7 @@ class AiConversationViewModel extends ChangeNotifier {
       _messages.add({'role': 'user', 'text': prompt});
     }
     _notifyListenersIfActive();
+    if (!_isCurrent(generation, accountGeneration)) return;
 
     try {
       final answer = await _repository.ask(
@@ -270,6 +272,7 @@ class AiConversationViewModel extends ChangeNotifier {
   Future<AiHistoryOpenResult> openChat({
     required String chatId,
     Map<String, dynamic>? scope,
+    bool Function()? isSelectionActive,
   }) async {
     final uid = _boundUserId;
     if (_isDisposed || uid == null || _busy || chatId.isEmpty) {
@@ -279,9 +282,14 @@ class AiConversationViewModel extends ChangeNotifier {
     final generation = ++_requestGeneration;
     final accountGeneration = _accountGeneration;
 
+    bool canOpen() =>
+        _isCurrent(generation, accountGeneration) &&
+        _historyEnabled &&
+        (isSelectionActive?.call() ?? true);
+
     try {
       final loaded = await _repository.messages(uid, chatId);
-      if (!_isCurrent(generation, accountGeneration) || !_historyEnabled) {
+      if (!canOpen()) {
         return AiHistoryOpenResult.ignored;
       }
       _chatId = chatId;
@@ -295,7 +303,7 @@ class AiConversationViewModel extends ChangeNotifier {
       _notifyListenersIfActive();
       return AiHistoryOpenResult.opened;
     } catch (_) {
-      if (!_isCurrent(generation, accountGeneration)) {
+      if (!canOpen()) {
         return AiHistoryOpenResult.ignored;
       }
       return AiHistoryOpenResult.failed;

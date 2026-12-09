@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:noted/models/note_model.dart';
 import 'package:noted/repositories/ai_repository.dart';
 import 'package:noted/viewmodels/ai_conversation_viewmodel.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _QueuedAsk {
   _QueuedAsk({
@@ -112,6 +116,79 @@ class _ControllableAiRepository extends Fake implements AiRepository {
 }
 
 void main() {
+  test('account replacement cancels the original authenticated AI request',
+      () async {
+    const host = 'https://example.invalid';
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    final cancelled = <String>{};
+    final persisted = <String>[];
+    final calls = <(String, String?)>[];
+    final endpoint = Uri.parse('$host/functions/v1/noted-ai');
+    final client = SupabaseClient(
+      host,
+      'fake',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        expect(request.url, endpoint);
+        final data = jsonDecode(request.body) as Map<String, dynamic>;
+        final action = data['action'] as String;
+        final authorization = request.headers['authorization'];
+        final requestKey = '$authorization:${data['requestId']}';
+        calls.add((action, authorization));
+        http.Response jsonResponse(Map<String, dynamic> body, int status) =>
+            http.Response(jsonEncode(body), status,
+                request: request,
+                headers: {'content-type': 'application/json'});
+
+        if (action == 'cancel') {
+          cancelled.add(requestKey);
+          finish.complete();
+          return jsonResponse({'ok': true}, 200);
+        }
+        started.complete();
+        await finish.future;
+        if (cancelled.contains(requestKey)) {
+          return jsonResponse({'code': 'cancelled'}, 499);
+        }
+        persisted.add(requestKey);
+        return jsonResponse({'messageId': 'saved'}, 200);
+      }),
+    );
+    addTearDown(client.dispose);
+    Future<void> signIn(String id) => client.auth.setInitialSession(jsonEncode({
+          'access_token': 'test-token-$id',
+          'refresh_token': 'test-refresh-$id',
+          'token_type': 'bearer',
+          'expires_in': 3600,
+          'user': {
+            'id': id,
+            'app_metadata': {},
+            'user_metadata': {},
+            'aud': 'authenticated',
+            'created_at': '2026-01-01T00:00:00Z',
+          },
+        }));
+
+    await signIn('alice');
+    final vm = AiConversationViewModel(AiRepository(client: client))
+      ..bindUser('alice');
+    addTearDown(vm.dispose);
+    final send = vm.send('Private prompt');
+    await started.future;
+    await signIn('bob');
+    vm.bindUser('bob');
+    await send;
+
+    expect(calls, [
+      ('ask', 'Bearer test-token-alice'),
+      ('cancel', 'Bearer test-token-alice'),
+    ]);
+    expect(persisted, isEmpty);
+    expect(vm.messages, isEmpty);
+    expect(client.auth.currentUser?.id, 'bob');
+  });
+
   group('AiConversationViewModel cancellation and late completion', () {
     test('stop aborts active request and discards late success', () async {
       final repo = _ControllableAiRepository();
