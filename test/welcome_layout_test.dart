@@ -13,7 +13,7 @@ import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/welcome_page.dart';
 
 const _capture = 'A peaceful space for powerful thinking.';
-const _find = "Find anything you've ever written.";
+const _find = 'Find the note you need.';
 const _together = 'Think out loud, together.';
 const _continue = 'Continue →';
 const _signIn = 'Already have an account? Sign in';
@@ -143,6 +143,30 @@ void main() {
     expect(find.text('Create an account').hitTestable(), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tour animation can be paused across pages and played again',
+      (tester) async {
+    await _mount(tester, width: 360, reduced: false, textScale: 2);
+    final pause = find.byTooltip('Pause tour animation');
+    final play = find.byTooltip('Play tour animation');
+    expect(pause.hitTestable(), findsOneWidget);
+
+    await tester.tap(pause);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(play, findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    expect(find.text(_together), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.tap(play);
+    await tester.pump();
+    expect(pause, findsOneWidget);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
