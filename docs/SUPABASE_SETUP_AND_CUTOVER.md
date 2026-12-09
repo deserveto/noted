@@ -1,6 +1,6 @@
 # Noted — Supabase setup, cutover and release guide
 
-The application uses Supabase Auth, PostgreSQL/RLS, Realtime, private Storage and five Edge Functions. Firebase files are historical reference and export inputs: do not deploy or modify the legacy Firebase project during this cutover.
+The application uses Supabase Auth, PostgreSQL/RLS, Realtime, private Storage and Edge Functions. Firebase files are historical reference and export inputs: do not deploy or modify the legacy Firebase project during this cutover.
 
 ## Current source and live deployment
 
@@ -49,19 +49,19 @@ npx supabase db push --linked --dry-run
 npx supabase db push --linked
 ```
 
-There are **13 versioned migrations** in the current source, including the flashcard deck and personal workspace tables. Never rewrite an already applied migration or reset the live database.
+The [versioned migrations](../supabase/migrations/) include the flashcard deck and personal workspace tables and the Android beta release catalog. Apply the full migration set before deploying the matching functions. Never rewrite an already applied migration or reset the live database.
 
 Functions validate user JWTs internally with `auth.getUser`; maintenance validates its cron secret. Deploy the matching sources:
 
 ```powershell
 $projectRef = '<project-ref>'
-foreach ($functionName in @('noted-ai','note-sharing','connections','account','scheduled-maintenance')) {
+foreach ($functionName in @('noted-ai','note-sharing','connections','account','app-updates','scheduled-maintenance')) {
   npx supabase functions deploy $functionName --project-ref $projectRef --no-verify-jwt
   if ($LASTEXITCODE -ne 0) { throw "Deployment failed for $functionName" }
 }
 ```
 
-Verify matching migration history, ACTIVE functions, private buckets, denied anonymous requests and a controlled staging flow. An ACTIVE function or passing local mock test alone is not end-to-end production proof.
+Verify matching migration history, ACTIVE functions, private buckets, denied anonymous requests and a controlled staging flow. For a beta environment, verify that a signed-in test account can check updates through `app-updates`. See the [beta release runbook](beta-releases.md) for download and publication checks. An ACTIVE function or passing local mock test alone is not end-to-end production proof.
 
 ## 4. Server-only secrets
 

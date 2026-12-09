@@ -27,6 +27,7 @@ class ConnectionRepository {
     RealtimeChannel? channel;
     var listening = false;
     var refreshRevision = 0;
+    var fetchedWithoutRealtime = false;
 
     Future<void> refresh() async {
       final revision = ++refreshRevision;
@@ -64,14 +65,14 @@ class ConnectionRepository {
               table: 'connection_requests',
               callback: (_) => refresh(),
             )
-            .subscribe((status, error) {
+            .subscribe((status, _) {
           if (!listening) return;
           if (status == RealtimeSubscribeStatus.subscribed) {
-            refresh();
-          } else if (status == RealtimeSubscribeStatus.channelError) {
-            controller.addError(
-              error ?? StateError('Connection updates are unavailable.'),
-            );
+            fetchedWithoutRealtime = false;
+            unawaited(refresh());
+          } else if (!fetchedWithoutRealtime) {
+            fetchedWithoutRealtime = true;
+            unawaited(refresh());
           }
         });
       },

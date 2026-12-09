@@ -16,7 +16,7 @@ This is the active backend for [Noted](../README.md). Start with the [setup, cut
 | Edge Functions | Privileged operations and external provider requests | [functions/](functions/) |
 | Scheduled maintenance | Trash purge, queued mail, cleanup, weekly recaps | [Maintenance handler](functions/scheduled-maintenance/handler.ts) |
 
-## Five Edge Functions
+## Edge Functions
 
 | Function | Purpose | Authorization |
 |---|---|---|
@@ -24,6 +24,7 @@ This is the active backend for [Noted](../README.md). Start with the [setup, cut
 | [`note-sharing`](functions/note-sharing/) | Invitations, membership changes, independent copies and private media duplication | User JWT and operation-specific access checks |
 | [`connections`](functions/connections/) | Email lookup/privacy checks, connection requests and responses | User JWT and connection/privacy rules |
 | [`account`](functions/account/) | Account export and deletion with media cleanup | User JWT; password verification for deletion |
+| [`app-updates`](functions/app-updates/) | Android beta release discovery, history and short-lived download URLs | User JWT and release eligibility checks |
 | [`scheduled-maintenance`](functions/scheduled-maintenance/) | Claimed trash purge, queued mail/recaps, abandoned-copy cleanup | Server-only cron secret |
 
 Gateway JWT verification is disabled in `config.toml`. User-facing handlers validate sessions internally with `auth.getUser`; maintenance validates its cron secret. Preserve those checks when changing deployment configuration.
@@ -41,9 +42,7 @@ Auth SMTP and Resend app mail are separate integrations. AI uses an OpenAI-compa
 
 ## Migration discipline
 
-There are **11 versioned migrations** in the merged source. Preview pending changes with `npx supabase db push --linked --dry-run` before applying them, and keep applied migration files immutable. Do not reset a live database to reproduce a local setup.
-
-**Deployment follow-up:** migration `20261027000011_pr_review_concurrency.sql` and its matching `noted-ai` / `note-sharing` updates remain pending in the last recorded live environment. Deploy them together: the revised AI commit RPC removes the old signature, so mismatched versions fail closed during the gap. A Git merge is not a backend deployment.
+The [versioned migrations](migrations/) define the backend contract. Preview pending changes with `npx supabase db push --linked --dry-run` before applying them, and keep applied migration files immutable. Deploy updated Edge Functions with their matching schema. For example, the signature change in `20261027000011_pr_review_concurrency.sql` requires the matching AI handler. The [setup guide](../docs/SUPABASE_SETUP_AND_CUTOVER.md#current-source-and-live-deployment) records dated deployment observations.
 
 `config.toml` describes local defaults, including email confirmation off. It is not a reason to overwrite reviewed production Auth or SMTP settings. The [operational guide](../docs/SUPABASE_SETUP_AND_CUTOVER.md#3-schema-and-functions) contains the deployment sequence, secrets, schedules, and acceptance checks.
 
@@ -57,10 +56,10 @@ npm ci
 npm test
 Set-Location ../..
 
-deno check supabase/functions/account/index.ts supabase/functions/connections/index.ts supabase/functions/note-sharing/index.ts supabase/functions/noted-ai/index.ts supabase/functions/scheduled-maintenance/index.ts
+deno check supabase/functions/app-updates/index.ts supabase/functions/account/index.ts supabase/functions/connections/index.ts supabase/functions/note-sharing/index.ts supabase/functions/noted-ai/index.ts supabase/functions/scheduled-maintenance/index.ts
 ```
 
-The full backend suite currently has **89 tests** across SQL/RLS, controlled Edge handler fixtures, concurrency, cleanup, and migration tooling. PGlite supplies the local PostgreSQL test environment; no production credentials are required. This suite does not spin up or prove a full hosted Supabase project.
+The backend suite covers SQL/RLS, controlled Edge handler fixtures, concurrency, cleanup, and migration tooling. PGlite supplies the local PostgreSQL test environment; no production credentials are required. This suite does not spin up or prove a full hosted Supabase project.
 
 On staging/devices, verify signed-in and anonymous access, owner/editor/viewer/revoked access, private media, concurrent edits, offline replay, account deletion, external auth/note links, and actual email delivery. Scheduled-job dispatch alone does not prove the downstream HTTP operation succeeded.
 

@@ -72,8 +72,10 @@ class _ControllableChannel extends RealtimeChannel {
     return this;
   }
 
-  void markSubscribed() {
-    _subscribeCallback?.call(RealtimeSubscribeStatus.subscribed, null);
+  void markSubscribed() => emitStatus(RealtimeSubscribeStatus.subscribed);
+
+  void emitStatus(RealtimeSubscribeStatus status) {
+    _subscribeCallback?.call(status, null);
   }
 
   void emitChange() {
@@ -190,6 +192,34 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(client.connectionsChannel!.unsubscribeCalls, 1);
   });
+
+  for (final status in [
+    RealtimeSubscribeStatus.timedOut,
+    RealtimeSubscribeStatus.closed,
+    RealtimeSubscribeStatus.channelError,
+  ]) {
+    test('loads a REST snapshot after Realtime reports ${status.name}',
+        () async {
+      server.rows = [_pendingRow()];
+      final snapshots = <List<ConnectionModel>>[];
+      final subscription =
+          repository.watchConnections(_recipient).listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      final channel = client.connectionsChannel!;
+      channel.emitStatus(status);
+      channel.emitStatus(status);
+      await _waitFor(() => snapshots.length == 1);
+      expect(snapshots.single.single.connectionId, 'pending-connection');
+      expect(server.reads, 1);
+
+      server.rows = const [];
+      channel.markSubscribed();
+      await _waitFor(() => snapshots.length == 2);
+      expect(snapshots.last, isEmpty);
+      expect(server.reads, 2);
+    });
+  }
 
   test('a delayed older refresh cannot overwrite a newer snapshot', () async {
     server

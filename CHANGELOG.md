@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.
+- Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. Pause the tour animations to see still examples, or use the system Reduce motion setting.
+- Connections can load requests when live updates are temporarily unavailable.
 - Standardized app typography on DM Sans.
 - Fixed shared-note previews asking signed-in users to sign in again or reloading after a brief loss of focus, such as when tapping a picture-in-picture window on Android.
 
