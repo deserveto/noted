@@ -1,85 +1,132 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import '../widgets/noted_ui.dart';
-import '../services/supabase_service.dart';
+import 'package:provider/provider.dart';
+
+import '../models/study_deck_model.dart';
+import '../repositories/study_deck_repository.dart';
+import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/ai_blocks.dart';
+import '../widgets/noted_ui.dart';
 
 class StudyDecksPage extends StatefulWidget {
-  const StudyDecksPage({super.key});
+  const StudyDecksPage({super.key, this.repository});
+
+  final StudyDeckRepository? repository;
+
   @override
   State<StudyDecksPage> createState() => _StudyDecksPageState();
 }
 
 class _StudyDecksPageState extends State<StudyDecksPage> {
-  List<Map<String, dynamic>>? _decks;
+  late final StudyDeckRepository _repo;
+  StreamSubscription<String?>? _accountSub;
+  List<StudyDeck>? _decks;
   String? _error;
+  String? _activeUserId;
+  bool _initialized = false;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _repo = widget.repository ?? StudyDeckRepository();
+    _accountSub = _repo.onAccountChanged.listen(_handleAccountChange);
   }
 
-  Future<void> _load() async {
+  AuthViewModel? _maybeAuth(BuildContext context) {
     try {
-      final client = SupabaseService.client;
-      final uid = client.auth.currentUser?.id;
-      if (uid == null) throw StateError('Please sign in to view your decks.');
-      final rows = await client
-          .from('ai_flashcard_decks')
-          .select()
-          .eq('user_id', uid)
-          .order('updated_at', ascending: false);
-      if (mounted) {
+      return Provider.of<AuthViewModel>(context);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = _maybeAuth(context);
+    final nextUserId = auth != null ? auth.user?.uid : _repo.currentUserId;
+    if (!_initialized) {
+      _initialized = true;
+      _activeUserId = nextUserId;
+      _load(expectedUserId: nextUserId);
+    } else if (auth != null && nextUserId != _activeUserId) {
+      _handleAccountChange(nextUserId);
+    }
+  }
+
+  @override
+  void dispose() {
+    _accountSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleAccountChange(String? nextUserId) {
+    if (!mounted || nextUserId == _activeUserId) return;
+    _generation++;
+    setState(() {
+      _activeUserId = nextUserId;
+      _decks = null;
+      _error = null;
+    });
+    _load(expectedUserId: nextUserId);
+  }
+
+  Future<void> _load({String? expectedUserId}) async {
+    final generation = ++_generation;
+    final targetUserId = expectedUserId ?? _activeUserId;
+    if (mounted && _error != null) {
+      setState(() {
+        _error = null;
+        _decks = null;
+      });
+    }
+    try {
+      final decks = await _repo.list(userId: targetUserId);
+      if (mounted && generation == _generation) {
         setState(() {
-          _decks = List<Map<String, dynamic>>.from(rows);
+          _decks = decks;
           _error = null;
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _error =
-            'Could not load decks. Check your connection and try again.');
+      if (mounted && generation == _generation) {
+        setState(() {
+          _decks = null;
+          _error =
+              'Could not load decks. Check your connection and try again.';
+        });
       }
     }
   }
 
-  Future<void> _rename(Map<String, dynamic> deck) async {
-    final controller =
-        TextEditingController(text: deck['title'] as String? ?? 'Flashcards');
+  Future<void> _rename(StudyDeck deck) async {
     final title = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('Rename deck'),
-                content: TextField(
-                    decoration: const InputDecoration(labelText: 'Deck name'),
-                    controller: controller,
-                    maxLength: 200,
-                    autofocus: true),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () =>
-                          Navigator.pop(ctx, controller.text.trim()),
-                      child: const Text('Save'))
-                ]));
-    controller.dispose();
+      context: context,
+      builder: (_) => _RenameDeckDialog(initialTitle: deck.title),
+    );
     if (title == null || title.isEmpty) return;
+    final generation = _generation;
     try {
-      await SupabaseService.client.from('ai_flashcard_decks').update({
-        'title': title,
-        'updated_at': DateTime.now().toUtc().toIso8601String()
-      }).eq('id', deck['id']);
-      await _load();
+      final updated =
+          await _repo.rename(deck.id, title, userId: _activeUserId);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        final next = [
+          for (final existing in _decks ?? const <StudyDeck>[])
+            existing.id == updated.id ? updated : existing,
+        ]..sort(StudyDeck.compareByRecency);
+        _decks = next;
+      });
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _generation) {
         notedToast(context, 'Could not rename deck.');
       }
     }
   }
 
-  Future<void> _delete(Map<String, dynamic> deck) async {
+  Future<void> _delete(StudyDeck deck) async {
     final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -94,14 +141,18 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
                       child: const Text('Delete'))
                 ]));
     if (ok != true) return;
+    final generation = _generation;
     try {
-      await SupabaseService.client
-          .from('ai_flashcard_decks')
-          .delete()
-          .eq('id', deck['id']);
-      await _load();
+      await _repo.delete(deck.id, userId: _activeUserId);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _decks = [
+          for (final existing in _decks ?? const <StudyDeck>[])
+            if (existing.id != deck.id) existing,
+        ];
+      });
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _generation) {
         notedToast(context, 'Could not delete deck.');
       }
     }
@@ -127,27 +178,26 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
                           : ListView(children: [
                               for (final deck in _decks!)
                                 ListTile(
-                                    title: Text(deck['title'] as String? ??
-                                        'Flashcards'),
-                                    subtitle: Text(
-                                        '${(deck['cards'] as List).length} cards'),
+                                    title: Text(deck.title),
+                                    subtitle: Text('${deck.cardCount} cards'),
                                     onTap: () => Navigator.push(
                                         context,
                                         MaterialPageRoute<void>(
                                             builder: (_) => Scaffold(
                                                 appBar: AppBar(
-                                                    title: Text(deck['title'] as String? ??
-                                                        'Flashcards')),
+                                                    title: Text(deck.title)),
                                                 body: Padding(
-                                                    padding: const EdgeInsets.all(
-                                                        24),
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                            24),
                                                     child: Flashcards(
-                                                        cards: (deck['cards'] as List)
-                                                            .whereType<Map>()
-                                                            .map((e) => Map<String, dynamic>.from(e))
-                                                            .toList()))))),
+                                                        cards:
+                                                            deck.cardMaps))))),
                                     trailing: PopupMenuButton<String>(
-                                        onSelected: (action) => action == 'rename' ? _rename(deck) : _delete(deck),
+                                        onSelected: (action) =>
+                                            action == 'rename'
+                                                ? _rename(deck)
+                                                : _delete(deck),
                                         itemBuilder: (_) => const [
                                               PopupMenuItem(
                                                   value: 'rename',
@@ -157,4 +207,50 @@ class _StudyDecksPageState extends State<StudyDecksPage> {
                                                   child: Text('Delete'))
                                             ]))
                             ]))));
+}
+
+class _RenameDeckDialog extends StatefulWidget {
+  const _RenameDeckDialog({required this.initialTitle});
+
+  final String initialTitle;
+
+  @override
+  State<_RenameDeckDialog> createState() => _RenameDeckDialogState();
+}
+
+class _RenameDeckDialogState extends State<_RenameDeckDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Rename deck'),
+        content: TextField(
+          decoration: const InputDecoration(labelText: 'Deck name'),
+          controller: _controller,
+          maxLength: StudyDeck.maxTitleLength,
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      );
 }

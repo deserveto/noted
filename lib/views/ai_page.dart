@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
-import '../services/supabase_service.dart';
 import 'study_decks_page.dart';
 import 'workspaces_page.dart';
 import '../repositories/ai_repository.dart';
+import '../repositories/study_deck_repository.dart';
 import '../utils/app_colors.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -28,8 +28,10 @@ class AiPage extends StatefulWidget {
       this.onInlineEdit,
       this.compact = false,
       this.embedded = false,
-      this.repository});
+      this.repository,
+      this.studyDeckRepository});
   final AiRepository? repository;
+  final StudyDeckRepository? studyDeckRepository;
   final List<String>? initialNoteIds;
   final String? initialPrompt, selection, selectionNoteId;
   final Map<String, dynamic>? initialScope;
@@ -42,6 +44,7 @@ class AiPage extends StatefulWidget {
 
 class _AiPageState extends State<AiPage> {
   late final AiRepository _repo;
+  late final StudyDeckRepository _deckRepo;
   final _text = TextEditingController(), _scroll = ScrollController();
   late String _chatId;
   late Map<String, dynamic> _scope;
@@ -54,6 +57,7 @@ class _AiPageState extends State<AiPage> {
   void initState() {
     super.initState();
     _repo = widget.repository ?? AiRepository();
+    _deckRepo = widget.studyDeckRepository ?? StudyDeckRepository();
     _chatId = _repo.newId();
     _scope = widget.initialScope ??
         (widget.initialNoteIds == null
@@ -251,20 +255,27 @@ class _AiPageState extends State<AiPage> {
     }
   }
 
+  AuthViewModel? _maybeAuth() {
+    try {
+      return context.read<AuthViewModel>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   Future<void> _saveDeck(List<dynamic> blocks, Set<String> sources) async {
     final cards = extractFlashcards(blocks);
     if (cards.isEmpty) return;
     try {
-      final client = SupabaseService.client;
-      final uid = client.auth.currentUser?.id;
-      if (uid == null) throw StateError('Sign in required');
-      final source = sources.length == 1 ? sources.first : null;
-      await client.from('ai_flashcard_decks').insert({
-        'user_id': uid,
-        'title': 'Flashcards',
-        'cards': cards,
-        if (source != null) 'source_note_id': source,
-      });
+      final auth = _maybeAuth();
+      if (auth != null && auth.user == null) {
+        throw StateError('Sign in required');
+      }
+      await _deckRepo.saveFromBlocks(
+        blocks: blocks,
+        sourceNoteIds: sources,
+        userId: auth?.user?.uid,
+      );
       if (mounted) notedToast(context, 'Saved to study decks');
     } catch (_) {
       if (mounted) {
@@ -346,7 +357,8 @@ class _AiPageState extends State<AiPage> {
                       onPressed: () => Navigator.push(
                           context,
                           MaterialPageRoute<void>(
-                              builder: (_) => const StudyDecksPage())),
+                              builder: (_) =>
+                                  StudyDecksPage(repository: _deckRepo))),
                       icon: const ReferenceIcon('cards')),
                 if (_historyEnabled && !widget.compact)
                   IconButton(
