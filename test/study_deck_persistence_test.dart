@@ -612,7 +612,7 @@ void main() {
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
       final save = find.widgetWithText(FilledButton, 'Save');
-      await tester.enterText(find.byType(TextField), ('é' * 100) + 'x');
+      await tester.enterText(find.byType(TextField), '${'é' * 100}x');
       await tester.pump();
       expect(find.text('201/200'), findsOneWidget);
       expect(find.text('Use up to 200 characters.'), findsOneWidget);
