@@ -17,7 +17,7 @@ import '../utils/app_colors.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/document_codec.dart';
 import '../utils/inline_ai_edit.dart';
-import '../utils/collaborative_document.dart';
+import '../utils/note_draft_reconciliation.dart';
 import '../utils/note_image_document.dart';
 import '../utils/note_text_style.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -382,33 +382,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   bool _mergeRemote(NoteModel remote, {NoteModel? original}) {
     final base = original ?? _baseNote!;
     final local = _note!.copyWith(title: _title.text, content: _body.text);
-    T choose<T>(T start, T mine, T theirs) {
-      if (mine == start) return theirs;
-      if (theirs == start || theirs == mine) return mine;
-      throw StateError('Both people changed the same note details.');
-    }
-
     try {
-      String key(Map<String, dynamic> a) => '${a['path'] ?? a['url']}';
-      final baseKeys = base.attachments.map(key).toSet();
-      final localKeys = local.attachments.map(key).toSet();
-      final remoteKeys = remote.attachments.map(key).toSet();
-      final removed = baseKeys
-          .where((id) => !localKeys.contains(id) || !remoteKeys.contains(id))
-          .toSet();
-      final items = <String, Map<String, dynamic>>{
-        for (final a in [...remote.attachments, ...local.attachments])
-          if (!removed.contains(key(a))) key(a): a
-      };
-      final merged = remote.copyWith(
-        title: choose(base.title, local.title, remote.title),
-        category: choose(base.category, local.category, remote.category),
-        color: choose(base.color, local.color, remote.color),
-        createdAt: choose(base.createdAt, local.createdAt, remote.createdAt),
-        content: mergeContent(
-            base: base.content, local: local.content, remote: remote.content),
-        attachments: items.values.toList(),
-      );
+      final merged = reconcileNoteDraft(base: base, local: local, remote: remote);
       setState(() {
         _baseNote = remote;
         _note = merged;

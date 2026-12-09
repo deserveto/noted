@@ -45,6 +45,8 @@ class _FakeNotesServer {
   Completer<void>? blockPatch;
   int patchCalls = 0;
   final List<String?> patchDeletedAt = [];
+  bool dropNextPatchResponse = false;
+  int appliedPatches = 0;
 
   /// When true, PATCH returns zero rows (definitive denial / missing row).
   bool denyWrites = false;
@@ -52,6 +54,16 @@ class _FakeNotesServer {
   /// Block GET reads deterministically (slow refresh).
   Completer<void>? blockGet;
   bool failGetTransient = false;
+
+  bool _matchesNoteFilters(NoteModel note, Map<String, String> params) {
+    final owner = params['user_id'];
+    if (owner != null && owner != 'eq.${note.userId}') return false;
+    return switch (params['deleted_at']) {
+      'is.null' => note.deletedAt == null,
+      'not.is.null' => note.deletedAt != null,
+      _ => true,
+    };
+  }
 
   Future<http.Response> handle(http.BaseRequest req) async {
     final r = req as http.Request;
@@ -72,7 +84,7 @@ class _FakeNotesServer {
       if (noteIdEq != null && noteIdEq.startsWith('eq.')) {
         final id = noteIdEq.substring(3);
         final note = notes[id];
-        if (note == null) {
+        if (note == null || !_matchesNoteFilters(note, r.url.queryParameters)) {
           return http.Response('[]', 200,
               request: r, headers: {'content-type': 'application/json'});
         }
@@ -136,15 +148,22 @@ class _FakeNotesServer {
           ? <String, dynamic>{}
           : jsonDecode(r.body) as Map<String, dynamic>;
       patchDeletedAt.add(body['deleted_at'] as String?);
-      if (denyWrites || id.isEmpty || !notes.containsKey(id)) {
+      final current = notes[id];
+      if (denyWrites ||
+          current == null ||
+          !_matchesNoteFilters(current, r.url.queryParameters)) {
         return http.Response('[]', 200,
             request: r, headers: {'content-type': 'application/json'});
       }
-      final current = notes[id]!;
       final rawDeleted = body['deleted_at'];
+      appliedPatches++;
       notes[id] = rawDeleted == null
           ? current.copyWith(clearDeletedAt: true)
           : current.copyWith(deletedAt: DateTime.parse(rawDeleted as String));
+      if (dropNextPatchResponse) {
+        dropNextPatchResponse = false;
+        throw const SocketException('response lost');
+      }
       return http.Response(
           jsonEncode([
             {'note_id': id}
@@ -429,6 +448,43 @@ void main() {
     await repo.restoreNote('n1');
     await repo.flushOfflineOutbox(_uid);
     expect(server.notes['n1']!.deletedAt, isNull);
+  });
+
+  test('delete replay keeps its queued timestamp after a lost response',
+      () async {
+    final queuedAt = DateTime.utc(2026, 6, 1);
+    final recentDeletion = DateTime.utc(2026, 6, 2);
+    final original = _note('n1', 'Deleted offline');
+    final server = _FakeNotesServer({
+      'n1': original,
+      'n2': _note('n2', 'Deleted later').copyWith(deletedAt: recentDeletion),
+    })
+      ..dropNextPatchResponse = true;
+    final client = _client(server);
+    await _auth(client, _uid);
+    await _store.enqueue(
+      _uid,
+      PendingNoteOperation(
+        opId: 'offline-delete',
+        kind: PendingNoteOpKind.softDelete,
+        noteId: original.noteId,
+        queuedAt: queuedAt,
+        local: original,
+      ),
+    );
+
+    await NoteRepository(client: client).flushOfflineOutbox(_uid);
+    expect(server.notes['n1']!.deletedAt, queuedAt);
+    expect(await _store.loadOutbox(_uid), hasLength(1));
+
+    final restarted = NoteRepository(client: client);
+    await restarted.flushOfflineOutbox(_uid);
+    expect(await _store.loadOutbox(_uid), isEmpty);
+    expect(server.patchDeletedAt, List.filled(2, queuedAt.toIso8601String()));
+    expect(server.appliedPatches, 1);
+    final trash = await restarted.watchDeletedNotes(_uid).first;
+    expect(trash.map((n) => n.noteId), ['n2', 'n1']);
+    expect(trash.last.deletedAt, queuedAt);
   });
 
   test('unrelated edits and other notes survive delete/restore', () async {

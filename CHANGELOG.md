@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+- Preserve competing attachment changes for review whether a shared note updates live or changes while you save.
+
 - Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.
 - Standardized app typography on DM Sans.
+- Added a pause control for the welcome tour animations.
+- Connections can load requests when live updates are temporarily unavailable.
 - Fixed shared-note previews asking signed-in users to sign in again or reloading after a brief loss of focus, such as when tapping a picture-in-picture window on Android.
+- Fixed revoked notes reappearing in the offline Library after restart. The Library now reports errors when saving a refreshed cache fails.
+- Preserved the original deletion time when retrying a queued delete, so Trash keeps its order and retention period.
 
 ## 2.0.1 beta — build 4 — 2026-11-05
 

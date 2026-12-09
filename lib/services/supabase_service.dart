@@ -36,8 +36,7 @@ class SupabaseService {
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String _publishableKeyEnv =
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-  static const String _anonKeyEnv =
-      String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String _anonKeyEnv = String.fromEnvironment('SUPABASE_ANON_KEY');
   static String get supabaseAnonKey =>
       _publishableKeyEnv.trim().isNotEmpty ? _publishableKeyEnv : _anonKeyEnv;
   static const String authRedirectUrl = String.fromEnvironment(
@@ -96,12 +95,16 @@ class SupabaseService {
     String functionName,
     Map<String, dynamic> body, {
     SupabaseClient? clientOverride,
+    String? accessToken,
   }) async {
     final activeClient = clientOverride ?? client;
     try {
       final response = await activeClient.functions.invoke(
         functionName,
         body: body,
+        headers: accessToken == null
+            ? null
+            : {'Authorization': 'Bearer $accessToken'},
       );
       final data = response.data;
       if (data is Map<String, dynamic>) {

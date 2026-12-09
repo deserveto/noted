@@ -183,27 +183,45 @@ export function scopedNotes<T extends ScopedNoteRecord>(
   return all;
 }
 
+export function extractPromptTerms(prompt: string): string[] {
+  return String(prompt ?? '')
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((t) => t.length > 2);
+}
+
 export function rankNotesForPrompt<T extends ScopedNoteRecord>(
   candidates: T[],
   prompt: string,
   limit = 8,
 ): T[] {
-  const terms = String(prompt ?? '')
-    .toLowerCase()
-    .split(/\W+/)
-    .filter((t) => t.length > 2);
+  const terms = extractPromptTerms(prompt);
 
-  return [...candidates]
-    .sort((a, b) => {
-      const score = (n: T) => {
-        const hay = `${n.title ?? ''} ${plainTextFromContent(n.content)} ${n.category ?? ''}`.toLowerCase();
-        return terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0);
-      };
-      const diff = score(b) - score(a);
-      if (diff !== 0) return diff;
-      return String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
-    })
-    .slice(0, limit);
+  const scored = candidates.map((note, index) => {
+    let score = 0;
+    if (terms.length > 0) {
+      const hay = `${note.title ?? ''} ${plainTextFromContent(note.content)} ${note.category ?? ''}`.toLowerCase();
+      for (const term of terms) {
+        if (hay.includes(term)) score++;
+      }
+    }
+    return {
+      note,
+      score,
+      updatedAt: String(note.updatedAt ?? ''),
+      index,
+    };
+  });
+
+  scored.sort((a, b) => {
+    const diff = b.score - a.score;
+    if (diff !== 0) return diff;
+    const updatedDiff = b.updatedAt.localeCompare(a.updatedAt);
+    if (updatedDiff !== 0) return updatedDiff;
+    return a.index - b.index;
+  });
+
+  return scored.slice(0, limit).map((entry) => entry.note);
 }
 
 const BLOCK_TYPES = new Set([

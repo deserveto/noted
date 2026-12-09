@@ -48,12 +48,17 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: tools/migration/package-lock.json
-      - name: Validate dispatch inputs
+      - name: Set up Java 17 for Android
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run read-only release preflight
+        env:
+          NOTED_SIGNING_CERT_SHA256: ${{ vars.NOTED_SIGNING_CERT_SHA256 }}
+          NOTED_MAX_APK_BYTES: ${{ vars.NOTED_MAX_APK_BYTES || '52428800' }}
         run: |
-          if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_VERSION.Length -gt 40 -or $env:RELEASE_BUILD -notmatch '^[1-9]\d*$') { throw 'Invalid release identity.' }
-          if ([long]$env:RELEASE_BUILD -gt 2100000000) { throw 'Build exceeds Android limit.' }
-          if ($env:RELEASE_CHANGELOG -notmatch '^tools/releases/[a-zA-Z0-9_.-]+\.json$') { throw 'Use a committed changelog in tools/releases/.' }
-          if (-not (Test-Path -LiteralPath $env:RELEASE_CHANGELOG -PathType Leaf)) { throw 'Changelog is missing.' }
+          node tools/releases/release.mjs preflight --version $env:RELEASE_VERSION --build $env:RELEASE_BUILD --changelog $env:RELEASE_CHANGELOG --require-committed-changelog
       - run: npm ci --prefix tools/migration
       - run: npm test --prefix tools/migration
       - run: flutter pub get --enforce-lockfile
@@ -85,11 +90,6 @@ jobs:
           )
           [IO.File]::WriteAllLines((Join-Path $pwd 'android/key.properties'), $properties)
           @{ SUPABASE_URL=$env:PUBLIC_SUPABASE_URL; SUPABASE_ANON_KEY=$env:PUBLIC_SUPABASE_KEY; NOTED_AUTH_REDIRECT_URL='noted://app/auth-callback' } | ConvertTo-Json | Set-Content -LiteralPath .env.supabase.json
-      - name: Set up Java 17 for Android
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Build signed universal beta APK
         run: |
           flutter config --jdk-dir "$env:JAVA_HOME"
@@ -102,12 +102,7 @@ jobs:
           NOTED_SIGNING_CERT_SHA256: ${{ vars.NOTED_SIGNING_CERT_SHA256 }}
           NOTED_MAX_APK_BYTES: ${{ vars.NOTED_MAX_APK_BYTES || '52428800' }}
         run: |
-          $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-          $buildTools = Join-Path $sdkRoot 'build-tools/36.0.0'
-          if (!(Test-Path -LiteralPath (Join-Path $buildTools 'aapt.exe')) -or !(Test-Path -LiteralPath (Join-Path $buildTools 'lib/apksigner.jar'))) {
-            throw 'Android SDK Build Tools 36.0.0 is required for APK verification.'
-          }
-          node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version $env:RELEASE_VERSION --build $env:RELEASE_BUILD --changelog $env:RELEASE_CHANGELOG --build-tools $buildTools
+          node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version $env:RELEASE_VERSION --build $env:RELEASE_BUILD --changelog $env:RELEASE_CHANGELOG --require-committed-changelog
       - name: Remove ephemeral signing material
         if: always()
         run: |

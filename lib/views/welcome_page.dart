@@ -27,14 +27,14 @@ enum _TourPage {
   capture(
     'Capture',
     'A peaceful space for powerful thinking.',
-    'Type, check off, sketch or record. Every keystroke is saved, even offline.',
+    'Write and edit notes offline. Add checklists, sketches or voice memos.',
     11000,
     9600,
   ),
   find(
     'Find',
-    "Find anything you've ever written.",
-    'Search reaches inside every note, checklist and recording, in an instant.',
+    'Find the note you need.',
+    'Search note titles and text, or filter by category.',
     9800,
     2900,
   ),
@@ -63,6 +63,7 @@ class _WelcomePageState extends State<WelcomePage>
   var _page = _TourPage.capture;
   var _direction = 1;
   var _dragDistance = 0.0;
+  var _motionPaused = false;
 
   @override
   void initState() {
@@ -121,7 +122,9 @@ class _WelcomePageState extends State<WelcomePage>
     final reduceMotion = context.select(
       (SettingsViewModel model) => model.settings.reduceMotion,
     );
-    final reduced = MediaQuery.disableAnimationsOf(context) || reduceMotion;
+    final prefersReducedMotion =
+        MediaQuery.disableAnimationsOf(context) || reduceMotion;
+    final reduced = prefersReducedMotion || _motionPaused;
     final last = _page == _TourPage.together;
 
     return Scaffold(
@@ -203,16 +206,42 @@ class _WelcomePageState extends State<WelcomePage>
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       const NotedBrand(size: 30),
-                                      if (!last)
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            minimumSize: const Size(44, 44),
-                                            foregroundColor:
-                                                colors.onSurfaceVariant,
-                                          ),
-                                          onPressed: () => _goTo(2, reduced),
-                                          child: const Text('Skip'),
-                                        ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (!prefersReducedMotion)
+                                            IconButton(
+                                              tooltip: _motionPaused
+                                                  ? 'Play tour animation'
+                                                  : 'Pause tour animation',
+                                              color: colors.onSurfaceVariant,
+                                              onPressed: () {
+                                                _transition.value = 1;
+                                                setState(() {
+                                                  _motionPaused =
+                                                      !_motionPaused;
+                                                });
+                                              },
+                                              icon: ReferenceIcon(
+                                                _motionPaused
+                                                    ? 'play'
+                                                    : 'pause',
+                                                size: 20,
+                                              ),
+                                            ),
+                                          if (!last)
+                                            TextButton(
+                                              style: TextButton.styleFrom(
+                                                minimumSize: const Size(44, 44),
+                                                foregroundColor:
+                                                    colors.onSurfaceVariant,
+                                              ),
+                                              onPressed: () =>
+                                                  _goTo(2, reduced),
+                                              child: const Text('Skip'),
+                                            ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),

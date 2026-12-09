@@ -32,7 +32,7 @@ import {handleNoteSharingRequest} from '../functions/note-sharing/handler.ts';
 test('duplicate rechecks revision after copying and cleans copied media on denial',async()=>{
  const removed=[]; let checked;
  const note={note_id:'n',user_id:A,title:'Secret',content:'',category:'Personal',color:'blue',revision:3,live_member_ids:[B],attachments:[{path:`users/${A}/notes/n/img`,url:`noted-media://note-media/users/${A}/notes/n/img`,type:'image',name:'img'}]};
- const store={checkRateLimit:async()=>true,getNote:async()=>note,reserveCopyCleanup:async()=>{},getProfile:async()=>null,duplicateNote:async(...args)=>{checked=args;throw Error('revoked')},completeCopyCleanup:async()=>{throw Error('must not complete')}};
+ const store={checkRateLimit:async()=>true,getNote:async()=>note,reserveCopyCleanup:async()=>{},getProfile:async()=>null,duplicateNote:async(...args)=>{checked=args;throw Error('revoked')},completeCopyCleanup:async()=>{throw Error('must not complete')},claimCopyCleanup:async()=>({claimed:true,userId:B}),finishCopyCleanup:async()=>{}};
  const storage={from:()=>({copy:async()=>({error:null}),remove:async paths=>{removed.push(...paths);return {error:null}}})};
  const request=new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer token','content-type':'application/json'},body:JSON.stringify({action:'duplicateNote',noteId:'n'})});
  const result=await handleNoteSharingRequest(request,{verifyToken:async()=>({uid:B,email:'b@example.com'}),store,storage,env:{}});

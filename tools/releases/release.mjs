@@ -6,20 +6,28 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import {
+  DEFAULT_MAX_APK_BYTES,
+  MAX_BUILD_NUMBER,
+  MAX_VERSION_LENGTH,
+  PreflightError,
+  VERSION_PATTERN,
+  parseMaxBytes,
+  resolveBuildToolsDir,
+  resolveJavaExecutable,
+  runPreflight,
+  validateBuildNumber,
+  validateChangelog,
+  validateChangelogFile,
+  validateMaxBytes,
+  verifyBuildTools,
+} from './preflight.mjs';
+
+export { PreflightError, runPreflight, validateChangelog };
 
 const bucket = 'app-releases';
 const tuple = { platform: 'android', channel: 'beta', distribution: 'direct_apk' };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const versionPattern = /^\d+\.\d+\.\d+$/;
-
-export function validateChangelog(entries) {
-  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 30 || entries.some(entry =>
-    !entry || !['added', 'changed', 'fixed'].includes(entry.type) || typeof entry.text !== 'string' ||
-    !entry.text.trim() || entry.text.length > 500 || Object.keys(entry).some(key => !['type', 'text'].includes(key)))) {
-    throw Error('Changelog must contain 1–30 plain-text added, changed or fixed entries (1–500 characters).');
-  }
-  return entries;
-}
 
 /** Only supports the universal APK produced by the documented Flutter build. */
 export function parseApkIdentity(badging, certificates, expected) {
@@ -28,8 +36,8 @@ export function parseApkIdentity(badging, certificates, expected) {
   const digests = [...certificates.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$/gm)];
   const pinned = (expected.certificate ?? '').replace(/:/g, '').toLowerCase();
   const native = badging.match(/^native-code: (.+)$/m)?.[1] ?? '';
-  if (!pkg || pkg[1] !== 'com.noted.app' || pkg[3] !== expected.version || !versionPattern.test(pkg[3]) || pkg[3].length > 40 ||
-      Number(pkg[2]) !== expected.build || !Number.isInteger(expected.build) || expected.build < 1 || expected.build > 2100000000 ||
+  if (!pkg || pkg[1] !== 'com.noted.app' || pkg[3] !== expected.version || !VERSION_PATTERN.test(pkg[3]) || pkg[3].length > MAX_VERSION_LENGTH ||
+      Number(pkg[2]) !== expected.build || !Number.isInteger(expected.build) || expected.build < 1 || expected.build > MAX_BUILD_NUMBER ||
       !sdk || Number(sdk[1]) < 24 || Number(sdk[1]) > 1000 || /^maxSdkVersion:/m.test(badging) ||
       !['armeabi-v7a', 'arm64-v8a', 'x86_64'].every(abi => native.includes(`'${abi}'`)) ||
       !/^[a-f0-9]{64}$/.test(pinned) || digests.length !== 1 || digests[0][1].toLowerCase() !== pinned ||
@@ -46,23 +54,31 @@ function run(executable, args) {
   return result.stdout;
 }
 
-export async function inspectApk({ apk, version, build, buildTools, certificate, maxBytes = 50 * 1024 * 1024 }, runTool = run) {
+export async function inspectApk({ apk, version, build, buildTools, certificate, maxBytes = DEFAULT_MAX_APK_BYTES }, runTool = run) {
   if (!apk || !buildTools) throw Error('Provide --apk and --build-tools paths.');
-  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 536870912) throw Error('maxBytes must be an integer from 1 through 536870912.');
+  validateMaxBytes(maxBytes);
   const apkPath = path.resolve(apk);
   const info = await fs.stat(apkPath);
   if (!info.isFile() || info.size < 1 || info.size > maxBytes) throw Error('APK exceeds the configured size budget or is not a nonempty file.');
   const bytes = await fs.readFile(apkPath);
   if (bytes.length !== info.size || !bytes.length || bytes.length > maxBytes) throw Error('APK changed size while reading or exceeds the configured size budget.');
+  const usingRealTool = runTool === run;
+  const tools = usingRealTool
+    ? await verifyBuildTools(buildTools)
+    : {
+        aaptPath: path.join(buildTools, process.platform === 'win32' ? 'aapt.exe' : 'aapt'),
+        apksignerJarPath: path.join(buildTools, 'lib', 'apksigner.jar'),
+      };
+  const javaExecutable = usingRealTool ? resolveJavaExecutable() : 'java';
   // A concurrent Flutter build can replace its output path. Both SDK checks must
   // inspect a private snapshot of the exact buffer that publication will upload.
   const directory = await fs.mkdtemp(path.join(path.resolve(os.tmpdir()), 'noted-release-'));
   const snapshot = path.join(directory, 'verified.apk');
   try {
     await fs.writeFile(snapshot, bytes, { flag: 'wx', mode: 0o600 });
-    const badging = runTool(path.join(buildTools, process.platform === 'win32' ? 'aapt.exe' : 'aapt'), ['dump', 'badging', snapshot]);
+    const badging = runTool(tools.aaptPath, ['dump', 'badging', snapshot]);
     // Java invokes the SDK jar directly on Windows; apksigner.bat would need a shell.
-    const certificates = runTool('java', ['-jar', path.join(buildTools, 'lib', 'apksigner.jar'), 'verify', '--verbose', '--print-certs', '-Werr', snapshot]);
+    const certificates = runTool(javaExecutable, ['-jar', tools.apksignerJarPath, 'verify', '--verbose', '--print-certs', '-Werr', snapshot]);
     const identity = parseApkIdentity(badging, certificates, { version, build, certificate });
     return { ...identity, size_bytes: bytes.length, sha256: sha256(bytes), bytes };
   } finally {
@@ -75,7 +91,7 @@ export async function inspectApk({ apk, version, build, buildTools, certificate,
 export async function publishRelease({ artifact, changelog, store }) {
   validateChangelog(changelog);
   const { version, build_number: build, min_sdk, size_bytes, sha256: hash, bytes } = artifact;
-  if (!versionPattern.test(version) || version.length > 40 || !Number.isInteger(build) || build < 1 || build > 2100000000 ||
+  if (!VERSION_PATTERN.test(version) || version.length > MAX_VERSION_LENGTH || !Number.isInteger(build) || build < 1 || build > MAX_BUILD_NUMBER ||
       !Number.isInteger(min_sdk) || min_sdk < 24 || min_sdk > 1000 || !bytes?.length ||
       size_bytes !== bytes.length || sha256(bytes) !== hash) throw Error('Invalid verified artifact.');
   const row = {
@@ -128,32 +144,70 @@ export function createReleaseStore(client) {
   };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const values = {};
-  const allowed = new Set(['apk', 'version', 'build', 'changelog', 'build-tools', 'release-id']);
-  for (let i = 0; i < rest.length; i += 2) {
-    const key = rest[i].replace(/^--/, '');
-    if (!rest[i].startsWith('--') || !allowed.has(key) || !rest[i + 1] || values[key]) throw Error('Invalid release command arguments.');
-    values[key] = rest[i + 1];
+  const valueFlags = new Set(['apk', 'version', 'build', 'changelog', 'build-tools', 'release-id']);
+  const boolFlags = new Set(['require-committed-changelog']);
+  for (let i = 0; i < rest.length; i += 1) {
+    const token = rest[i];
+    if (!token.startsWith('--')) throw new PreflightError('Invalid release command arguments.');
+    const key = token.slice(2);
+    if (boolFlags.has(key)) {
+      if (values[key] !== undefined) throw new PreflightError('Invalid release command arguments.');
+      values[key] = true;
+    } else if (valueFlags.has(key)) {
+      const next = rest[i + 1];
+      if (!next || next.startsWith('--') || values[key] !== undefined) throw new PreflightError('Invalid release command arguments.');
+      values[key] = next;
+      i += 1;
+    } else {
+      throw new PreflightError('Invalid release command arguments.');
+    }
   }
-  if (!['verify', 'publish', 'withdraw'].includes(command)) throw Error('Usage: node tools/releases/release.mjs verify|publish|withdraw [options]. See docs/beta-releases.md.');
+  if (!['preflight', 'verify', 'publish', 'withdraw'].includes(command)) {
+    throw new PreflightError('Usage: node tools/releases/release.mjs preflight|verify|publish|withdraw [options]. See docs/beta-releases.md.');
+  }
   return { command, values };
 }
 
 async function main() {
   const { command, values } = parseArgs(process.argv.slice(2));
+  if (command === 'preflight') {
+    const summary = await runPreflight({
+      version: values.version,
+      build: values.build,
+      changelog: values.changelog,
+      requireCommittedChangelog: Boolean(values['require-committed-changelog']),
+      buildTools: values['build-tools'],
+      certificate: process.env.NOTED_SIGNING_CERT_SHA256,
+      maxBytes: process.env.NOTED_MAX_APK_BYTES,
+    });
+    console.log(JSON.stringify(summary, null, 2));
+    return;
+  }
   let artifact;
   if (command !== 'withdraw') {
-    artifact = await inspectApk({ apk: values.apk, version: values.version, build: Number(values.build), buildTools: values['build-tools'], certificate: process.env.NOTED_SIGNING_CERT_SHA256, maxBytes: Number(process.env.NOTED_MAX_APK_BYTES ?? 52428800) });
+    const buildTools = resolveBuildToolsDir({ buildTools: values['build-tools'], env: process.env });
+    const maxBytes = parseMaxBytes(process.env.NOTED_MAX_APK_BYTES);
+    artifact = await inspectApk({
+      apk: values.apk,
+      version: values.version,
+      build: validateBuildNumber(values.build),
+      buildTools,
+      certificate: process.env.NOTED_SIGNING_CERT_SHA256,
+      maxBytes,
+    });
     const { bytes: _, ...summary } = artifact;
     console.log(JSON.stringify(summary, null, 2));
     if (command === 'verify') return;
   }
   let changelog;
   if (command === 'publish') {
-    if (!values.changelog) throw Error('Provide --changelog path.');
-    changelog = validateChangelog(JSON.parse(await fs.readFile(values.changelog, 'utf8')));
+    const validated = await validateChangelogFile(values.changelog, {
+      requireCommittedPath: Boolean(values['require-committed-changelog']),
+    });
+    changelog = validated.entries;
   } else if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(values['release-id'] ?? '')) {
     throw Error('Provide a valid --release-id UUID.');
   }
@@ -171,9 +225,13 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  main().catch(() => {
+  main().catch(error => {
     // Provider exceptions can contain credentials or URLs. Keep CLI failure output bounded.
-    console.error('Release command failed. No successful publication is confirmed. Check arguments, SDK tools, signing identity and private backend configuration; inspect draft state before retrying.');
+    if (error instanceof PreflightError) {
+      console.error(error.message);
+    } else {
+      console.error('Release command failed. No successful publication is confirmed. Check arguments, SDK tools, signing identity and private backend configuration; inspect draft state before retrying.');
+    }
     process.exitCode = 1;
   });
 }

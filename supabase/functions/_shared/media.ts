@@ -96,7 +96,9 @@ export async function copyAttachmentsForNote(params: {
   targetNoteId: string;
   content: string;
   attachments: AttachmentMeta[];
-}): Promise<{ content: string; attachments: AttachmentMeta[] }> {
+  onAttemptedTargetPath?: (path: string) => void;
+  rollbackOnError?: boolean;
+}): Promise<{ content: string; attachments: AttachmentMeta[]; copiedPaths: string[] }> {
   const {
     storage,
     sourceNoteId,
@@ -140,13 +142,18 @@ export async function copyAttachmentsForNote(params: {
   }
 
   if (orderedPaths.length === 0) {
-    return { content: nextContent, attachments: inputAttachments.map((raw) => ({ ...raw })) };
+    return {
+      content: nextContent,
+      attachments: inputAttachments.map((raw) => ({ ...raw })),
+      copiedPaths: [],
+    };
   }
   if (orderedPaths.length > MAX_COPY_INLINE_MEDIA) {
     throw new AppError('resource-exhausted', 'This note has too many images to copy.');
   }
 
   const bucket = storage.from(NOTE_MEDIA_BUCKET);
+  const attemptedPaths: string[] = [];
   const copiedPaths: string[] = [];
   const copiedBySource = new Map<string, { path: string; canonical: string }>();
 
@@ -158,6 +165,8 @@ export async function copyAttachmentsForNote(params: {
           .slice(0, 80) || 'file';
       const newPath = `users/${targetUserId}/notes/${targetNoteId}/${crypto.randomUUID()}_${safeName}`;
 
+      attemptedPaths.push(newPath);
+      params.onAttemptedTargetPath?.(newPath);
       const { error } = await bucket.copy(oldPath, newPath);
       if (error) {
         throw new AppError(
@@ -187,10 +196,10 @@ export async function copyAttachmentsForNote(params: {
       return { ...raw, path: copied.path, url: copied.canonical };
     });
 
-    return { content: nextContent, attachments: nextAttachments };
+    return { content: nextContent, attachments: nextAttachments, copiedPaths };
   } catch (err) {
-    if (copiedPaths.length > 0) {
-      await Promise.resolve(bucket.remove(copiedPaths)).catch(() => undefined);
+    if (params.rollbackOnError !== false && attemptedPaths.length > 0) {
+      await Promise.resolve(bucket.remove(attemptedPaths)).catch(() => undefined);
     }
     if (err instanceof AppError) throw err;
     throw new AppError('failed-precondition', 'Attachment could not be copied.');
@@ -210,6 +219,7 @@ export async function deleteStoragePrefixRecursively(
   const cleanPrefix = prefix.replace(/^\/+|\/+$/g, '');
   let deleted = 0;
   const pageSize = 500;
+  let previousFiles: string | undefined;
 
   while (true) {
     const { data, error } = await bucket.list(cleanPrefix, { limit: pageSize, offset: 0 });
@@ -238,12 +248,16 @@ export async function deleteStoragePrefixRecursively(
     }
 
     if (filePaths.length > 0) {
+      const files = JSON.stringify(filePaths.sort());
+      if (deleted === before && files === previousFiles) {
+        throw new AppError('internal', 'Storage cleanup made no progress.');
+      }
+      previousFiles = files;
       const { error: removeError } = await bucket.remove(filePaths);
       if (removeError) throw new AppError('internal', `Storage deletion failed: ${removeError.message}`);
       deleted += filePaths.length;
     }
 
-    if (data.length < pageSize) break;
     if (deleted === before) throw new AppError('internal', 'Storage cleanup made no progress.');
     // Folder entries are virtual and disappear after their contents are removed.
     // Re-list from the beginning because deletion shifts the next page left.

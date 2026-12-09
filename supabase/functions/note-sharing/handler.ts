@@ -8,10 +8,14 @@ import {
 } from '../_shared/cors.ts';
 import type { EmailEnv } from '../_shared/email.ts';
 import {
-  copyAttachmentsForNote,
   deleteNoteMediaObjects,
   type StorageAdmin,
 } from '../_shared/media.ts';
+import {
+  createSupabaseCopyLifecycleStore,
+  executeIndependentNoteCopy,
+  type CopyCleanupClaimResult,
+} from '../_shared/note_copy_lifecycle.ts';
 import {
   draftForCopy,
   isValidUuid,
@@ -52,6 +56,8 @@ export interface NoteSharingStore {
   duplicateNote(noteId: string, actorId: string, revision: number, copy: Record<string, unknown>): Promise<void>;
   reserveCopyCleanup(noteId: string, userId: string): Promise<void>;
   completeCopyCleanup(noteId: string): Promise<void>;
+  claimCopyCleanup?(noteId: string, before: string): Promise<CopyCleanupClaimResult>;
+  finishCopyCleanup?(noteId: string): Promise<void>;
   claimNoteDeletion(noteId: string, ownerId: string): Promise<{ claimed: boolean; note: NoteRow | null }>;
   finalizeNoteDeletion(noteId: string, ownerId: string): Promise<boolean>;
   deletePresence(noteId: string, userId: string): Promise<void>;
@@ -83,6 +89,7 @@ export interface NoteSharingDeps {
 }
 
 export function createSupabaseNoteSharingStore(admin: any): NoteSharingStore {
+  const copyLifecycle = createSupabaseCopyLifecycleStore(admin);
   return {
     async checkRateLimit(uid, op, limit) {
       const { data, error } = await admin.rpc('check_rate_limit', {
@@ -117,12 +124,16 @@ export function createSupabaseNoteSharingStore(admin: any): NoteSharingStore {
       if (error) throw new AppError('failed-precondition', error.message);
     },
     async reserveCopyCleanup(noteId, userId) {
-      const { error } = await admin.rpc('audit_reserve_copy_cleanup', { p_note_id: noteId, p_user_id: userId });
-      if (error) throw new AppError('internal', error.message);
+      await copyLifecycle.reserveCopyCleanup(noteId, userId);
     },
     async completeCopyCleanup(noteId) {
-      const { error } = await admin.rpc('audit_complete_copy_cleanup', { p_note_id: noteId });
-      if (error) throw new AppError('internal', error.message);
+      await copyLifecycle.completeCopyCleanup(noteId);
+    },
+    async claimCopyCleanup(noteId, before) {
+      return await copyLifecycle.claimCopyCleanup(noteId, before);
+    },
+    async finishCopyCleanup(noteId) {
+      await copyLifecycle.finishCopyCleanup(noteId);
     },
     async duplicateNote(noteId, actorId, revision, copy) {
       const { error } = await admin.rpc('audit_duplicate_note', { p_note_id: noteId, p_actor_id: actorId, p_expected_revision: revision, p_copy: copy });
@@ -348,55 +359,46 @@ export async function handleNoteSharingRequest(
         throw new AppError('permission-denied', 'No pending copy for this account.');
       }
 
-      const newNoteId = crypto.randomUUID().replace(/-/g, '');
-      await deps.store.reserveCopyCleanup(newNoteId, caller.uid);
-      const copied = await copyAttachmentsForNote({
+      const { noteId: newNoteId, commitPayload } = await executeIndependentNoteCopy({
+        store: deps.store,
         storage: deps.storage,
         sourceNoteId: noteId,
         targetUserId: caller.uid,
-        targetNoteId: newNoteId,
         content: note.content ?? '',
         attachments: note.attachments ?? [],
+        async buildCommitPayload({ newNoteId, copiedContent, copiedAttachments }) {
+          const me = await deps.store.getProfile(caller.uid);
+          const now = new Date().toISOString();
+          return {
+            note_id: newNoteId,
+            user_id: caller.uid,
+            owner_name: me?.name ?? '',
+            owner_email: me?.email ?? caller.email ?? '',
+            title: note.title ?? '',
+            content: copiedContent,
+            category: note.category ?? 'Personal',
+            color: VALID_COLORS.has(note.color) ? note.color : 'blue',
+            is_favorite: false,
+            live_member_ids: [],
+            live_roles: {},
+            shared_with_user_ids: [],
+            pending_shared_with_user_ids: [],
+            source_owner_id: note.source_owner_id || note.user_id,
+            source_note_id: note.source_note_id || noteId,
+            attachments: copiedAttachments,
+            revision: 0,
+            last_edited_by: caller.uid,
+            deleted_at: null,
+            created_at: now,
+            updated_at: now,
+          };
+        },
+        async commitCopy(_newNoteId, copyPayload) {
+          await deps.store.acceptNoteCopy(noteId, caller.uid, note.revision, copyPayload);
+        },
       });
 
-      const me = await deps.store.getProfile(caller.uid);
-      const now = new Date().toISOString();
-      try {
-        await deps.store.acceptNoteCopy(noteId, caller.uid, note.revision, {
-          note_id: newNoteId,
-          user_id: caller.uid,
-          owner_name: me?.name ?? '',
-          owner_email: me?.email ?? caller.email ?? '',
-          title: note.title ?? '',
-          content: copied.content,
-          category: note.category ?? 'Personal',
-          color: VALID_COLORS.has(note.color) ? note.color : 'blue',
-          is_favorite: false,
-          live_member_ids: [],
-          live_roles: {},
-          shared_with_user_ids: [],
-          pending_shared_with_user_ids: [],
-          source_owner_id: note.source_owner_id || note.user_id,
-          source_note_id: note.source_note_id || noteId,
-          attachments: copied.attachments,
-          revision: 0,
-          last_edited_by: caller.uid,
-          deleted_at: null,
-          created_at: now,
-          updated_at: now,
-        });
-      } catch (err) {
-        await deleteNoteMediaObjects({
-          storage: deps.storage,
-          noteId: newNoteId,
-          ownerUserId: caller.uid,
-          attachments: copied.attachments,
-        }).catch(() => undefined);
-        throw err;
-      }
-
-      await deps.store.completeCopyCleanup(newNoteId).catch(() => undefined);
-      const actorName = me?.name || caller.email || 'A collaborator';
+      const actorName = String(commitPayload.owner_name || caller.email || 'A collaborator');
       await notifyAndMaybeEmail(deps, {
         userId: note.user_id,
         type: 'copy',
@@ -447,72 +449,63 @@ export async function handleNoteSharingRequest(
               attachments: Array.isArray(note.attachments) ? note.attachments : [],
             };
 
-      const newNoteId = crypto.randomUUID().replace(/-/g, '');
-      await deps.store.reserveCopyCleanup(newNoteId, caller.uid);
-      const copied = await copyAttachmentsForNote({
-        storage: deps.storage,
-        sourceNoteId: noteId,
-        targetUserId: caller.uid,
-        targetNoteId: newNoteId,
-        content: draft.content,
-        attachments: draft.attachments,
-      });
-
       const hasExplicitDraftTitle =
         Boolean(payload.draft) &&
         typeof payload.draft === 'object' &&
         typeof (payload.draft as Record<string, unknown>).title === 'string' &&
         String((payload.draft as Record<string, unknown>).title).trim().length > 0;
 
-      const me = await deps.store.getProfile(caller.uid);
-      const now = new Date().toISOString();
       const baseTitle = draft.title || 'Untitled';
       const finalTitle =
         payload.preserveExactTitle || hasExplicitDraftTitle
           ? baseTitle.slice(0, 1000)
           : `${baseTitle} (Copy)`.slice(0, 1000);
 
-      try {
-        await deps.store.duplicateNote(noteId, caller.uid, note.revision, {
-          note_id: newNoteId,
-          user_id: caller.uid,
-          owner_name: me?.name ?? '',
-          owner_email: me?.email ?? caller.email ?? '',
-          title: finalTitle,
-          content: copied.content,
-          category: draft.category,
-          color: draft.color,
-          is_favorite: false,
-          live_member_ids: [],
-          live_roles: {},
-          shared_with_user_ids: [],
-          pending_shared_with_user_ids: [],
-          source_owner_id:
-            note.user_id !== caller.uid
-              ? note.source_owner_id || note.user_id
-              : note.source_owner_id || null,
-          source_note_id:
-            note.user_id !== caller.uid
-              ? note.source_note_id || noteId
-              : note.source_note_id || null,
-          attachments: copied.attachments,
-          revision: 0,
-          last_edited_by: caller.uid,
-          deleted_at: null,
-          created_at: now,
-          updated_at: now,
-        });
-      } catch (err) {
-        await deleteNoteMediaObjects({
-          storage: deps.storage,
-          noteId: newNoteId,
-          ownerUserId: caller.uid,
-          attachments: copied.attachments,
-        }).catch(() => undefined);
-        throw err;
-      }
+      const { noteId: newNoteId } = await executeIndependentNoteCopy({
+        store: deps.store,
+        storage: deps.storage,
+        sourceNoteId: noteId,
+        targetUserId: caller.uid,
+        content: draft.content,
+        attachments: draft.attachments,
+        async buildCommitPayload({ newNoteId, copiedContent, copiedAttachments }) {
+          const me = await deps.store.getProfile(caller.uid);
+          const now = new Date().toISOString();
+          return {
+            note_id: newNoteId,
+            user_id: caller.uid,
+            owner_name: me?.name ?? '',
+            owner_email: me?.email ?? caller.email ?? '',
+            title: finalTitle,
+            content: copiedContent,
+            category: draft.category,
+            color: draft.color,
+            is_favorite: false,
+            live_member_ids: [],
+            live_roles: {},
+            shared_with_user_ids: [],
+            pending_shared_with_user_ids: [],
+            source_owner_id:
+              note.user_id !== caller.uid
+                ? note.source_owner_id || note.user_id
+                : note.source_owner_id || null,
+            source_note_id:
+              note.user_id !== caller.uid
+                ? note.source_note_id || noteId
+                : note.source_note_id || null,
+            attachments: copiedAttachments,
+            revision: 0,
+            last_edited_by: caller.uid,
+            deleted_at: null,
+            created_at: now,
+            updated_at: now,
+          };
+        },
+        async commitCopy(_newNoteId, copyPayload) {
+          await deps.store.duplicateNote(noteId, caller.uid, note.revision, copyPayload);
+        },
+      });
 
-      await deps.store.completeCopyCleanup(newNoteId).catch(() => undefined);
       return jsonResponse({ ok: true, noteId: newNoteId });
     }
 

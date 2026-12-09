@@ -13,7 +13,11 @@ import {
   sendResendEmail,
   type EmailEnv,
 } from '../_shared/email.ts';
-import { deleteNoteMediaObjects, deleteStoragePrefixRecursively, NOTE_MEDIA_BUCKET, type StorageAdmin } from '../_shared/media.ts';
+import { deleteNoteMediaObjects, type StorageAdmin } from '../_shared/media.ts';
+import {
+  createSupabaseCopyLifecycleStore,
+  runScheduledCopyRecovery,
+} from '../_shared/note_copy_lifecycle.ts';
 import { emailAllowed, escapeHtml } from '../_shared/policy.ts';
 
 export interface QueuedNotificationRow {
@@ -72,6 +76,7 @@ export interface ScheduledMaintenanceDeps {
 export function createSupabaseScheduledMaintenanceStore(
   admin: any,
 ): ScheduledMaintenanceStore {
+  const copyLifecycle = createSupabaseCopyLifecycleStore(admin);
   return {
     async listPendingEmailNotifications(limit, _offset) {
       const { data, error } = await admin.rpc('audit_take_email_batch', { p_limit: limit });
@@ -145,27 +150,19 @@ export function createSupabaseScheduledMaintenanceStore(
     async claimNoteDeletion(noteId, ownerId, before) { return await claimNoteDeletion(admin, noteId, ownerId, before); },
     async finalizeNoteDeletion(noteId, ownerId) { return await finalizeNoteDeletion(admin, noteId, ownerId); },
     async listCopyCleanup(before, limit) {
-      const { data, error } = await admin.rpc('audit_list_copy_cleanup', { p_older_than: before, p_limit: limit });
-      if (error || !data) throw new AppError('internal', error?.message ?? 'Cleanup query failed.');
-      return data;
+      return await copyLifecycle.listCopyCleanup(before, limit);
     },
     async claimCopyCleanup(noteId, before) {
-      const { data, error } = await admin.rpc('audit_claim_copy_cleanup', { p_note_id: noteId, p_older_than: before });
-      if (error || !data) throw new AppError('internal', error?.message ?? 'Cleanup claim failed.');
-      return data;
+      return await copyLifecycle.claimCopyCleanup(noteId, before);
     },
     async finishCopyCleanup(noteId) {
-      const { error } = await admin.rpc('audit_finish_copy_cleanup', { p_note_id: noteId });
-      if (error) throw new AppError('internal', error.message);
+      await copyLifecycle.finishCopyCleanup(noteId);
     },
     async listCopySweeps(limit) {
-      const { data, error } = await admin.rpc('audit_list_copy_sweeps', { p_limit: limit });
-      if (error || !data) throw new AppError('internal', error?.message ?? 'Copy sweep query failed.');
-      return data;
+      return await copyLifecycle.listCopySweeps(limit);
     },
     async recordCopySweep(noteId) {
-      const { error } = await admin.rpc('audit_record_copy_sweep', { p_note_id: noteId });
-      if (error) throw new AppError('internal', error.message);
+      await copyLifecycle.recordCopySweep(noteId);
     },
     async cleanupEphemeralRows() {
       try {
@@ -294,32 +291,11 @@ export async function handleScheduledMaintenanceRequest(
         if (result.sent) recapsSent++;
       }
 
-      // Allow a conservative grace period before claiming abandoned copies.
-      const staleBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-      for (const reservation of await deps.store.listCopyCleanup(staleBefore, 200)) {
-        const claim = await deps.store.claimCopyCleanup(reservation.note_id, staleBefore);
-        if (!claim.claimed || !claim.userId) continue;
-        try {
-          await deleteStoragePrefixRecursively(deps.storage, NOTE_MEDIA_BUCKET,
-            `users/${claim.userId}/notes/${reservation.note_id}`);
-          await deps.store.finishCopyCleanup(reservation.note_id);
-        } catch {
-          // Keep the claimed reservation for the next scheduled retry.
-        }
-      }
-
-      // Retain abandoned destinations permanently: a Storage operation accepted
-      // before cleanup may complete late. Revisit each prefix in fair batches.
-      for (const tombstone of await deps.store.listCopySweeps(200)) {
-        try {
-          await deleteStoragePrefixRecursively(deps.storage, NOTE_MEDIA_BUCKET,
-            `users/${tombstone.user_id}/notes/${tombstone.note_id}`);
-        } catch {
-          // Leave the tombstone in place for a later pass.
-        } finally {
-          await deps.store.recordCopySweep(tombstone.note_id);
-        }
-      }
+      await runScheduledCopyRecovery({
+        store: deps.store,
+        storage: deps.storage,
+        now,
+      });
 
       // 3. Cleanup expired presence & deduplication windows
       await deps.store.cleanupEphemeralRows();
