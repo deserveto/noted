@@ -73,7 +73,24 @@ SupabaseClient _mockStorageClient({
     'https://$host',
     'anon-key',
     httpClient: MockClient(handler),
+    authOptions: const AuthClientOptions(autoRefreshToken: false),
   );
+}
+
+Future<void> _setMediaSession(SupabaseClient client, String uid) {
+  return client.auth.setInitialSession(jsonEncode({
+    'access_token': 'session-$uid',
+    'refresh_token': 'refresh-$uid',
+    'token_type': 'bearer',
+    'expires_in': 3600,
+    'user': {
+      'id': uid,
+      'app_metadata': {},
+      'user_metadata': {},
+      'aud': 'authenticated',
+      'created_at': '2026-01-01T00:00:00Z',
+    },
+  }));
 }
 
 void main() {
@@ -121,7 +138,8 @@ void main() {
           .complete('https://signed.example/second?token=t2');
 
       final sameResults = await Future.wait([first, second, third]);
-      expect(sameResults, everyElement('https://signed.example/photo?token=t1'));
+      expect(
+          sameResults, everyElement('https://signed.example/photo?token=t1'));
       expect(await fourth, 'https://signed.example/second?token=t2');
       expect(signer.callCount, 2);
       expect(
@@ -329,6 +347,9 @@ void main() {
         await clientB.dispose();
       });
 
+      await _setMediaSession(clientA, 'alice');
+      await _setMediaSession(clientB, 'bob');
+
       final a1 = MediaUrlResolver.resolve(noteRef, clientOverride: clientA);
       final a2 = MediaUrlResolver.resolve(noteRef, clientOverride: clientA);
       final b1 = MediaUrlResolver.resolve(noteRef, clientOverride: clientB);
@@ -342,14 +363,16 @@ void main() {
 
       clientACompleter.complete(
         http.Response(
-          jsonEncode({'signedURL': '/object/sign/note-media/$legacyPath?token=a'}),
+          jsonEncode(
+              {'signedURL': '/object/sign/note-media/$legacyPath?token=a'}),
           200,
           headers: {'content-type': 'application/json'},
         ),
       );
       clientBCompleter.complete(
         http.Response(
-          jsonEncode({'signedURL': '/object/sign/note-media/$legacyPath?token=b'}),
+          jsonEncode(
+              {'signedURL': '/object/sign/note-media/$legacyPath?token=b'}),
           200,
           headers: {'content-type': 'application/json'},
         ),
@@ -364,7 +387,56 @@ void main() {
       expect(resB1, contains('b.supabase.test'));
     });
 
-    test('preserves URL expiration, legacy references, and malformed URI checks',
+    test('warm URLs stay with their client and current account', () async {
+      var requests = 0;
+      final aliceClient = _mockStorageClient(
+        host: 'shared.supabase.test',
+        handler: (_) async {
+          requests++;
+          return http.Response(
+            jsonEncode({
+              'signedURL': '/object/sign/note-media/$legacyPath?token=alice'
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        },
+      );
+      final bobClient = _mockStorageClient(
+        host: 'shared.supabase.test',
+        handler: (_) async {
+          requests++;
+          return http.Response('{"message":"not authorized"}', 403,
+              headers: {'content-type': 'application/json'});
+        },
+      );
+      addTearDown(aliceClient.dispose);
+      addTearDown(bobClient.dispose);
+      await _setMediaSession(aliceClient, 'alice');
+      await _setMediaSession(bobClient, 'bob');
+
+      final url =
+          await MediaUrlResolver.resolve(noteRef, clientOverride: aliceClient);
+      expect(url, isNotNull);
+      expect(
+          MediaUrlResolver.peekResolved(noteRef, clientOverride: aliceClient),
+          url);
+      expect(MediaUrlResolver.peekResolved(noteRef, clientOverride: bobClient),
+          isNull);
+      expect(await MediaUrlResolver.resolve(noteRef, clientOverride: bobClient),
+          isNull);
+      expect(requests, 2);
+
+      await _setMediaSession(aliceClient, 'carol');
+      expect(
+          MediaUrlResolver.peekResolved(noteRef, clientOverride: aliceClient),
+          isNull);
+      await MediaUrlResolver.resolve(noteRef, clientOverride: aliceClient);
+      expect(requests, 3);
+    });
+
+    test(
+        'preserves URL expiration, legacy references, and malformed URI checks',
         () async {
       var now = DateTime.utc(2026, 12, 9, 10, 0);
       MediaUrlResolver.setClockForTesting(() => now);
@@ -407,8 +479,10 @@ void main() {
       );
 
       // Malformed noted-media:// URI does not leak as a raw external URL.
-      expect(MediaUrlResolver.peekResolved('noted-media://note-media/'), isNull);
-      expect(await MediaUrlResolver.resolve('noted-media://note-media/'), isNull);
+      expect(
+          MediaUrlResolver.peekResolved('noted-media://note-media/'), isNull);
+      expect(
+          await MediaUrlResolver.resolve('noted-media://note-media/'), isNull);
     });
 
     test('preserves upload cache warming via AttachmentService', () async {
@@ -464,7 +538,8 @@ void main() {
 
       final metadata = await uploadFuture;
       final canonicalUri = metadata['url'] as String;
-      expect(canonicalUri, startsWith('noted-media://note-media/users/user-1/notes/note-1/'));
+      expect(canonicalUri,
+          startsWith('noted-media://note-media/users/user-1/notes/note-1/'));
       expect(
         MediaUrlResolver.peekResolved(canonicalUri),
         'https://signed.example/uploaded?token=warm',

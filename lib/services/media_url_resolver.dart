@@ -12,30 +12,14 @@ class _CachedSignedUrl {
   bool isFreshAt(DateTime now) => now.isBefore(expiresAt);
 }
 
-class _PendingSign {
-  const _PendingSign({
-    required this.epoch,
-    required this.signer,
-    required this.client,
-    required this.future,
-  });
+typedef _ObjectPath = (String bucket, String path);
 
-  final int epoch;
-  final Future<String> Function(String bucket, String path)? signer;
-  final SupabaseClient? client;
-  final Future<String?> future;
+class _SigningScope {
+  _SigningScope(this.session);
 
-  bool isEligible({
-    required int epoch,
-    required Future<String> Function(String bucket, String path)? signer,
-    required SupabaseClient? client,
-  }) {
-    if (this.epoch != epoch) return false;
-    if (signer != null || this.signer != null) {
-      return identical(this.signer, signer);
-    }
-    return identical(this.client, client);
-  }
+  final Session? session;
+  final cached = <_ObjectPath, _CachedSignedUrl>{};
+  final pending = <_ObjectPath, Future<String?>>{};
 }
 
 /// Resolves private Supabase Storage references (`noted-media://<bucket>/<path>`
@@ -53,9 +37,7 @@ class MediaUrlResolver {
   static const String noteMediaBucket = 'note-media';
   static const String avatarsBucket = 'avatars';
 
-  static final Map<String, _CachedSignedUrl> _cache = {};
-  static final Map<(String, Object), _PendingSign> _inFlight = {};
-  static int _cacheEpoch = 0;
+  static var _scopes = Expando<_SigningScope>();
   static DateTime Function() _clock = DateTime.now;
   static Future<String> Function(String bucket, String path)? _signerOverride;
 
@@ -70,9 +52,28 @@ class MediaUrlResolver {
   }
 
   static void clearCache() {
-    _cacheEpoch++;
-    _cache.clear();
-    _inFlight.clear();
+    _scopes = Expando<_SigningScope>();
+  }
+
+  static _SigningScope? _signingScope(
+    Future<String> Function(String, String)? signer,
+    SupabaseClient? client,
+  ) {
+    final owner = signer ?? client;
+    if (owner == null) return null;
+    final session = client?.auth.currentSession;
+    if (client != null && session == null) return null;
+    final scope = _scopes[owner];
+    if (scope != null && identical(scope.session, session)) return scope;
+    return _scopes[owner] = _SigningScope(session);
+  }
+
+  static String? _cachedUrl(_SigningScope scope, _ObjectPath key) {
+    final cached = scope.cached[key];
+    if (cached == null) return null;
+    if (cached.isFreshAt(_clock())) return cached.url;
+    scope.cached.remove(key);
+    return null;
   }
 
   static String canonicalUri(String bucket, String path) {
@@ -97,17 +98,19 @@ class MediaUrlResolver {
       }
     }
 
-    final candidatePath = (fallbackPath != null && fallbackPath.trim().isNotEmpty)
-        ? fallbackPath.trim()
-        : (!trimmed.startsWith('http://') &&
-                !trimmed.startsWith('https://') &&
-                trimmed.startsWith('users/'))
-            ? trimmed
-            : '';
+    final candidatePath =
+        (fallbackPath != null && fallbackPath.trim().isNotEmpty)
+            ? fallbackPath.trim()
+            : (!trimmed.startsWith('http://') &&
+                    !trimmed.startsWith('https://') &&
+                    trimmed.startsWith('users/'))
+                ? trimmed
+                : '';
 
     if (candidatePath.isNotEmpty) {
       final clean = candidatePath.replaceFirst(RegExp(r'^/+'), '');
-      final bucket = clean.contains('/notes/') ? noteMediaBucket : defaultBucket;
+      final bucket =
+          clean.contains('/notes/') ? noteMediaBucket : defaultBucket;
       return (bucket: bucket, path: clean);
     }
 
@@ -119,6 +122,7 @@ class MediaUrlResolver {
     String reference, {
     String? fallbackPath,
     String defaultBucket = noteMediaBucket,
+    SupabaseClient? clientOverride,
   }) {
     final parsed = parsePrivateRef(
       reference,
@@ -133,15 +137,13 @@ class MediaUrlResolver {
       return trimmed;
     }
 
-    final key = '${parsed.bucket}/${parsed.path}';
-    final cached = _cache[key];
-    if (cached != null) {
-      if (cached.isFreshAt(_clock())) {
-        return cached.url;
-      }
-      _cache.remove(key);
-    }
-    return null;
+    final signer = _signerOverride;
+    final client =
+        signer == null ? (clientOverride ?? SupabaseService.maybeClient) : null;
+    final scope = _signingScope(signer, client);
+    return scope == null
+        ? null
+        : _cachedUrl(scope, (parsed.bucket, parsed.path));
   }
 
   static Future<String?> resolve(
@@ -163,78 +165,49 @@ class MediaUrlResolver {
       return trimmed;
     }
 
-    final key = '${parsed.bucket}/${parsed.path}';
-    final cached = _cache[key];
-    if (cached != null) {
-      if (cached.isFreshAt(_clock())) {
-        return cached.url;
-      }
-      _cache.remove(key);
-    }
+    final signer = _signerOverride;
+    final client =
+        signer == null ? (clientOverride ?? SupabaseService.maybeClient) : null;
+    final scope = _signingScope(signer, client);
+    if (scope == null) return null;
 
-    final activeSigner = _signerOverride;
-    final client = activeSigner == null
-        ? (clientOverride ?? SupabaseService.maybeClient)
-        : null;
-    if (activeSigner == null && client == null) return null;
-
-    final epoch = _cacheEpoch;
-    final sessionUserId = client?.auth.currentUser?.id;
-    final inFlightKey = (key, (activeSigner ?? client)!);
-    final existing = _inFlight[inFlightKey];
-    if (existing != null &&
-        existing.isEligible(
-          epoch: epoch,
-          signer: activeSigner,
-          client: client,
-        )) {
-      return existing.future;
-    }
+    final key = (parsed.bucket, parsed.path);
+    final cached = _cachedUrl(scope, key);
+    if (cached != null) return cached;
+    final pending = scope.pending[key];
+    if (pending != null) return pending;
 
     final completer = Completer<String?>();
-    final pending = _PendingSign(
-      epoch: epoch,
-      signer: activeSigner,
-      client: client,
-      future: completer.future,
-    );
-    _inFlight[inFlightKey] = pending;
+    scope.pending[key] = completer.future;
 
-    () async {
+    unawaited(() async {
       String? result;
       try {
-        final String signed;
-        if (activeSigner != null) {
-          signed = await activeSigner(parsed.bucket, parsed.path);
-        } else {
-          signed = await client!.storage
-              .from(parsed.bucket)
-              .createSignedUrl(parsed.path, signedUrlTtlSeconds);
-        }
-
-        final trimmedSigned = signed.trim();
-        final isStale = epoch != _cacheEpoch ||
-            (activeSigner != null &&
-                !identical(_signerOverride, activeSigner)) ||
-            (client != null && client.auth.currentUser?.id != sessionUserId);
-        if (trimmedSigned.isNotEmpty && !isStale) {
-          _cache[key] = _CachedSignedUrl(
-            url: trimmedSigned,
+        final signed = signer != null
+            ? await signer(parsed.bucket, parsed.path)
+            : await client!.storage
+                .from(parsed.bucket)
+                .createSignedUrl(parsed.path, signedUrlTtlSeconds);
+        final trimmed = signed.trim();
+        final currentSigner = _signerOverride;
+        final currentClient = currentSigner == null
+            ? (clientOverride ?? SupabaseService.maybeClient)
+            : null;
+        if (trimmed.isNotEmpty &&
+            identical(scope, _signingScope(currentSigner, currentClient))) {
+          scope.cached[key] = _CachedSignedUrl(
+            url: trimmed,
             expiresAt: _clock().add(_cacheValidDuration),
           );
-          result = trimmedSigned;
+          result = trimmed;
         }
       } catch (_) {
         result = null;
       } finally {
-        if (identical(_inFlight[inFlightKey], pending)) {
-          _inFlight.remove(inFlightKey);
-        }
-        if (!completer.isCompleted) {
-          completer.complete(result);
-        }
+        scope.pending.remove(key);
+        completer.complete(result);
       }
-    }();
+    }());
 
     return completer.future;
   }
