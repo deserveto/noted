@@ -204,7 +204,10 @@ async function main() {
   }
   let changelog;
   if (command === 'publish') {
-    changelog = (await validateChangelogFile(values.changelog)).entries;
+    const validated = await validateChangelogFile(values.changelog, {
+      requireCommittedPath: Boolean(values['require-committed-changelog']),
+    });
+    changelog = validated.entries;
   } else if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(values['release-id'] ?? '')) {
     throw Error('Provide a valid --release-id UUID.');
   }

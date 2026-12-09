@@ -102,7 +102,7 @@ jobs:
           NOTED_SIGNING_CERT_SHA256: ${{ vars.NOTED_SIGNING_CERT_SHA256 }}
           NOTED_MAX_APK_BYTES: ${{ vars.NOTED_MAX_APK_BYTES || '52428800' }}
         run: |
-          node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version $env:RELEASE_VERSION --build $env:RELEASE_BUILD --changelog $env:RELEASE_CHANGELOG
+          node tools/releases/release.mjs publish --apk build/app/outputs/flutter-apk/app-release.apk --version $env:RELEASE_VERSION --build $env:RELEASE_BUILD --changelog $env:RELEASE_CHANGELOG --require-committed-changelog
       - name: Remove ephemeral signing material
         if: always()
         run: |

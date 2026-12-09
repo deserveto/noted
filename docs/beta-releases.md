@@ -47,7 +47,7 @@ For the intended beta release, explicitly set version and channel even when the 
 flutter build apk --release --dart-define-from-file=.env.supabase.json --dart-define=NOTED_UPDATE_CHANNEL=beta --build-name 2.0.1 --build-number 5
 ```
 
-Use Java 17 (`JAVA_HOME` or on `PATH`) and Android SDK Build Tools `36.0.0` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`, or override with `--build-tools`). Set `NOTED_SIGNING_CERT_SHA256` to the previously verified signing certificate fingerprint in the process environment; colon-separated and plain hex fingerprints are accepted. Do not obtain the pin from the very APK being approved. Run the shared read-only preflight before building to validate release identity, changelog schema, size budget, Java 17, and Build Tools `36.0.0` (`aapt` and `lib/apksigner.jar`) without publication credentials:
+Use Java 17 (`JAVA_HOME` or on `PATH`) and Android SDK Build Tools `36.0.0` (`ANDROID_HOME`/`ANDROID_SDK_ROOT`, or override with `--build-tools`). Set `NOTED_SIGNING_CERT_SHA256` to the previously verified signing certificate fingerprint in the process environment; colon-separated and plain hex fingerprints are accepted. Do not obtain the pin from the very APK being approved. Run the shared read-only preflight before building to validate release identity, changelog schema, size budget, Java 17, and Build Tools `36.0.0` without publication credentials. The tool checks `aapt`, `lib/apksigner.jar`, and the SDK package revision in `source.properties` for both discovered and explicit paths.
 
 ```powershell
 node tools/releases/release.mjs preflight --version 2.0.1 --build 5 --changelog tools/releases/2.0.1-build-5.json
@@ -58,6 +58,8 @@ After building the signed beta APK, run `verify` (omit `--build-tools` when `AND
 ```powershell
 node tools/releases/release.mjs verify --apk build/app/outputs/flutter-apk/app-release.apk --version 2.0.1 --build 5
 ```
+
+CI validates the changelog against the checked-out commit at both preflight and publication. Pass `--require-committed-changelog` to perform the same check locally.
 
 `preflight` and `verify` need no Supabase administrator credentials and perform no network writes. `verify` prints the validated version, build, minimum SDK, byte size, and APK SHA-256. Retain these values in the release record. The certificate pin and APK hash serve different purposes: Android verifies signing identity during installation; SHA-256 supports operator/readback verification. The app does **not** verify the binary downloaded by the external browser.
 

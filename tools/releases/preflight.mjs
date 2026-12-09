@@ -93,9 +93,27 @@ export async function validateChangelogFile(changelogPath, { requireCommittedPat
   if (!info.isFile()) {
     throw new PreflightError('Changelog file is missing or unreadable.');
   }
+  let contents;
+  try {
+    contents = await fs.readFile(resolved, 'utf8');
+  } catch {
+    throw new PreflightError('Changelog file is missing or unreadable.');
+  }
+  if (requireCommittedPath) {
+    const committed = spawnSync('git', ['show', '--no-textconv', `HEAD:./${changelogPath}`], {
+      cwd,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    const normalizeLineEndings = text => text.replace(/\r\n/g, '\n');
+    if (committed.status !== 0 ||
+        normalizeLineEndings(contents) !== normalizeLineEndings(committed.stdout)) {
+      throw new PreflightError('Changelog must match the version committed in HEAD.');
+    }
+  }
   let parsed;
   try {
-    parsed = JSON.parse(await fs.readFile(resolved, 'utf8'));
+    parsed = JSON.parse(contents);
   } catch {
     throw new PreflightError('Changelog file must contain valid JSON.');
   }
@@ -132,6 +150,11 @@ export async function verifyBuildTools(buildToolsDir, { platform = process.platf
     if (!info.isFile()) {
       throw new PreflightError(`Android SDK Build Tools ${REQUIRED_BUILD_TOOLS_VERSION} is incomplete: missing aapt or lib/apksigner.jar.`);
     }
+  }
+  const properties = await fs.readFile(path.join(resolvedDir, 'source.properties'), 'utf8').catch(() => '');
+  const revision = properties.match(/^[ \t]*Pkg\.Revision[ \t]*=[ \t]*(\S+)[ \t]*\r?$/m)?.[1];
+  if (revision !== REQUIRED_BUILD_TOOLS_VERSION) {
+    throw new PreflightError(`Android SDK Build Tools ${REQUIRED_BUILD_TOOLS_VERSION} is required. Check Pkg.Revision in source.properties.`);
   }
   return { buildToolsDir: resolvedDir, aaptPath, apksignerJarPath };
 }

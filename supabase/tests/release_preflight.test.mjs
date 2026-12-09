@@ -27,7 +27,12 @@ const validCert = 'ab'.repeat(32);
 const colonCert = validCert.toUpperCase().match(/.{2}/g).join(':');
 const validChangelog = [{ type: 'fixed', text: 'Verify beta preflight checks offline.' }];
 
-async function createFakeBuildTools(rootDir, { platform = process.platform, includeAapt = true, includeApksigner = true } = {}) {
+async function createFakeBuildTools(rootDir, {
+  platform = process.platform,
+  includeAapt = true,
+  includeApksigner = true,
+  revision = REQUIRED_BUILD_TOOLS_VERSION,
+} = {}) {
   const buildToolsDir = path.join(rootDir, 'build-tools', REQUIRED_BUILD_TOOLS_VERSION);
   await fs.mkdir(path.join(buildToolsDir, 'lib'), { recursive: true });
   if (includeAapt) {
@@ -36,7 +41,15 @@ async function createFakeBuildTools(rootDir, { platform = process.platform, incl
   if (includeApksigner) {
     await fs.writeFile(path.join(buildToolsDir, 'lib', 'apksigner.jar'), 'stub-apksigner');
   }
+  await fs.writeFile(path.join(buildToolsDir, 'source.properties'), `Pkg.Revision=${revision}
+`);
   return buildToolsDir;
+}
+
+function gitIn(cwd, args) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  return result.stdout;
 }
 
 function fakeJavaProbe(stderr, status = 0, error = null) {
@@ -53,6 +66,10 @@ test('runPreflight succeeds offline with valid fixtures and zero Supabase creden
     const changelogDir = path.join(tempRoot, 'tools', 'releases');
     await fs.mkdir(changelogDir, { recursive: true });
     await fs.writeFile(path.join(changelogDir, '2.0.5-build-8.json'), JSON.stringify(validChangelog));
+    gitIn(tempRoot, ['init', '-q']);
+    gitIn(tempRoot, ['add', '--', 'tools/releases/2.0.5-build-8.json']);
+    gitIn(tempRoot, ['-c', 'user.name=Noted fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Release fixture']);
 
     const summary = await runPreflight({
       version: '2.0.5',
@@ -112,6 +129,14 @@ test('build-tools and Java toolchain resolution rejects missing SDK tools and wr
     await assert.rejects(verifyBuildTools(missingJarDir), PreflightError);
 
     await assert.rejects(verifyBuildTools(path.join(tempRoot, 'does-not-exist')), PreflightError);
+
+    const explicitWrongVersion = await createFakeBuildTools(path.join(tempRoot, 'wrong-version'), {
+      revision: '37.0.0',
+    });
+    await assert.rejects(
+      verifyBuildTools(resolveBuildToolsDir({ buildTools: explicitWrongVersion })),
+      /Check Pkg.Revision/
+    );
 
     assert.equal(parseJavaMajorVersion('openjdk version "17.0.12" 2024-07-16'), 17);
     assert.equal(parseJavaMajorVersion('openjdk version "17-ea"'), 17);
@@ -287,12 +312,40 @@ test('CLI preflight runs offline without Supabase credentials and fails cleanly 
   }
 });
 
+test('committed changelog validation rejects untracked and edited changelogs', async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'noted-changelog-git-'));
+  try {
+    const changelog = 'tools/releases/release.json';
+    await fs.mkdir(path.join(tempRoot, 'tools', 'releases'), { recursive: true });
+    await fs.writeFile(path.join(tempRoot, changelog), JSON.stringify(validChangelog));
+    const verify = () => validateChangelogFile(changelog, {
+      requireCommittedPath: true,
+      cwd: tempRoot,
+    });
+
+    gitIn(tempRoot, ['init', '-q']);
+    await assert.rejects(verify(), /committed in HEAD/);
+    gitIn(tempRoot, ['add', '--', changelog]);
+    await assert.rejects(verify(), /committed in HEAD/);
+    gitIn(tempRoot, ['-c', 'user.name=Noted fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Release fixture']);
+    assert.deepEqual((await verify()).entries, validChangelog);
+
+    await fs.writeFile(path.join(tempRoot, changelog), JSON.stringify([
+      { type: 'fixed', text: 'Different changelog content.' },
+    ]));
+    await assert.rejects(verify(), /committed in HEAD/);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('all committed release changelogs under tools/releases/ satisfy the schema', async () => {
-  const entries = await fs.readdir(path.join(repoRoot, 'tools', 'releases'));
-  const jsonFiles = entries.filter(name => name.endsWith('.json'));
+  const jsonFiles = gitIn(repoRoot, ['ls-tree', '-r', '--name-only', 'HEAD', '--', 'tools/releases/'])
+    .trim().split(/\r?\n/).filter(name => name.endsWith('.json'));
   assert.ok(jsonFiles.length > 0);
   for (const name of jsonFiles) {
-    const result = await validateChangelogFile(`tools/releases/${name}`, {
+    const result = await validateChangelogFile(name, {
       requireCommittedPath: true,
       cwd: repoRoot,
     });
