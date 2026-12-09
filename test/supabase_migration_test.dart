@@ -6,11 +6,11 @@ import 'package:noted/models/connection_model.dart';
 import 'package:noted/models/note_model.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
-import 'package:noted/repositories/note_repository.dart';
 import 'package:noted/services/analytics_service.dart';
 import 'package:noted/services/media_url_resolver.dart';
 import 'package:noted/services/offline_note_store.dart';
 import 'package:noted/utils/document_codec.dart';
+import 'package:noted/utils/note_draft_reconciliation.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -149,8 +149,8 @@ void main() {
     });
   });
 
-  group('Collaborative OT merge & favorite ownership isolation', () {
-    test('rebases concurrent Quill edits, unions attachments, and isolates collaborator favorite', () {
+  group('Collaborative draft reconciliation', () {
+    test('rebases Quill changes and retains server-owned fields', () {
       String encodeOps(List<Map<String, dynamic>> ops) =>
           jsonEncode({'notedDocument': 1, 'ops': ops});
 
@@ -179,7 +179,7 @@ void main() {
         content: encodeOps([
           {'insert': 'Hello brave world\n'},
         ]),
-        // Collaborator toggled personal favorite locally; must not clobber owner's note.isFavorite
+        // A personal favorite does not belong in the shared draft.
         isFavorite: false,
         attachments: const [
           {'type': 'image', 'path': 'users/owner-uuid/notes/live-note-1/base.jpg'},
@@ -199,16 +199,15 @@ void main() {
         revision: 4,
       );
 
-      final merged = NoteRepository.mergeCollaborativeDraft(
+      final merged = reconcileNoteDraft(
         local: localEditorDraft,
         base: base,
         remote: remoteCommitted,
-        isOwner: false,
       );
 
       expect(DocumentCodec.toPlainText(merged.content).trim(), 'Hello brave world!');
       expect(merged.isFavorite, isTrue);
-      expect(merged.revision, 5);
+      expect(merged.revision, 4);
       expect(merged.attachments.length, 3);
     });
 
@@ -224,14 +223,32 @@ void main() {
       final remote = base.copyWith(title: 'Remote Title B', revision: 2);
 
       expect(
-        () => NoteRepository.mergeCollaborativeDraft(
+        () => reconcileNoteDraft(
           local: local,
           base: base,
           remote: remote,
-          isOwner: true,
         ),
         throwsA(isA<NoteConflictException>()),
       );
+    });
+
+    test('recognizes unchanged legacy metadata and applies a one-sided removal',
+        () {
+      final base = NoteModel.empty('owner').copyWith(
+        attachments: const [
+          {'type': 'audio', 'path': 'remove.m4a', 'duration': 12},
+          {'type': 'audio', 'name': 'Legacy recording'},
+        ],
+      );
+      final local = base.copyWith(attachments: const [
+        {'duration': 12, 'path': 'remove.m4a', 'type': 'audio'},
+        {'name': 'Legacy recording', 'type': 'audio'},
+      ]);
+      final remote = base.copyWith(attachments: [base.attachments.last]);
+
+      final merged = reconcileNoteDraft(base: base, local: local, remote: remote);
+
+      expect(merged.attachments, remote.attachments);
     });
   });
 

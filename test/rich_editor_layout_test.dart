@@ -18,6 +18,8 @@ import 'package:noted/widgets/inline_ai_popup.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/markdown_formatter.dart';
 
+import 'support/draft_attachment_cases.dart';
+
 class _Notes extends Fake implements NoteRepository {
   _Notes(this.note);
   final NoteModel note;
@@ -378,8 +380,12 @@ void main() {
   });
   testWidgets('typing during a merged save is preserved and saved again',
       (tester) async {
-    final note = NoteModel.empty('owner')
-        .copyWith(noteId: 'note', title: 'Project', content: 'Hello');
+    final note = NoteModel.empty('owner').copyWith(
+      noteId: 'note',
+      title: 'Project',
+      content: 'Hello',
+      attachments: [baseAttachment],
+    );
     final repo = _SavingNotes(note);
     final auth = _Auth();
     final notes = NoteViewModel(repo);
@@ -402,8 +408,11 @@ void main() {
     expect(repo.saved, hasLength(1));
     controller.replaceText(
         11, 0, ' later', const TextSelection.collapsed(offset: 17));
-    repo.first.complete(
-        repo.saved.first.copyWith(content: 'Remote Hello local', revision: 1));
+    repo.first.complete(repo.saved.first.copyWith(
+      content: 'Remote Hello local',
+      attachments: [remoteAttachmentEdit],
+      revision: 1,
+    ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
@@ -412,6 +421,7 @@ void main() {
     expect(repo.saved, hasLength(2));
     expect(MarkdownFormatter.toPlainText(repo.saved.last.content),
         'Remote Hello local later');
+    expect(repo.saved.last.attachments, [remoteAttachmentEdit]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     auth.dispose();

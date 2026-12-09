@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -8,9 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/note_model.dart';
 import '../services/offline_note_store.dart';
 import '../services/supabase_service.dart';
-import '../utils/collaborative_document.dart';
+import '../utils/note_draft_reconciliation.dart';
 import 'library_sync.dart';
 import 'paginated_query.dart';
+
+export '../utils/note_draft_reconciliation.dart' show NoteConflictException;
 
 class NoteRepository {
   NoteRepository({
@@ -442,56 +443,6 @@ class NoteRepository {
     await saveCollaborative(note, note);
   }
 
-  /// Pure collaborative rebase + metadata conflict detector used by `saveCollaborative`.
-  static NoteModel mergeCollaborativeDraft({
-    required NoteModel local,
-    required NoteModel base,
-    required NoteModel remote,
-    required bool isOwner,
-  }) {
-    if (remote.deletedAt != null) {
-      throw StateError('This note was deleted.');
-    }
-
-    T choose<T>(T original, T draft, T current) {
-      if (draft == original) return current;
-      if (current == original || current == draft) return draft;
-      throw NoteConflictException(remote);
-    }
-
-    final String mergedContent;
-    try {
-      mergedContent = mergeContent(
-        base: base.content,
-        local: local.content,
-        remote: remote.content,
-      );
-    } catch (_) {
-      throw NoteConflictException(remote);
-    }
-
-    final mergedAttachments = _mergeAttachments(
-      base.attachments,
-      local.attachments,
-      remote.attachments,
-      remote,
-    );
-
-    return remote.copyWith(
-      title: choose(base.title, local.title, remote.title),
-      content: mergedContent,
-      category: choose(base.category, local.category, remote.category),
-      color: choose(base.color, local.color, remote.color),
-      createdAt: choose(base.createdAt, local.createdAt, remote.createdAt),
-      isFavorite: isOwner
-          ? choose(base.isFavorite, local.isFavorite, remote.isFavorite)
-          : remote.isFavorite,
-      attachments: mergedAttachments,
-      revision: remote.revision + 1,
-      updatedAt: DateTime.now(),
-    );
-  }
-
   Future<NoteModel> _commitCollaborativeOnline({
     required SupabaseClient client,
     required NoteModel local,
@@ -538,13 +489,13 @@ class NoteRepository {
       final remote = NoteModel.fromMap(
         Map<String, dynamic>.from(response['remote'] as Map),
       );
-      final isOwner = remote.userId == currentUid;
-      candidate = mergeCollaborativeDraft(
-        local: local,
-        base: base,
-        remote: remote,
-        isOwner: isOwner,
-      );
+      if (remote.deletedAt != null) {
+        throw StateError('This note was deleted.');
+      }
+      candidate = reconcileNoteDraft(base: base, local: local, remote: remote);
+      if (remote.isOwner(currentUid) && local.isFavorite != base.isFavorite) {
+        candidate = candidate.copyWith(isFavorite: local.isFavorite);
+      }
       expectedRevision = remote.revision;
     }
 
@@ -617,34 +568,6 @@ class NoteRepository {
       }
       rethrow;
     }
-  }
-
-  static List<Map<String, dynamic>> _mergeAttachments(
-    List<Map<String, dynamic>> base,
-    List<Map<String, dynamic>> local,
-    List<Map<String, dynamic>> remote,
-    NoteModel current,
-  ) {
-    String key(Map<String, dynamic> value) =>
-        (value['path'] ?? value['url'] ?? jsonEncode(value)).toString();
-    final original = {for (final item in base) key(item): item};
-    final draft = {for (final item in local) key(item): item};
-    final merged = {for (final item in remote) key(item): item};
-    for (final id in original.keys) {
-      if (!draft.containsKey(id)) merged.remove(id);
-    }
-    for (final entry in draft.entries) {
-      if (jsonEncode(entry.value) == jsonEncode(original[entry.key])) continue;
-      final currentValue = merged[entry.key];
-      if (currentValue != null &&
-          original.containsKey(entry.key) &&
-          jsonEncode(currentValue) != jsonEncode(original[entry.key]) &&
-          jsonEncode(currentValue) != jsonEncode(entry.value)) {
-        throw NoteConflictException(current);
-      }
-      merged[entry.key] = entry.value;
-    }
-    return merged.values.toList();
   }
 
   Future<void> deleteNote(String noteId) async {
@@ -1420,14 +1343,6 @@ class NoteRepository {
       localMutation: true,
     );
   }
-}
-
-class NoteConflictException implements Exception {
-  const NoteConflictException(this.currentNote);
-  final NoteModel currentNote;
-  @override
-  String toString() =>
-      'This note changed on another device. Review the latest version before saving your draft.';
 }
 
 class OfflineSyncException implements Exception {

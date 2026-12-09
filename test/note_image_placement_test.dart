@@ -25,6 +25,8 @@ import 'package:noted/views/add_edit_note_page.dart';
 import 'package:noted/widgets/note_attachments.dart';
 import 'package:noted/widgets/rich_note_embed.dart';
 
+import 'support/draft_attachment_cases.dart';
+
 const _imageRef = 'noted-media://note-media/users/owner/notes/note/1_photo.png';
 
 String _richContent(List<Map<String, dynamic>> ops) =>
@@ -458,6 +460,76 @@ void main() {
         'Remote intro\nFirst paragraph\nSecond paragraph');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final scenario in draftAttachmentCases) {
+    testWidgets('incoming revision reconciles ${scenario.name}',
+        (tester) async {
+      final note = NoteModel.empty('owner').copyWith(
+        noteId: 'note',
+        content: 'Original',
+        attachments: scenario.base,
+        revision: 3,
+      );
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+
+      final replacesAttachment =
+          scenario.local != scenario.base && scenario.local.isNotEmpty;
+      if (replacesAttachment) {
+        final upload = harness.attachments.pending = Completer();
+        await _focusEditor(tester, controller);
+        await tester.tap(find.byTooltip('Doodle'));
+        await tester.pumpAndSettle();
+        Navigator.of(tester.element(find.byType(DoodleSheet)))
+            .pop(Uint8List(1));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(harness.attachments.uploads, ['doodle']);
+        if (scenario.base.isNotEmpty) {
+          await tester.tap(find.byTooltip('Remove attachment'));
+        }
+        // Keep the local attachment draft open until the stream delivers the revision.
+        harness.repo.saveError = StateError('Save temporarily unavailable');
+        upload.complete(scenario.local.single);
+        await tester.pumpAndSettle();
+        expect(harness.repo.savedCount, 1);
+        harness.repo.saveError = null;
+      } else if (scenario.local.isEmpty) {
+        await tester.tap(find.byTooltip('Remove attachment'));
+      }
+      await tester.pump();
+
+      Iterable<Map<String, dynamic>> displayedAttachments() => tester
+          .widgetList<NoteAttachment>(find.byType(NoteAttachment))
+          .map((widget) => widget.attachment);
+      expect(displayedAttachments(), scenario.local);
+      controller.replaceText(
+          8, 0, ' draft', const TextSelection.collapsed(offset: 14));
+      final writesBeforeRevision = harness.repo.savedCount;
+      harness.repo.updates.add(note.copyWith(
+        revision: 4,
+        attachments: scenario.remote,
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+
+      expect(controller.document.toPlainText().trimRight(), 'Original draft');
+      if (scenario.merged == null) {
+        expect(find.widgetWithText(TextButton, 'Review'), findsOneWidget);
+        expect(harness.repo.savedCount, writesBeforeRevision);
+        expect(displayedAttachments(), scenario.local);
+      } else {
+        expect(find.widgetWithText(TextButton, 'Review'), findsNothing);
+        expect(harness.repo.savedCount, writesBeforeRevision + 1);
+        expect(harness.repo.saved.single.attachments, scenario.merged);
+        expect(harness.repo.saved.single.revision, 5);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('canceled picker, upload error and save error add nothing',
       (tester) async {
