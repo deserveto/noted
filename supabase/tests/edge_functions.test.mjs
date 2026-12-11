@@ -947,3 +947,24 @@ test('security & reliability guards: UUID validation, wildcard email rejection, 
   assert.equal(maintRes.status, 200);
   assert.deepEqual(dispatchedIds, []); // Left queued for retry!
 });
+
+test('account deletion tells organization owners how to proceed before cleanup', async () => {
+  const admin = {
+    async rpc(name, params) {
+      assert.equal(name, 'audit_begin_account_deletion');
+      assert.equal(params.p_user_id, ALICE.uid);
+      return { error: { code: 'P8501', message: 'Organization ownership blocks account deletion.' } };
+    },
+  };
+  const res = await handleAccountRequest(
+    postReq({ action: 'deleteAccount', currentPassword: 'correct-password' }),
+    {
+      verifyToken,
+      verifyPassword: async () => true,
+      store: createSupabaseAccountStore(admin),
+      storage: {},
+    },
+  );
+  assert.equal(res.status, 412);
+  assert.match((await res.json()).message, /transfer ownership/i);
+});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added organization workspaces with owner-managed profiles, archival, and access through Workspaces.
+
 - Preserve competing attachment changes for review whether a shared note updates live or changes while you save.
 
 - Added a swipeable welcome tour that shows how to capture notes, find content, and collaborate. The tour includes still examples when Reduce motion is enabled.

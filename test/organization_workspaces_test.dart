@@ -1,0 +1,115 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:noted/repositories/organization_repository.dart';
+import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+// ignore: depend_on_referenced_packages
+import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
+
+const _actor = '11111111-1111-4111-8111-111111111111';
+const _owner = '22222222-2222-4222-8222-222222222222';
+const _workspace = '33333333-3333-4333-8333-333333333333';
+
+SupabaseClient _client(MockClient transport) => SupabaseClient(
+      'https://example.invalid',
+      'test-key',
+      httpClient: transport,
+      isolate: _InlineJson(),
+      postgrestOptions: const PostgrestClientOptions(retryEnabled: false),
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+
+class _InlineJson extends YAJsonIsolate {
+  @override
+  Future<dynamic> decode(String json) async => jsonDecode(json);
+
+  @override
+  Future<String> encode(Object? value) async => jsonEncode(value);
+}
+
+Future<void> _signIn(SupabaseClient client, String uid) =>
+    client.auth.setInitialSession(jsonEncode({
+      'access_token': 'test-token',
+      'refresh_token': 'test-refresh',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'user': {
+        'id': uid,
+        'aud': 'authenticated',
+        'app_metadata': {},
+        'user_metadata': {},
+        'created_at': '2026-01-01T00:00:00Z',
+      },
+    }));
+
+http.Response _json(Object body, http.BaseRequest request) => http.Response(
+      jsonEncode(body),
+      200,
+      request: request,
+      headers: {'content-type': 'application/json'},
+    );
+
+Map<String, Object?> _row({String owner = _owner, String? archivedAt}) => {
+      'id': _workspace,
+      'owner_id': owner,
+      'name': 'Studio',
+      'description': 'Design team',
+      'archived_at': archivedAt,
+    };
+
+void main() {
+  test('reads organization profile and creates through the owner RPC',
+      () async {
+    final client = _client(MockClient((request) async {
+      if (request.method == 'GET') {
+        expect(request.url.path, '/rest/v1/organizations');
+        return _json(
+            [_row(owner: _actor, archivedAt: '2026-12-11T00:00:00Z')], request);
+      }
+      expect(request.url.path, '/rest/v1/rpc/create_organization');
+      expect(jsonDecode(request.body), {
+        'p_name': 'Studio',
+        'p_description': 'Design team',
+      });
+      return _json(_workspace, request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repository = OrganizationRepository(client: client);
+
+    final organization = (await repository.list()).single;
+    expect(organization.isArchived, isTrue);
+    expect(organization.ownerId, _actor);
+    expect(await repository.create('Studio', 'Design team'), _workspace);
+  });
+
+  testWidgets('member can open organization details without owner controls',
+      (tester) async {
+    final client = _client(MockClient((request) async {
+      expect(request.url.path, '/rest/v1/organizations');
+      return _json([_row()], request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    await tester.pumpWidget(MaterialApp(
+      home: OrganizationWorkspacesPage(
+        repository: OrganizationRepository(client: client),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Studio'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Design team'), findsOneWidget);
+    expect(find.text('Organization settings'), findsNothing);
+    expect(find.text('Archive organization'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Organizations'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

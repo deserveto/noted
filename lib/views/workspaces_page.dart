@@ -3,6 +3,7 @@ import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../models/workspace_model.dart';
 import '../repositories/workspace_repository.dart';
+import 'organization_workspaces_page.dart';
 
 Future<String?> pickWorkspace(BuildContext context, {String? noteId}) async {
   try {
@@ -134,6 +135,13 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Workspaces'), actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+                builder: (_) => const OrganizationWorkspacesPage()),
+          ),
+          child: const Text('Organizations'),
+        ),
         IconButton(
             tooltip: 'New workspace',
             onPressed: _edit,
