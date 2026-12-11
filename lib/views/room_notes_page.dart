@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -23,17 +25,26 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   late Future<List<NoteModel>> _notes;
   String? _category;
   bool _opening = false;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!_opening &&
+          _repository.sameAccount &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        setState(_refresh);
+      }
+    });
     _refresh();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
     super.dispose();
   }
 

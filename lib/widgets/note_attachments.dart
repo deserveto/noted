@@ -93,7 +93,8 @@ class _NoteAttachmentState extends State<NoteAttachment> {
   Widget build(BuildContext context) {
     final a = widget.attachment;
     final audio = a['type'] == 'audio';
-    final seconds = (a['duration'] as num?)?.toInt() ?? 0;
+    final duration = a['duration'];
+    final seconds = duration is num ? duration.toInt() : 0;
     final rawUrl = (a['url'] as String?) ?? '';
     final rawPath = a['path'] as String?;
     return Padding(

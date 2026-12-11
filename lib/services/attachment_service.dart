@@ -55,12 +55,14 @@ class AttachmentService {
       bucket,
       objectPath,
     );
-    // Warm the signed URL cache immediately so the editor renders without delay.
-    await MediaUrlResolver.resolve(
-      canonicalUri,
-      fallbackPath: objectPath,
-      clientOverride: _clientOverride,
-    );
+    // The room signer waits until a saved note references the upload.
+    if (roomId == null) {
+      await MediaUrlResolver.resolve(
+        canonicalUri,
+        fallbackPath: objectPath,
+        clientOverride: _clientOverride,
+      );
+    }
 
     return {
       'type': type,

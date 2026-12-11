@@ -13,9 +13,9 @@ The organization foundation exposes organization metadata to the owner and activ
 | Invite into a scope | All | All | Assigned channel | Assigned room | — | — |
 | Grant direct channel access | All | All | — | — | — | — |
 | Grant direct room access | All | All | Assigned channel | Assigned room | — | — |
-| View notes, tasks and progress (planned) | All | All | Assigned channel | Assigned room | Granted scope | Granted scope |
-| Create notes and tasks and edit room notes (planned) | All | All | Assigned channel | Assigned room | Granted writable scope | — |
-| Assign tasks or change task metadata (planned) | All | All | Assigned channel | Assigned room | Own task drafts | — |
-| Update status and checklist completion (planned) | All | All | Assigned channel | Assigned room | Assigned task | — |
+| View notes, tasks and progress | All | All | Assigned channel | Assigned room | Granted scope | Granted scope |
+| Create notes and tasks and edit room notes | All | All | Assigned channel | Assigned room | Granted writable scope | — |
+| Assign tasks or change task metadata | All | All | Assigned channel | Assigned room | Tasks they created | — |
+| Update status and checklist completion | All | All | Assigned channel | Assigned room | Assigned task | — |
 
 Organization roles and scoped grants are independent. A channel grant applies to its active rooms. A room-only grant enables ancestor navigation and access to that room only. A manager assignment delegates management within its scope. Organization viewers remain read-only. Revoking organizational membership removes scoped grants. Account deletion clears attribution or assignments while retaining organization-owned content. Archive and revoke checks apply at the database boundary.

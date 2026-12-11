@@ -7,7 +7,7 @@ const member = 'b0000000-0000-4000-8000-000000000002';
 const viewer = 'b0000000-0000-4000-8000-000000000003';
 const stranger = 'b0000000-0000-4000-8000-000000000004';
 const note = 'b0000000-0000-4000-8000-000000000005';
-const draft = { title: 'Planning', content: '{"notedDocument":1,"ops":[{"insert":"Hello\n"}]}', category: 'Docs', color: 'mint', attachments: [] };
+const draft = { title: 'Planning', content: JSON.stringify({notedDocument:1,ops:[{insert:'Hello\n'}]}), category: 'Docs', color: 'mint', attachments: [] };
 
 test('room note revisions, Storage authorization and contributor removal are room scoped', async (t) => {
   const ctx = await createSupabaseTestDb();
@@ -42,7 +42,24 @@ test('room note revisions, Storage authorization and contributor removal are roo
   await assert.rejects(call(viewer,"insert into storage.objects(bucket_id,name) values ('room-media',$1)",[room+'/'+note+'/viewer.png']),{code:'42501'});
   assert.equal((await call(viewer,"select name from storage.objects where bucket_id='room-media'")).rows.length,0);
   const visible = uid => ctx.asService(tx => tx.query('select public.can_sign_organization_room_media($1,$2) as allowed',[uid,path]));
+  const authorized = {path,url:'noted-media://room-media/'+path,type:'image'};
+  assert.equal((await visible(viewer)).rows[0].allowed,false);
+  await assert.rejects(write(member,room,1,{...draft,content:'![external](https://example.com/image)'}),{code:'22023'});
+  await assert.rejects(write(member,room,1,{...draft,attachments:[{...authorized,duration:'invalid'}]}),{code:'22023'});
+  const inline = {...draft,content:JSON.stringify({notedDocument:1,ops:[{insert:{image:authorized.url}},{insert:'\n'}]})};
+  assert.equal((await write(member,room,1,inline)).note.revision,2);
   assert.equal((await visible(viewer)).rows[0].allowed,true);
+  assert.equal((await write(member,room,2)).note.revision,3);
+  assert.equal((await visible(viewer)).rows[0].allowed,false);
+  await ctx.db.query("update public.organization_room_media set unused_since = now() - interval '2 days' where path=$1",[path]);
+  const claim = await ctx.asService(tx=>tx.query('select public.claim_organization_room_media_cleanup($1) as claimed',[path]));
+  assert.equal(claim.rows[0].claimed,true);
+  const competing = await ctx.asService(tx=>tx.query('select public.claim_organization_room_media_cleanup($1) as claimed',[path]));
+  assert.equal(competing.rows[0].claimed,false);
+  await assert.rejects(write(member,room,3,inline),{code:'22023'});
+  await ctx.db.query("delete from storage.objects where bucket_id='room-media' and name=$1",[path]);
+  await ctx.asService(tx=>tx.query('select public.finish_organization_room_media_cleanup($1)',[path]));
+  assert.equal((await ctx.db.query('select path from public.organization_room_media')).rows.length,0);
   assert.equal((await visible(stranger)).rows[0].allowed,false);
   await assert.rejects(write(member,room,1,{...draft,attachments:[{path: sibling+'/'+note+'/image.png', url:'invalid'}]}),{code:'22023'});
   await call(owner,"select public.set_organization_member_role($1,$2,null)",[org,member]);

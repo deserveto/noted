@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
+import '../widgets/activity_sheet.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import 'organization_hierarchy_page.dart';
@@ -329,6 +330,21 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             child: Text(organization.description),
           ),
         if (organization.isArchived) const Text('Archived'),
+        if (!organization.isArchived)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const ReferenceIcon('bell'),
+            title: const Text('Activity'),
+            onTap: _busy || !_sameAccount
+                ? null
+                : () => notedSheet<void>(
+                      context,
+                      label: 'Organization activity',
+                      tall: true,
+                      builder: (_) => ActivitySheet(
+                          uid: _userId!, organizationId: organization.id),
+                    ),
+          ),
         if (!organization.isArchived)
           ListTile(
             contentPadding: EdgeInsets.zero,

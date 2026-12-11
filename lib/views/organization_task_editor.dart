@@ -57,10 +57,7 @@ class _TaskEditorState extends State<_TaskEditor> {
   late String? _assignee = widget.assignees.containsKey(widget.task?.assigneeId)
       ? widget.task?.assigneeId
       : null;
-  late String? _note =
-      widget.notes.any((note) => note.noteId == widget.task?.noteId)
-          ? widget.task?.noteId
-          : null;
+  late String? _note = widget.task?.noteId;
   late DateTime? _due = widget.task?.dueOn;
 
   Future<void> _chooseDate() async {
@@ -120,6 +117,13 @@ class _TaskEditorState extends State<_TaskEditor> {
               decoration: const InputDecoration(labelText: 'Linked room note'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('No note')),
+                if (widget.task?.noteId != null &&
+                    !widget.notes
+                        .any((note) => note.noteId == widget.task!.noteId))
+                  DropdownMenuItem(
+                    value: widget.task!.noteId,
+                    child: const Text('Unavailable room note'),
+                  ),
                 for (final note in widget.notes)
                   DropdownMenuItem(
                       value: note.noteId,

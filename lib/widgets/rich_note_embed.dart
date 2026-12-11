@@ -8,9 +8,10 @@ typedef NoteImageMoveCallback = void Function(String reference, int index);
 
 /// Keeps imported documents readable when they contain inline media.
 class RichNoteEmbed extends quill.EmbedBuilder {
-  const RichNoteEmbed({this.onMove});
+  const RichNoteEmbed({this.onMove, this.requiredMediaPrefix});
 
   final NoteImageMoveCallback? onMove;
+  final String? requiredMediaPrefix;
 
   @override
   String get key => 'image';
@@ -23,6 +24,7 @@ class RichNoteEmbed extends quill.EmbedBuilder {
       type: embed.type,
       index: embedContext.node.documentOffset,
       onMove: embedContext.readOnly ? null : onMove,
+      requiredMediaPrefix: requiredMediaPrefix,
     );
   }
 }
@@ -34,6 +36,7 @@ class NoteImageEmbed extends StatelessWidget {
     required this.type,
     required this.index,
     this.onMove,
+    this.requiredMediaPrefix,
     super.key,
   });
 
@@ -41,6 +44,7 @@ class NoteImageEmbed extends StatelessWidget {
   final String type;
   final int index;
   final NoteImageMoveCallback? onMove;
+  final String? requiredMediaPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,10 @@ class NoteImageEmbed extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Text(isImage ? 'Image unavailable' : 'Embedded $type'),
     );
-    if (!isImage || raw.isEmpty) {
+    final prefix = requiredMediaPrefix;
+    if (!isImage ||
+        raw.isEmpty ||
+        (prefix != null && !raw.startsWith(prefix))) {
       return fallback;
     }
 

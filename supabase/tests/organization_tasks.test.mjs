@@ -54,6 +54,9 @@ test('room tasks enforce assignment, checklist, archive and room boundaries', as
   await call(owner,'select public.set_organization_scope_member($1,$2,$3,$4,null)',[org,channel,room,member]);
   assert.equal((await call(owner,'select assignee_id from public.organization_tasks')).rows[0].assignee_id,null);
   await assert.rejects(status(member,task,'todo'),{code:'42501'});
+  await call(owner,'select public.set_organization_room_note_archived($1,$2,true)',[room,noteId]);
+  await save(owner,task,{...fields,title:'Edited task'});
+  assert.equal((await call(owner,'select note_id from public.organization_tasks')).rows[0].note_id,noteId);
   await call(owner,'select public.archive_organization_task($1)',[task]);
   assert.equal((await call(owner,'select id from public.organization_tasks')).rows.length,0);
   assert.equal((await call(owner,'select id from public.organization_task_checklist')).rows.length,0);

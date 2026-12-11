@@ -10,7 +10,7 @@ Reviewed issues #85–#91 and their comments. Each has zero comments. #90 declar
 | #88 | 4 | Room note library, shared editor, categories, revision checks and private attachments implemented. Tasks can link to a note from the same room. |
 | #89 | 5 | Implemented independent room tasks, eligible assignee selection, due dates, status and checklists. |
 | #90 | 6 | Implemented server-side totals, filtered task pages, detail navigation and automatic refresh. |
-| #91 | 7 | Pending. Authorized activity and email delivery. |
+| #91 | 7 | Implemented organization activity, access-checked destinations and eligible email delivery through existing maintenance. |
 
 See the architecture and permission documents for design decisions.
 
@@ -35,12 +35,12 @@ See the architecture and permission documents for design decisions.
 - Added scoped invitation creation, listing, revocation and code redemption to the existing flow. Scope permissions and inviter authority are checked again when accepting an invitation. A room-only grant supports navigation through its channel and leaves sibling rooms inaccessible.
 - Added Flutter routes for channels, rooms, access grants and scoped invitations. The viewer widget test navigates the hierarchy and verifies that creation and editing controls are hidden. The SQL tests cover cross-tenant parents, manager delegation limits, room-only inheritance, parent archival, grant revocation and invitation authority.
 - Validation completed on the CI toolchains. 343 Flutter tests and 151 backend tests passed. Flutter analysis and Deno checks passed. The changed Dart files pass format. Whole-tree formatting still reports ten pre-existing files. A local Supabase stack was unavailable because the Docker daemon was stopped and this checkout has no Supabase client configuration.
-- The next checkpoint is #88. Land room-note persistence and role-aware revision checks before wiring the shared editor and media. The attachment bucket, Storage signing and revocation behavior require a live local or staging Supabase check.
+- Phases 4–7 below add room content, tasks, progress, and activity.
 
 ## Staging verification and release order
 
-1. Apply the four organization migrations in order to a disposable local or linked staging database. For a linked staging project, inspect the pending list with `supabase db push --dry-run` before applying with `supabase db push`.
-2. Deploy the `account` and `organization-invitations` functions to the same staging project. Configure the existing `RESEND_API_KEY` and `NOTED_EMAIL_FROM` secrets there. Build and launch Flutter using the matching staging Supabase URL and publishable key.
+1. Apply the nine organization migrations in order to a disposable local or linked staging database. For a linked staging project, inspect the pending list with `supabase db push --dry-run` before applying with `supabase db push`.
+2. Deploy the `account`, `organization-invitations`, `organization-media`, and `scheduled-maintenance` functions to the same staging project. Configure the existing `RESEND_API_KEY` and `NOTED_EMAIL_FROM` secrets there. Build and launch Flutter using the matching staging Supabase URL and publishable key.
 3. Owner walkthrough. Create two organizations, edit one profile, create a channel and room, then archive and restore the channel. Confirm that personal notes, workspace filters and sharing still work.
 4. Membership walkthrough. Invite a second verified account into one room, redeem the emailed code there, and confirm that sibling rooms are hidden. Try the code from another account, replay it, and confirm that both attempts fail. Revoke access and reopen the room. Repeat as Viewer and Room Manager to check their UI controls.
 5. Ownership walkthrough. Confirm that deleting the owner account stops before cleanup. Use separate PostgreSQL sessions to submit competing ownership transfers, then verify that exactly one transfer succeeded and the new owner is protected.
@@ -48,7 +48,7 @@ See the architecture and permission documents for design decisions.
 ## Phase 4 checkpoint
 
 - Added room-owned notes with revision checks, category filters, and archive with Undo. The room repository feeds the existing rich editor without using the personal library, offline outbox, export, sharing, or AI entry points.
-- Notes retain their contents when contributor attribution is removed. Membership and parent archival gate each read, write, and upload. Room media lives in a private bucket with server-side signing capped at five minutes. Already-issued links remain valid until expiry. An interrupted upload may leave an unreferenced object for storage maintenance.
+- Notes retain their contents when contributor attribution is removed. Membership and parent archival gate each read, write, and upload. Room media lives in a private bucket with server-side signing capped at five minutes. Already-issued links remain valid until expiry. Scheduled maintenance removes detached or abandoned uploads after a 24-hour grace period.
 - The PGlite suite and Flutter repository test cover room isolation, revisions and retry-stable creation. The media Edge Function test covers authorization and the signing limit. The isolated Supabase Storage API accepted an authorized upload, rejected direct signing and uploads after revocation, and retained the shared asset when the contributor account was removed.
 - Validation passed with 344 Flutter tests, 153 backend tests, clean analysis and a Deno check of the media entry point.
 - Apply migration 20261211000005 and serve the organization-media function in the same isolated environment before testing the Flutter attachment route. Verify image, drawing and audio capture on a device. No production deployment was performed.
@@ -67,3 +67,19 @@ See the architecture and permission documents for design decisions.
 - The database computes counts and the current task page under the caller's RLS policies in one request. The dashboard refreshes every 20 seconds while open, when the app resumes, and when returning from a task. Revoked and archived rooms drop out of the aggregation.
 - Added SQL coverage for zero totals, archived tasks, restricted sibling rooms, assignee/status filtering and unauthorized callers. A Flutter widget test verifies that a changed server total appears after the automatic refresh. The progress migration applied to isolated Supabase PostgreSQL.
 - Validation passed with 347 Flutter tests, 155 backend tests, clean analysis and formatted changed Dart files.
+
+## Phase 7 checkpoint
+
+- Organization events use the existing notifications table, activity bell, filtered organization Activity sheet, notification preferences and scheduled Resend worker. In-app events cover invitations, acceptance, channel and room access, assignments, reassignments, status, completion and published notes.
+- Record and read paths check the recipient's tenant and room access. Tapping an activity row resolves its destination on the server before opening the target route. Scheduled email checks current access and pulls the verified Auth email before sending. Targeted assignment and access emails reuse the existing collaboration email preference, quiet hours and provider idempotency keys.
+- Added SQL tests for revoked activity, hidden destinations, assignment deduplication and all event categories. Added a simulated provider delivery test and a Flutter regression for tapping a revoked notification.
+- Fresh migration reset succeeded on isolated Supabase. Live Storage upload, signer authorization, contributor deletion and retained assets passed. A separate PostgreSQL session held one ownership transfer open while a competing API transfer ran. Exactly one owner remained and the stale request was denied.
+- Device and staging checks. Capture an image, drawing and voice memo in a room note. Revoke the viewer's room grant and confirm that the activity destination and new signatures are denied. Verify provider delivery and quiet hours in staging using the configured Resend account.
+- Final validation passed with 348 Flutter tests, 158 backend tests, clean analysis, and Deno checks for all eight entry points. Changed Dart files pass format. Whole-tree formatting reports eight untouched files.
+- The Android debug APK built using local settings. The release build stopped at the repository's production signing check because this checkout has no ignored android/key.properties. No production deployment or live email send was performed.
+
+### Review follow-up
+
+- Added reference-aware media signing and a cleanup lease, validated room note document and attachment shapes, and polled the visible note library for changes in access.
+- Preserved archived room-note links when editing unrelated task fields. Direct channel grants now emit activity using the existing notifications pipeline.
+- Reset the isolated database with all nine migrations. Live API checks passed for task creation, progress, and revoked activity links. Storage checks passed for referenced-only signing, attachment detachment, competing cleanup claims, and deletion of the stored bytes.

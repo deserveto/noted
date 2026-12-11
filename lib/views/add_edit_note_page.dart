@@ -709,6 +709,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
     }
     final note = _note!;
+    final roomMediaPrefix = room == null
+        ? null
+        : MediaUrlResolver.canonicalUri(
+            MediaUrlResolver.roomMediaBucket, '${room.roomId}/${note.noteId}/');
     final settings = context.watch<SettingsViewModel>().settings;
     final scheme = Theme.of(context).colorScheme;
     final words = MarkdownFormatter.toPlainText(_body.text)
@@ -978,6 +982,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               editorKey: _editorKey,
                                               embedBuilders: [
                                                 RichNoteEmbed(
+                                                  requiredMediaPrefix:
+                                                      roomMediaPrefix,
                                                   onMove: _editable
                                                       ? _startInlineImageMove
                                                       : null,
@@ -985,6 +991,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               ],
                                               unknownEmbedBuilder:
                                                   RichNoteEmbed(
+                                                requiredMediaPrefix:
+                                                    roomMediaPrefix,
                                                 onMove: _editable
                                                     ? _startInlineImageMove
                                                     : null,
@@ -1083,37 +1091,42 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                         ),
                                       for (final attachment
                                           in _visibleAttachments(note))
-                                        NoteAttachment(
-                                            key: ValueKey(
-                                                NoteImageDocument.attachmentKey(
-                                                    attachment)),
-                                            attachment: attachment,
-                                            onRemove: _editable
-                                                ? () {
-                                                    final key =
-                                                        NoteImageDocument
-                                                            .attachmentKey(
-                                                                attachment);
-                                                    final items = note
-                                                        .attachments
-                                                        .where((item) =>
-                                                            NoteImageDocument
-                                                                .attachmentKey(
-                                                                    item) !=
-                                                            key)
-                                                        .toList();
-                                                    _changeNote(note.copyWith(
-                                                        attachments: items));
-                                                  }
-                                                : null,
-                                            onMove: _editable &&
-                                                    (attachment['type'] ==
-                                                            'image' ||
-                                                        attachment['type'] ==
-                                                            'doodle')
-                                                ? () => _startTrailingImageMove(
-                                                    attachment)
-                                                : null),
+                                        if (roomMediaPrefix == null ||
+                                            ((attachment['url'] as String?)
+                                                    ?.startsWith(
+                                                        roomMediaPrefix) ??
+                                                false))
+                                          NoteAttachment(
+                                              key: ValueKey(NoteImageDocument
+                                                  .attachmentKey(attachment)),
+                                              attachment: attachment,
+                                              onRemove: _editable
+                                                  ? () {
+                                                      final key =
+                                                          NoteImageDocument
+                                                              .attachmentKey(
+                                                                  attachment);
+                                                      final items = note
+                                                          .attachments
+                                                          .where((item) =>
+                                                              NoteImageDocument
+                                                                  .attachmentKey(
+                                                                      item) !=
+                                                              key)
+                                                          .toList();
+                                                      _changeNote(note.copyWith(
+                                                          attachments: items));
+                                                    }
+                                                  : null,
+                                              onMove: _editable &&
+                                                      (attachment['type'] ==
+                                                              'image' ||
+                                                          attachment['type'] ==
+                                                              'doodle')
+                                                  ? () =>
+                                                      _startTrailingImageMove(
+                                                          attachment)
+                                                  : null),
                                       if (note.isLive)
                                         StreamBuilder<
                                                 List<Map<String, dynamic>>>(
@@ -1629,7 +1642,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       .pickImage(source: ImageSource.gallery, maxWidth: 2400, imageQuality: 90);
 
   Future<void> _discardUpload(String path) async {
-    if (path.trim().isEmpty) return;
+    if (_isRoom || path.trim().isEmpty) return;
     try {
       await _attachments.remove(path);
     } catch (_) {

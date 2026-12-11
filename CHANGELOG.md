@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added organization workspaces with channels and rooms, email invitations, scoped member roles, and ownership transfer.
+- Added shared room notes and attachments, assigned tasks and checklists, channel progress, and organization activity.
 
 - Preserve competing attachment changes for review whether a shared note updates live or changes while you save.
 
