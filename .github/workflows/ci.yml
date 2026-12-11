@@ -17,10 +17,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: '3.41.6'
-          channel: stable
+      - name: Set up Flutter 3.41.6
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'flutter_windows_3.41.6-stable.zip'
+          curl.exe --fail --location --retry 3 --output $archive 'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.41.6-stable.zip'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $expected = 'e30303d47ab13c17e0388303ade1a8a24bfe5698b4a28494e6cbee25fc073022'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Flutter SDK archive checksum mismatch.'
+          }
+
+          tar.exe -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Join-Path $env:RUNNER_TEMP 'flutter/bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
