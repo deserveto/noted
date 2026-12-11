@@ -111,7 +111,7 @@ class AuthRepository {
     return _readOrCreateUser(client, authUser);
   }
 
-  Future<UserModel> signUp({
+  Future<SignUpResult> signUp({
     required String name,
     required String email,
     required String password,
@@ -128,15 +128,16 @@ class AuthRepository {
       final user = response.user;
       if (user == null) {
         throw const AuthException(
-          'Account created. Check your email to confirm your account before signing in.',
+          'Account created. Check your email for your 6-digit verification code.',
         );
       }
       if (user.identities != null && user.identities!.isEmpty) {
         throw const AuthException('An account already exists with this email.');
       }
       if (response.session == null) {
-        throw const AuthException(
-          'Account created. Check your email to confirm your account before signing in.',
+        return SignUpResult(
+          email: normalizedEmail,
+          requiresEmailVerification: true,
         );
       }
 
@@ -151,7 +152,52 @@ class AuthRepository {
             model.toProfileRow(),
             onConflict: 'id',
           );
-      return model;
+      return SignUpResult(
+        user: model,
+        email: normalizedEmail,
+        requiresEmailVerification: false,
+      );
+    } on sb.AuthException catch (error) {
+      throw AuthException(_mapSupabaseAuthError(error));
+    } on BackendNotConfiguredException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  Future<UserModel> verifySignUpOtp({
+    required String email,
+    required String token,
+    String? name,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final trimmedToken = token.trim();
+    try {
+      final response = await _client.auth.verifyOTP(
+        type: OtpType.signup,
+        email: normalizedEmail,
+        token: trimmedToken,
+      );
+      final user = response.user;
+      if (user == null) {
+        throw const AuthException(
+          'Verification succeeded, but no user session was found.',
+        );
+      }
+      return _readOrCreateUser(_client, user, fallbackName: name);
+    } on sb.AuthException catch (error) {
+      throw AuthException(_mapSupabaseAuthError(error));
+    } on BackendNotConfiguredException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  Future<void> resendSignUpOtp(String email) async {
+    try {
+      await _client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim().toLowerCase(),
+        emailRedirectTo: SupabaseService.authRedirectUrl,
+      );
     } on sb.AuthException catch (error) {
       throw AuthException(_mapSupabaseAuthError(error));
     } on BackendNotConfiguredException catch (error) {
@@ -174,6 +220,14 @@ class AuthRepository {
       }
       return _readOrCreateUser(_client, user);
     } on sb.AuthException catch (error) {
+      final code = (error.code ?? '').toLowerCase();
+      final msg = error.message.toLowerCase();
+      if (code == 'email_not_confirmed' ||
+          msg.contains('email not confirmed')) {
+        throw const EmailNotConfirmedException(
+          'Verify your email with the 6-digit code before signing in.',
+        );
+      }
       throw AuthException(_mapSupabaseAuthError(error));
     } on BackendNotConfiguredException catch (error) {
       throw AuthException(error.message);
@@ -343,7 +397,10 @@ class AuthRepository {
   }
 
   Future<UserModel> _readOrCreateUser(
-      SupabaseClient client, User authUser) async {
+    SupabaseClient client,
+    User authUser, {
+    String? fallbackName,
+  }) async {
     try {
       final row = await client
           .from('profiles')
@@ -359,10 +416,13 @@ class AuthRepository {
 
     final meta = authUser.userMetadata ?? const <String, dynamic>{};
     final metaName = (meta['name'] as String?)?.trim() ?? '';
+    final preferredName = metaName.isNotEmpty
+        ? metaName
+        : (fallbackName?.trim().isNotEmpty == true ? fallbackName!.trim() : '');
     final fallback = UserModel(
       uid: authUser.id,
-      name: metaName.isNotEmpty
-          ? metaName
+      name: preferredName.isNotEmpty
+          ? preferredName
           : (authUser.email?.split('@').first ?? 'Noted user'),
       email: authUser.email?.trim().toLowerCase() ?? '',
       fieldOfStudy: (meta['field_of_study'] as String?)?.trim() ?? '',
@@ -393,6 +453,15 @@ class AuthRepository {
         msg.contains('password should be at least')) {
       return 'Choose a stronger password with at least 6 characters.';
     }
+    if (code == 'email_not_confirmed' || msg.contains('email not confirmed')) {
+      return 'Verify your email with the 6-digit code before signing in.';
+    }
+    if (code == 'otp_expired' ||
+        msg.contains('token has expired') ||
+        msg.contains('invalid otp') ||
+        msg.contains('invalid token')) {
+      return 'Invalid or expired 6-digit code. Check your email or request a new one.';
+    }
     if (code == 'over_request_rate_limit' ||
         code == 'over_email_send_rate_limit' ||
         msg.contains('rate limit')) {
@@ -407,6 +476,18 @@ class AuthRepository {
   }
 }
 
+class SignUpResult {
+  const SignUpResult({
+    this.user,
+    required this.email,
+    required this.requiresEmailVerification,
+  });
+
+  final UserModel? user;
+  final String email;
+  final bool requiresEmailVerification;
+}
+
 class AuthException implements Exception {
   const AuthException(this.message);
 
@@ -414,4 +495,8 @@ class AuthException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class EmailNotConfirmedException extends AuthException {
+  const EmailNotConfirmedException(super.message);
 }

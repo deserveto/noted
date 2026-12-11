@@ -7,6 +7,8 @@ import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/media_url_resolver.dart';
 
+enum SignUpStatus { signedIn, verificationRequired, failed }
+
 class AuthViewModel extends ChangeNotifier {
   AuthViewModel(this._repository);
 
@@ -18,6 +20,8 @@ class AuthViewModel extends ChangeNotifier {
   bool _isInitializing = true;
   bool _isLoading = false;
   bool _isPasswordRecovery = false;
+  bool _needsEmailVerification = false;
+  String? _pendingVerificationEmail;
   String? _errorMessage;
   int _syncGeneration = 0;
   int _sessionEpoch = 0;
@@ -34,6 +38,8 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _user != null;
   bool get isPasswordRecovery => _isPasswordRecovery;
+  bool get needsEmailVerification => _needsEmailVerification;
+  String? get pendingVerificationEmail => _pendingVerificationEmail;
   String? get errorMessage => _errorMessage;
 
   Future<void> initialize() async {
@@ -47,21 +53,56 @@ class AuthViewModel extends ChangeNotifier {
     });
   }
 
-  Future<bool> signUp({
+  Future<SignUpStatus> signUp({
     required String name,
     required String email,
     required String password,
   }) async {
     final epoch = _sessionEpoch;
-    return _runAuthAction(() async {
-      final user = await _repository.signUp(
+    var status = SignUpStatus.failed;
+    final ok = await _runAuthAction(() async {
+      final result = await _repository.signUp(
         name: name,
         email: email,
         password: password,
       );
+      if (result.requiresEmailVerification) {
+        _pendingVerificationEmail = result.email;
+        _needsEmailVerification = false;
+        status = SignUpStatus.verificationRequired;
+        return;
+      }
+      _pendingVerificationEmail = null;
+      _needsEmailVerification = false;
+      final user = result.user;
+      if (user != null && _canApplyUser(epoch, user)) {
+        _user = user;
+      }
+      status = SignUpStatus.signedIn;
+    });
+    return ok ? status : SignUpStatus.failed;
+  }
+
+  Future<bool> verifySignUpOtp({
+    required String email,
+    required String token,
+    String? name,
+  }) {
+    final epoch = _sessionEpoch;
+    return _runAuthAction(() async {
+      final user = await _repository.verifySignUpOtp(
+        email: email,
+        token: token,
+        name: name,
+      );
+      _pendingVerificationEmail = null;
+      _needsEmailVerification = false;
       if (_canApplyUser(epoch, user)) _user = user;
     });
   }
+
+  Future<bool> resendSignUpOtp(String email) =>
+      _runAuthAction(() => _repository.resendSignUpOtp(email));
 
   Future<bool> signIn({
     required String email,
@@ -69,8 +110,17 @@ class AuthViewModel extends ChangeNotifier {
   }) async {
     final epoch = _sessionEpoch;
     return _runAuthAction(() async {
-      final user = await _repository.signIn(email: email, password: password);
-      if (_canApplyUser(epoch, user)) _user = user;
+      try {
+        final user = await _repository.signIn(email: email, password: password);
+        _pendingVerificationEmail = null;
+        _needsEmailVerification = false;
+        if (_canApplyUser(epoch, user)) _user = user;
+      } on EmailNotConfirmedException {
+        if (!_disposed && epoch == _sessionEpoch) {
+          _pendingVerificationEmail = email.trim().toLowerCase();
+        }
+        rethrow;
+      }
     });
   }
 
@@ -90,6 +140,8 @@ class AuthViewModel extends ChangeNotifier {
     MediaUrlResolver.clearCache();
     _user = null;
     _isPasswordRecovery = false;
+    _needsEmailVerification = false;
+    _pendingVerificationEmail = null;
     _isLoading = false;
     notifyListeners();
   }
@@ -160,11 +212,14 @@ class AuthViewModel extends ChangeNotifier {
       MediaUrlResolver.clearCache();
       _user = null;
       _isPasswordRecovery = false;
+      _needsEmailVerification = false;
+      _pendingVerificationEmail = null;
     });
   }
 
   void clearError() {
     _errorMessage = null;
+    _needsEmailVerification = false;
     notifyListeners();
   }
 
@@ -172,6 +227,7 @@ class AuthViewModel extends ChangeNotifier {
     final epoch = _sessionEpoch;
     _isLoading = true;
     _errorMessage = null;
+    _needsEmailVerification = false;
     notifyListeners();
 
     try {
@@ -179,6 +235,10 @@ class AuthViewModel extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return true;
+    } on EmailNotConfirmedException catch (error) {
+      if (_disposed || epoch != _sessionEpoch) return false;
+      _needsEmailVerification = true;
+      _errorMessage = error.message;
     } on AuthException catch (error) {
       if (_disposed || epoch != _sessionEpoch) return false;
       _errorMessage = error.message;
@@ -198,6 +258,8 @@ class AuthViewModel extends ChangeNotifier {
     if (sessionChanged) {
       _sessionEpoch++;
       _isPasswordRecovery = false;
+      _needsEmailVerification = false;
+      _pendingVerificationEmail = null;
       _isLoading = false;
     }
     _sessionUid = uid;

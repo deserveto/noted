@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-class CustomTextField extends StatelessWidget {
+import 'reference_icon.dart';
+
+class CustomTextField extends StatefulWidget {
   const CustomTextField(
       {required this.controller,
       required this.label,
@@ -26,6 +28,22 @@ class CustomTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged, onFieldSubmitted;
   final Iterable<String>? autofillHints;
   final TextInputAction? textInputAction;
+
+  @override
+  State<CustomTextField> createState() => _CustomTextFieldState();
+}
+
+class _CustomTextFieldState extends State<CustomTextField> {
+  late bool _obscured = widget.obscureText;
+
+  @override
+  void didUpdateWidget(covariant CustomTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.obscureText != oldWidget.obscureText) {
+      _obscured = widget.obscureText;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -34,25 +52,27 @@ class CustomTextField extends StatelessWidget {
         borderSide: BorderSide(color: theme.dividerColor));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ExcludeSemantics(
-          child: Text(label,
+          child: Text(widget.label,
               style:
                   const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
       const SizedBox(height: 6),
       Semantics(
-          label: label,
+          label: widget.label,
           child: TextFormField(
-              controller: controller,
-              keyboardType: keyboardType,
-              obscureText: obscureText,
-              maxLines: obscureText ? 1 : maxLines,
-              validator: validator,
-              onChanged: onChanged,
-              autofillHints: autofillHints,
-              textInputAction: textInputAction,
-              onFieldSubmitted: onFieldSubmitted,
+              controller: widget.controller,
+              keyboardType: widget.keyboardType,
+              obscureText: _obscured,
+              enableSuggestions: !widget.obscureText,
+              autocorrect: !widget.obscureText,
+              maxLines: widget.obscureText ? 1 : widget.maxLines,
+              validator: widget.validator,
+              onChanged: widget.onChanged,
+              autofillHints: widget.autofillHints,
+              textInputAction: widget.textInputAction,
+              onFieldSubmitted: widget.onFieldSubmitted,
               style: const TextStyle(fontSize: 15),
               decoration: InputDecoration(
-                  hintText: hint,
+                  hintText: widget.hint,
                   filled: true,
                   fillColor: theme.colorScheme.surface,
                   contentPadding:
@@ -63,7 +83,23 @@ class CustomTextField extends StatelessWidget {
                       borderSide: BorderSide(color: theme.colorScheme.primary)),
                   errorBorder: border.copyWith(
                       borderSide: BorderSide(color: theme.colorScheme.error)),
-                  prefixIcon: icon == null ? null : Icon(icon, size: 20))))
+                  prefixIcon: widget.icon == null
+                      ? null
+                      : Icon(widget.icon, size: 20),
+                  suffixIcon: !widget.obscureText
+                      ? null
+                      : IconButton(
+                          tooltip:
+                              _obscured ? 'Show password' : 'Hide password',
+                          constraints: const BoxConstraints(
+                              minWidth: 44, minHeight: 44),
+                          onPressed: () =>
+                              setState(() => _obscured = !_obscured),
+                          icon: ReferenceIcon(
+                            _obscured ? 'eye' : 'eyeOff',
+                            size: 18,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          )))))
     ]);
   }
 }

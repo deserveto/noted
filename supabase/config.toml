@@ -41,7 +41,8 @@ minimum_password_length = 6
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
-enable_confirmations = false
+enable_confirmations = true
+otp_length = 6
 secure_password_change = false
 max_frequency = "1s"
 
