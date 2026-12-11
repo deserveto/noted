@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,9 +9,15 @@ import 'supabase_service.dart';
 /// Stores attachments inside the private `note-media` bucket so only authorized
 /// note members can mint short-lived signed URLs.
 class AttachmentService {
-  AttachmentService({SupabaseClient? client}) : _clientOverride = client;
+  AttachmentService({SupabaseClient? client, this.roomId})
+      : _clientOverride = client;
 
   final SupabaseClient? _clientOverride;
+  final String? roomId;
+
+  String get bucket => roomId == null
+      ? MediaUrlResolver.noteMediaBucket
+      : MediaUrlResolver.roomMediaBucket;
 
   SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
@@ -31,10 +38,11 @@ class AttachmentService {
     }
 
     final safeName = name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final objectPath =
-        'users/$uid/notes/$noteId/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+    final objectPath = roomId == null
+        ? 'users/$uid/notes/$noteId/${DateTime.now().microsecondsSinceEpoch}_$safeName'
+        : '$roomId/$noteId/${_roomObjectName(safeName)}';
 
-    await _client.storage.from(MediaUrlResolver.noteMediaBucket).uploadBinary(
+    await _client.storage.from(bucket).uploadBinary(
           objectPath,
           bytes,
           fileOptions: FileOptions(
@@ -44,7 +52,7 @@ class AttachmentService {
         );
 
     final canonicalUri = MediaUrlResolver.canonicalUri(
-      MediaUrlResolver.noteMediaBucket,
+      bucket,
       objectPath,
     );
     // Warm the signed URL cache immediately so the editor renders without delay.
@@ -63,12 +71,18 @@ class AttachmentService {
     };
   }
 
+  String _roomObjectName(String name) {
+    final random = Random.secure();
+    final token = List.generate(
+            16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${token}_${name.length > 150 ? name.substring(name.length - 150) : name}';
+  }
+
   /// Removes an uploaded object that was never referenced by a note document.
   Future<void> remove(String objectPath) async {
     final clean = objectPath.trim().replaceFirst(RegExp(r'^/+'), '');
     if (clean.isEmpty) return;
-    await _client.storage
-        .from(MediaUrlResolver.noteMediaBucket)
-        .remove([clean]);
+    await _client.storage.from(bucket).remove([clean]);
   }
 }

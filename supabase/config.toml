@@ -70,3 +70,6 @@ verify_jwt = false
 
 [functions.organization-invitations]
 verify_jwt = false
+
+[functions.organization-media]
+verify_jwt = false

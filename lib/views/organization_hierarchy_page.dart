@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/reference_icon.dart';
+import 'room_notes_page.dart';
 
 class OrganizationHierarchyPage extends StatefulWidget {
   const OrganizationHierarchyPage({
@@ -415,6 +416,16 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                                     ],
                                   ),
                               ],
+                              if (_roomId != null && scope?.archived != true)
+                                ListTile(
+                                  leading: const ReferenceIcon('notes'),
+                                  title: const Text('Notes'),
+                                  onTap: () => Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                        builder: (_) =>
+                                            RoomNotesPage(roomId: _roomId!)),
+                                  ),
+                                ),
                               if (_roomId == null &&
                                   scope?.archived != true) ...[
                                 if (!_isRoot)

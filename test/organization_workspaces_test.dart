@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:noted/models/note_model.dart';
 import 'package:noted/repositories/organization_repository.dart';
+import 'package:noted/repositories/room_note_repository.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
@@ -98,6 +100,34 @@ void main() {
     await _signIn(client, _actor);
     final repository = OrganizationRepository(client: client);
     await repository.respondToInvitation('  AB12 ', accept: false);
+  });
+
+  test('room note writes use only the room revision API and a retry-stable ID',
+      () async {
+    final ids = <String>[];
+    final client = _client(MockClient((request) async {
+      expect(request.url.path, '/rest/v1/rpc/commit_organization_room_note');
+      final body = jsonDecode(request.body) as Map;
+      expect(body['p_room_id'], _workspace);
+      expect(body['p_expected_revision'], isNull);
+      final id = body['p_note_id'] as String;
+      ids.add(id);
+      return _json({
+        'note': {
+          ...body['p_draft'] as Map,
+          'note_id': id,
+          'created_by': _actor,
+          'revision': 0,
+        },
+      }, request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repo = RoomNoteRepository(_workspace, client: client);
+    final note = NoteModel.empty(_actor).copyWith(title: 'Room document');
+    expect(await repo.createNote(note), await repo.createNote(note));
+    expect(ids, hasLength(2));
+    expect(ids.toSet(), hasLength(1));
   });
 
   testWidgets('member can open organization details without owner controls',

@@ -7,7 +7,7 @@ Reviewed issues #85–#91 and their comments. Each has zero comments. #90 declar
 | #85 | 1 | Foundation implemented. Creation, profile editing, archive and restore, empty-organization deletion, personal navigation, multiple memberships at the schema level, and tenant isolation. Email-based joining is now available through the organization-wide portion of #87. |
 | #87 | 2 and 3 | Organization-wide and scoped invitations, role changes, revocation, roster and ownership transfer wired through Flutter and Supabase. Staging email and independent PostgreSQL concurrency verification pending. |
 | #86 | 3 | Hierarchy, scoped access, membership grants, navigation and channel/room management implemented and locally verified. |
-| #88 | 4 | Pending. Room note persistence, editor, media and task links. |
+| #88 | 4 | Room note library, shared editor, categories, revision checks and private attachments implemented. Task links land with #89. |
 | #89 | 5 | Pending. Task assignments, due dates, status and checklists. |
 | #90 | 6 | Pending. Filtered aggregates, task navigation and updates. |
 | #91 | 7 | Pending. Authorized activity and email delivery. |
@@ -44,3 +44,11 @@ See the architecture and permission documents for design decisions.
 3. Owner walkthrough. Create two organizations, edit one profile, create a channel and room, then archive and restore the channel. Confirm that personal notes, workspace filters and sharing still work.
 4. Membership walkthrough. Invite a second verified account into one room, redeem the emailed code there, and confirm that sibling rooms are hidden. Try the code from another account, replay it, and confirm that both attempts fail. Revoke access and reopen the room. Repeat as Viewer and Room Manager to check their UI controls.
 5. Ownership walkthrough. Confirm that deleting the owner account stops before cleanup. Use separate PostgreSQL sessions to submit competing ownership transfers, then verify that exactly one transfer succeeded and the new owner is protected.
+
+## Phase 4 checkpoint
+
+- Added room-owned notes with revision checks, category filters, and archive with Undo. The room repository feeds the existing rich editor without using the personal library, offline outbox, export, sharing, or AI entry points.
+- Notes retain their contents when contributor attribution is removed. Membership and parent archival gate each read, write, and upload. Room media lives in a private bucket with server-side signing capped at five minutes. Already-issued links remain valid until expiry. An interrupted upload may leave an unreferenced object for storage maintenance.
+- The PGlite suite and Flutter repository test cover room isolation, revisions and retry-stable creation. The media Edge Function test covers authorization and the signing limit. The isolated Supabase Storage API accepted an authorized upload, rejected direct signing and uploads after revocation, and retained the shared asset when the contributor account was removed.
+- Validation passed with 344 Flutter tests, 153 backend tests, clean analysis and a Deno check of the media entry point.
+- Apply migration 20261211000005 and serve the organization-media function in the same isolated environment before testing the Flutter attachment route. Verify image, drawing and audio capture on a device. No production deployment was performed.

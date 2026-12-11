@@ -38,6 +38,7 @@ class MediaUrlResolver {
   static const int signedUrlTtlSeconds = 3600;
   static const Duration _cacheValidDuration = Duration(minutes: 50);
   static const String schemePrefix = 'noted-media://';
+  static const String roomMediaBucket = 'room-media';
   static const String noteMediaBucket = 'note-media';
   static const String avatarsBucket = 'avatars';
 
@@ -192,9 +193,11 @@ class MediaUrlResolver {
       try {
         final signed = signer != null
             ? await signer(parsed.bucket, parsed.path)
-            : await client!.storage
-                .from(parsed.bucket)
-                .createSignedUrl(parsed.path, signedUrlTtlSeconds);
+            : parsed.bucket == roomMediaBucket
+                ? await _signRoomObject(client!, parsed.path)
+                : await client!.storage
+                    .from(parsed.bucket)
+                    .createSignedUrl(parsed.path, signedUrlTtlSeconds);
         final trimmed = signed.trim();
         final currentSigner = _signerOverride;
         final currentClient = currentSigner == null
@@ -204,7 +207,9 @@ class MediaUrlResolver {
             identical(scope, _signingScope(currentSigner, currentClient))) {
           scope.cached[key] = _CachedSignedUrl(
             url: trimmed,
-            expiresAt: _clock().add(_cacheValidDuration),
+            expiresAt: _clock().add(parsed.bucket == roomMediaBucket
+                ? const Duration(minutes: 4)
+                : _cacheValidDuration),
           );
           result = trimmed;
         }
@@ -217,5 +222,18 @@ class MediaUrlResolver {
     }());
 
     return completer.future;
+  }
+
+  static Future<String> _signRoomObject(
+      SupabaseClient client, String path) async {
+    final response = await SupabaseService.invokeFunction(
+      'organization-media',
+      {'path': path},
+      clientOverride: client,
+    );
+    final signed = Uri.parse(response['url'] as String);
+    return Uri.parse(client.storage.url)
+        .resolveUri(Uri(path: signed.path, query: signed.query))
+        .toString();
   }
 }

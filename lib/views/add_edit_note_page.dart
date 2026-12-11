@@ -9,6 +9,8 @@ import 'package:provider/provider.dart';
 
 import '../models/note_model.dart';
 import '../repositories/note_repository.dart';
+import '../repositories/note_editor_store.dart';
+import '../repositories/room_note_repository.dart';
 import '../repositories/workspace_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/collaboration_service.dart';
@@ -43,12 +45,14 @@ class AddEditNotePage extends StatefulWidget {
       {this.note,
       this.initialDate,
       this.repository,
+      this.roomNotes,
       this.attachmentService,
       this.pickImage,
       super.key});
   final NoteModel? note;
   final DateTime? initialDate;
   final NoteRepository? repository;
+  final RoomNoteRepository? roomNotes;
   final AttachmentService? attachmentService;
   final NoteImagePicker? pickImage;
   @override
@@ -68,6 +72,8 @@ class _PendingImageMove {
 class _AddEditNotePageState extends State<AddEditNotePage>
     with WidgetsBindingObserver {
   late final NoteRepository _repository;
+  late final NoteEditorStore _editorStore;
+  bool get _isRoom => widget.roomNotes != null;
   late final AttachmentService _attachments;
   late final NoteImagePicker _pickImage;
   final _title = TextEditingController();
@@ -108,13 +114,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   String get _uid => context.read<AuthViewModel>().user?.uid ?? '';
   bool _accessUnavailable = false;
   bool get _editable =>
-      !_deleting && !_accessUnavailable && (_note?.canEdit(_uid) ?? false);
+      !_deleting &&
+      !_accessUnavailable &&
+      (widget.roomNotes?.canEdit ?? (_note?.canEdit(_uid) ?? false));
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _repository = widget.repository ?? NoteRepository();
-    _attachments = widget.attachmentService ?? AttachmentService();
+    _editorStore = widget.roomNotes ?? _repository;
+    _attachments = widget.attachmentService ??
+        AttachmentService(roomId: widget.roomNotes?.roomId);
     _pickImage = widget.pickImage ?? _pickImageFromGallery;
     _title.addListener(_changed);
     _body.addListener(_changed);
@@ -383,7 +393,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final base = original ?? _baseNote!;
     final local = _note!.copyWith(title: _title.text, content: _body.text);
     try {
-      final merged = reconcileNoteDraft(base: base, local: local, remote: remote);
+      final merged =
+          reconcileNoteDraft(base: base, local: local, remote: remote);
       setState(() {
         _baseNote = remote;
         _note = merged;
@@ -430,11 +441,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   void _listen() {
     _subscription?.cancel();
-    _subscription = _repository.watchNote(_note!.noteId).listen((remote) {
+    _subscription = _editorStore.watchNote(_note!.noteId).listen((remote) {
       if (!mounted) return;
       if (remote == null) {
         setState(() {
           _accessUnavailable = true;
+          if (_isRoom) _dropRoomDraft();
           _error =
               'This note is no longer available. Your unsaved text is still here.';
         });
@@ -471,8 +483,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         });
       }
     }, onError: (Object e) {
-      if (mounted) setState(() => _error = 'Sync unavailable.');
+      if (mounted) {
+        setState(() {
+          _error = 'Sync unavailable.';
+          if (_isRoom) _accessUnavailable = true;
+        });
+      }
     });
+    if (_isRoom) return;
     _presenceTimer?.cancel();
     _sendPresence();
     _presenceTimer =
@@ -483,13 +501,26 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground) {
+      if (_isRoom && _note?.noteId.isNotEmpty == true) _listen();
       _sendPresence();
     } else {
       _leavePresence();
     }
   }
 
+  void _dropRoomDraft() {
+    _debounce?.cancel();
+    final blank = NoteModel.empty('').copyWith(noteId: _note!.noteId);
+    _note = blank;
+    _baseNote = blank;
+    _pendingRemote = null;
+    _conflict = null;
+    _dirty = false;
+    _loadText(blank);
+  }
+
   void _leavePresence() {
+    if (_isRoom) return;
     if (_note == null || _note!.noteId.isEmpty || _presenceUserId.isEmpty) {
       return;
     }
@@ -559,12 +590,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     try {
       NoteModel saved;
       if (snapshot.noteId.isEmpty) {
-        final id = await _repository.createNote(snapshot);
+        final id = await _editorStore.createNote(snapshot);
         saved = snapshot.copyWith(noteId: id, updatedAt: DateTime.now());
       } else {
-        saved = await _repository.saveCollaborative(snapshot, _baseNote!);
+        saved = await _editorStore.saveCollaborative(snapshot, _baseNote!);
       }
       if (!mounted) return true;
+      if (_isRoom && (_accessUnavailable || !widget.roomNotes!.sameAccount)) {
+        setState(() => _saving = false);
+        return false;
+      }
       setState(() => _saving = false);
       if (_editVersion == version) {
         setState(() {
@@ -642,7 +677,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _debounce?.cancel();
     _presenceTimer?.cancel();
     _subscription?.cancel();
-    if (_note?.isLive == true) {
+    if (!_isRoom && _note?.isLive == true) {
       _repository
           .leavePresence(_note!.noteId, _presenceUserId)
           .catchError((Object _) {});
@@ -658,6 +693,21 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   @override
   Widget build(BuildContext context) {
+    final room = widget.roomNotes;
+    if (room != null) {
+      context.watch<AuthViewModel>();
+      if (_accessUnavailable || !room.sameAccount) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Room note')),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('This room note is unavailable.'),
+            if (room.sameAccount && _note?.noteId.isNotEmpty == true)
+              TextButton(onPressed: _listen, child: const Text('Retry')),
+          ])),
+        );
+      }
+    }
     final note = _note!;
     final settings = context.watch<SettingsViewModel>().settings;
     final scheme = Theme.of(context).colorScheme;
@@ -716,20 +766,22 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                           child: const Text('Done'))
                     ]
                   : [
-                      IconButton(
-                          tooltip: note.isFavorite
-                              ? 'Remove from favorites'
-                              : 'Add to favorites',
-                          onPressed: _toggleFavorite,
-                          icon: ReferenceIcon('star',
-                              filled: note.isFavorite,
-                              color: note.isFavorite
-                                  ? const Color(0xffe8a93a)
-                                  : null)),
-                      IconButton(
-                          tooltip: 'Share',
-                          onPressed: note.isOwner(_uid) ? _share : null,
-                          icon: const ReferenceIcon('share')),
+                      if (!_isRoom)
+                        IconButton(
+                            tooltip: note.isFavorite
+                                ? 'Remove from favorites'
+                                : 'Add to favorites',
+                            onPressed: _toggleFavorite,
+                            icon: ReferenceIcon('star',
+                                filled: note.isFavorite,
+                                color: note.isFavorite
+                                    ? const Color(0xffe8a93a)
+                                    : null)),
+                      if (!_isRoom)
+                        IconButton(
+                            tooltip: 'Share',
+                            onPressed: note.isOwner(_uid) ? _share : null,
+                            icon: const ReferenceIcon('share')),
                       PopupMenuButton<String>(
                           tooltip: 'More actions',
                           icon: const ReferenceIcon('more'),
@@ -740,12 +792,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                     child: Text(_focusMode
                                         ? 'Exit focus mode'
                                         : 'Focus mode')),
-                                const PopupMenuItem(
-                                    value: 'duplicate',
-                                    child: Text('Duplicate')),
+                                if (!_isRoom)
+                                  const PopupMenuItem(
+                                      value: 'duplicate',
+                                      child: Text('Duplicate')),
                                 const PopupMenuItem(
                                     value: 'copy', child: Text('Copy text')),
-                                if (note.isOwner(_uid))
+                                if (room?.canArchive(note) ??
+                                    note.isOwner(_uid))
                                   const PopupMenuItem(
                                       value: 'delete',
                                       child: Text('Delete note'))
@@ -816,7 +870,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   onPressed: _editable
                                                       ? _category
                                                       : null),
-                                              if (note.noteId.isNotEmpty)
+                                              if (!_isRoom &&
+                                                  note.noteId.isNotEmpty)
                                                 ActionChip(
                                                     label:
                                                         const Text('Workspace'),
@@ -854,7 +909,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                     }),
                                               TextButton(
                                                   onPressed:
-                                                      _editable ? _date : null,
+                                                      _editable && !_isRoom
+                                                          ? _date
+                                                          : null,
                                                   child: Text(
                                                       DateFormat('MMM d, yyyy')
                                                           .format(
@@ -1136,7 +1193,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                         }),
                                                       ]))),
                                     if (!writing || !_editable) const Spacer(),
-                                    if (settings.aiEnabled) ...[
+                                    if (settings.aiEnabled && !_isRoom) ...[
                                       const SizedBox(width: 8),
                                       IconButton.filled(
                                           tooltip: 'Ask Noted AI',
@@ -1219,7 +1276,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _category() async {
     final categories = {
       _note!.category,
-      ...context.read<NoteViewModel>().categories,
+      if (!_isRoom) ...context.read<NoteViewModel>().categories,
     }.toList()
       ..sort();
     final controller = TextEditingController();
@@ -1544,8 +1601,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         }
         anchor?.update(_rich.document);
         final reference = path.isNotEmpty
-            ? MediaUrlResolver.canonicalUri(
-                MediaUrlResolver.noteMediaBucket, path)
+            ? MediaUrlResolver.canonicalUri(_attachments.bucket, path)
             : (item['url'] as String?)?.trim() ?? '';
         if (anchor == null || reference.isEmpty) {
           await _discardUpload(path);
@@ -1624,9 +1680,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       final confirmed = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-                  title: const Text('Delete note?'),
-                  content: const Text(
-                      'This note will move to trash. You can restore it from Settings.'),
+                  title: Text(_isRoom ? 'Archive room note?' : 'Delete note?'),
+                  content: Text(_isRoom
+                      ? 'The note will be hidden from the room.'
+                      : 'This note will move to trash. You can restore it from Settings.'),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
@@ -1649,7 +1706,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         final id = _note!.noteId;
         final title = _title.text.trim().isEmpty ? 'Untitled' : _title.text;
         final messenger = ScaffoldMessenger.of(context);
-        final repository = _repository;
+        final repository = _editorStore;
         if (id.isNotEmpty) await repository.deleteNote(id);
         if (mounted) {
           _debounce?.cancel();
@@ -1706,9 +1763,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('Keep reviewing')),
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, 'copy'),
-                      child: const Text('Save mine as copy')),
+                  if (!_isRoom)
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, 'copy'),
+                        child: const Text('Save mine as copy')),
                   FilledButton(
                       onPressed: () => Navigator.pop(ctx, 'latest'),
                       child: const Text('Use latest'))
