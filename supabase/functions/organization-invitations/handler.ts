@@ -7,13 +7,15 @@ interface PrepareInvitation {
   actorId: string;
   organizationId: string;
   email: string;
-  role: 'admin' | 'member' | 'viewer';
+  role: 'admin' | 'manager' | 'member' | 'viewer';
+  channelId?: string;
+  roomId?: string;
   tokenHash: string;
 }
 
 export interface InvitationDeps {
   verifyToken: VerifyBearerToken;
-  prepare: (invitation: PrepareInvitation) => Promise<{ id: string; organizationName: string }>;
+  prepare: (invitation: PrepareInvitation) => Promise<{ id: string; organizationName: string; scopeName?: string }>;
   env: EmailEnv;
   fetchImpl?: typeof fetch;
 }
@@ -29,7 +31,15 @@ export function createSupabaseInvitationStore(admin: any): InvitationDeps['prepa
     if (limit.error) throw new AppError('internal', 'Could not check invitation limits.');
     if (!limit.data) throw new AppError('resource-exhausted', 'Invitation limit reached. Try again later.');
 
-    const { data, error } = await admin.rpc('prepare_organization_invitation', {
+    const scope = invitation.channelId ? {
+      p_channel_id: invitation.channelId,
+      p_room_id: invitation.roomId ?? null,
+    } : {};
+    const rpc = invitation.channelId
+      ? 'prepare_organization_scoped_invitation'
+      : 'prepare_organization_invitation';
+    const { data, error } = await admin.rpc(rpc, {
+      ...scope,
       p_organization_id: invitation.organizationId,
       p_inviter_id: invitation.actorId,
       p_email: invitation.email,
@@ -46,7 +56,7 @@ export function createSupabaseInvitationStore(admin: any): InvitationDeps['prepa
     if (error || !data?.id || typeof data.organizationName !== 'string') {
       throw new AppError('internal', 'Could not create the invitation.');
     }
-    return { id: data.id, organizationName: data.organizationName };
+    return { id: data.id, organizationName: data.organizationName, scopeName: data.scopeName };
   };
 }
 
@@ -63,10 +73,17 @@ export async function handleOrganizationInvitationRequest(
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const organizationId = body?.organizationId;
     const role = body?.role;
+    const channelId = body?.channelId;
+    const roomId = body?.roomId;
+    const scoped = typeof channelId === 'string' && isValidUuid(channelId);
+    const validRole = role === 'member' || role === 'viewer' ||
+      (scoped ? role === 'manager' : role === 'admin');
     if (
       typeof organizationId !== 'string' || !isValidUuid(organizationId) ||
       email.length > 254 || !isValidEmailAddress(email) ||
-      (role !== 'admin' && role !== 'member' && role !== 'viewer')
+      (channelId !== undefined && !scoped) ||
+      (roomId !== undefined && (!scoped || typeof roomId !== 'string' || !isValidUuid(roomId))) ||
+      !validRole
     ) {
       throw new AppError('invalid-argument', 'Enter a valid email and role.');
     }
@@ -81,6 +98,8 @@ export async function handleOrganizationInvitationRequest(
       organizationId,
       email,
       role,
+      channelId,
+      roomId,
       tokenHash: await sha256Hex(token),
     });
 
@@ -92,7 +111,9 @@ export async function handleOrganizationInvitationRequest(
         subject: 'Noted organization invitation',
         html:
           '<p>You were invited to <strong>' + escapeHtml(invitation.organizationName) +
-          '</strong> as ' + escapeHtml(role) + '.</p>' +
+          '</strong>' +
+          (invitation.scopeName ? ' in <strong>' + escapeHtml(invitation.scopeName) + '</strong>' : '') +
+          ' as ' + escapeHtml(role) + '.</p>' +
           '<p>Sign in to Noted with this email address. Open Workspaces, choose Organizations, ' +
           'and select Enter invitation code. The code expires in seven days.</p>' +
           '<p><code>' + token + '</code></p>',

@@ -105,6 +105,13 @@ void main() {
     final client = _client(MockClient((request) async {
       return switch (request.url.path) {
         '/rest/v1/organizations' => _json([_row()], request),
+        '/rest/v1/organization_channels' => _json([
+            {'id': _owner, 'name': 'Design', 'archived_at': null}
+          ], request),
+        '/rest/v1/organization_rooms' => _json([
+            {'id': _workspace, 'name': 'Research', 'archived_at': null}
+          ], request),
+        '/rest/v1/rpc/organization_scope_role' => _json('viewer', request),
         '/rest/v1/rpc/organization_role' => _json('viewer', request),
         '/rest/v1/rpc/list_organization_members' => _json([
             {
@@ -136,6 +143,22 @@ void main() {
     expect(find.text('Studio owner'), findsOneWidget);
     expect(find.text('Viewer'), findsOneWidget);
     expect(find.text('Invite member'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Channels'));
+    await tester.pumpAndSettle();
+    expect(find.text('New channel'), findsNothing);
+    await tester.tap(find.text('Design'));
+    await tester.pumpAndSettle();
+    expect(find.text('New room'), findsNothing);
+    await tester.tap(find.text('Research'));
+    await tester.pumpAndSettle();
+    expect(find.text('Research'), findsOneWidget);
+    expect(find.text('Rename'), findsNothing);
+    for (var i = 0; i < 2; i++) {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();

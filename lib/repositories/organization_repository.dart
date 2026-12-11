@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/organization_membership.dart';
 import '../models/organization_model.dart';
+import '../models/organization_scope.dart';
 import '../services/supabase_service.dart';
 import 'paginated_query.dart';
 
@@ -94,11 +95,36 @@ class OrganizationRepository {
     return rows;
   }
 
-  Future<void> invite(String id, String email, OrganizationRole role) async {
+  Future<void> invite(String id, String email, OrganizationRole role) =>
+      _sendInvitation(id, email, role.name);
+
+  Future<void> inviteToScope(
+    String id,
+    String channelId,
+    String? roomId,
+    String email,
+    ScopeRole role,
+  ) =>
+      _sendInvitation(id, email, role.name,
+          channelId: channelId, roomId: roomId);
+
+  Future<void> _sendInvitation(
+    String id,
+    String email,
+    String role, {
+    String? channelId,
+    String? roomId,
+  }) async {
     final uid = _requireUser();
     await SupabaseService.invokeFunction(
       'organization-invitations',
-      {'organizationId': id, 'email': email.trim(), 'role': role.name},
+      {
+        'organizationId': id,
+        'email': email.trim(),
+        'role': role,
+        if (channelId != null) 'channelId': channelId,
+        if (roomId != null) 'roomId': roomId,
+      },
       clientOverride: _client,
     );
     _checkUser(uid);
@@ -131,6 +157,121 @@ class OrganizationRepository {
     await _call('transfer_organization_ownership', {
       'p_organization_id': id,
       'p_user_id': userId,
+    });
+  }
+
+  Future<List<OrganizationScope>> scopes(String id, {String? channelId}) async {
+    final uid = _requireUser();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) {
+      final query = _scopesQuery(id, isRoom: channelId != null);
+      final filtered =
+          channelId == null ? query : query.eq('channel_id', channelId);
+      return filtered.order('name').order('id').range(start, end);
+    });
+    _checkUser(uid);
+    return rows.map(OrganizationScope.fromMap).toList();
+  }
+
+  Future<OrganizationScope?> scope(
+      String id, String channelId, String? roomId) async {
+    final uid = _requireUser();
+    final query =
+        _scopesQuery(id, isRoom: roomId != null).eq('id', roomId ?? channelId);
+    final filtered = roomId == null ? query : query.eq('channel_id', channelId);
+    final row = await filtered.maybeSingle();
+    _checkUser(uid);
+    return row == null ? null : OrganizationScope.fromMap(row);
+  }
+
+  PostgrestFilterBuilder<List<Map<String, dynamic>>> _scopesQuery(String id,
+          {required bool isRoom}) =>
+      _client
+          .from(isRoom ? 'organization_rooms' : 'organization_channels')
+          .select('id, name, archived_at')
+          .eq('organization_id', id);
+
+  Future<ScopeRole?> scopeRole(String channelId, {String? roomId}) async {
+    final value = await _call('organization_scope_role', {
+      'p_channel_id': channelId,
+      'p_room_id': roomId,
+    });
+    return value == null ? null : ScopeRole.values.byName(value as String);
+  }
+
+  Future<Map<String, ScopeRole>> scopeMembers(String channelId,
+      {String? roomId}) async {
+    final uid = _requireUser();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .from(roomId == null
+                ? 'organization_channel_members'
+                : 'organization_room_members')
+            .select('user_id, role')
+            .eq(roomId == null ? 'channel_id' : 'room_id', roomId ?? channelId)
+            .order('user_id')
+            .range(start, end));
+    _checkUser(uid);
+    return {
+      for (final row in rows)
+        row['user_id'] as String:
+            ScopeRole.values.byName(row['role'] as String),
+    };
+  }
+
+  Future<List<ScopeInvitation>> scopeInvitations(
+    String id,
+    String channelId,
+    String? roomId,
+  ) async {
+    final uid = _requireUser();
+    final rows =
+        await fetchAllPages<Map<String, dynamic>>((start, end) => _client
+            .rpc<List<Map<String, dynamic>>>(
+              'list_organization_scope_invitations',
+              params: {
+                'p_organization_id': id,
+                'p_channel_id': channelId,
+                'p_room_id': roomId,
+              },
+            )
+            .order('created_at', ascending: false)
+            .order('id')
+            .range(start, end));
+    _checkUser(uid);
+    return rows.map(ScopeInvitation.fromMap).toList();
+  }
+
+  Future<void> setScopeMember(
+    String id,
+    String channelId,
+    String? roomId,
+    String userId,
+    ScopeRole? role,
+  ) async {
+    await _call('set_organization_scope_member', {
+      'p_organization_id': id,
+      'p_channel_id': channelId,
+      'p_room_id': roomId,
+      'p_user_id': userId,
+      'p_role': role?.name,
+    });
+  }
+
+  Future<void> manageScope(
+    String id, {
+    String? channelId,
+    String? roomId,
+    required bool isRoom,
+    required ScopeAction action,
+    String? name,
+  }) async {
+    await _call('manage_organization_scope', {
+      'p_organization_id': id,
+      'p_channel_id': channelId,
+      'p_room_id': roomId,
+      'p_kind': isRoom ? 'room' : 'channel',
+      'p_action': action.name,
+      'p_name': name?.trim(),
     });
   }
 

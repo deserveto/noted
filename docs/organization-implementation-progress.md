@@ -5,8 +5,8 @@ Reviewed issues #85–#91 and their comments. Each has zero comments. #90 declar
 | Issue | Phase | Status and acceptance scope |
 | --- | --- | --- |
 | #85 | 1 | Foundation implemented. Creation, profile editing, archive and restore, empty-organization deletion, personal navigation, multiple memberships at the schema level, and tenant isolation. Email-based joining is now available through the organization-wide portion of #87. |
-| #87 | 2 and 3 | Organization-wide membership implemented. Scoped invitations and manager assignments depend on Phase 3. |
-| #86 | 3 | Pending. Hierarchy, scoped access and room management. |
+| #87 | 2 and 3 | Organization-wide and scoped invitations, role changes, revocation, roster and ownership transfer wired through Flutter and Supabase. Staging email and independent PostgreSQL concurrency verification pending. |
+| #86 | 3 | Hierarchy, scoped access, membership grants, navigation and channel/room management implemented and locally verified. |
 | #88 | 4 | Pending. Room note persistence, editor, media and task links. |
 | #89 | 5 | Pending. Task assignments, due dates, status and checklists. |
 | #90 | 6 | Pending. Filtered aggregates, task navigation and updates. |
@@ -28,3 +28,19 @@ See the architecture and permission documents for design decisions.
 - The service-only invitation RPC persists a hash of a 256-bit code. The recipient enters the emailed code in Organizations. Redemption checks the current verified email in Auth, the inviter’s current authority, expiration, and invitation status while locking the organization. A failed or uncertain send leaves a pending record that an authorized manager can revoke.
 - Updated the PGlite harness to model Auth email confirmation. Added membership, invitation delivery and Flutter repository tests. The viewer widget test opens the roster and verifies that invitation controls are absent.
 - 149 backend tests and 343 Flutter tests passed. Phase 2 Dart files pass format, analysis is clean, and Deno checked the invitation entry point. The PGlite transfer test submits two competing requests and proves one succeeds in the harness. Independent concurrent production PostgreSQL sessions and delivery through a configured Resend account still require staging verification.
+
+## Phase 3 checkpoint
+
+- Added channels, rooms and scope grants with tenant-bound parent references. Managers can archive and restore their areas. Permanent deletion requires archiving first, and parent references protect child content. Room creation registers its creator as manager atomically.
+- Added scoped invitation creation, listing, revocation and code redemption to the existing flow. Scope permissions and inviter authority are checked again when accepting an invitation. A room-only grant supports navigation through its channel and leaves sibling rooms inaccessible.
+- Added Flutter routes for channels, rooms, access grants and scoped invitations. The viewer widget test navigates the hierarchy and verifies that creation and editing controls are hidden. The SQL tests cover cross-tenant parents, manager delegation limits, room-only inheritance, parent archival, grant revocation and invitation authority.
+- Validation completed on the CI toolchains. 343 Flutter tests and 151 backend tests passed. Flutter analysis and Deno checks passed. The changed Dart files pass format. Whole-tree formatting still reports ten pre-existing files. A local Supabase stack was unavailable because the Docker daemon was stopped and this checkout has no Supabase client configuration.
+- The next checkpoint is #88. Land room-note persistence and role-aware revision checks before wiring the shared editor and media. The attachment bucket, Storage signing and revocation behavior require a live local or staging Supabase check.
+
+## Staging verification and release order
+
+1. Apply the four organization migrations in order to a disposable local or linked staging database. For a linked staging project, inspect the pending list with `supabase db push --dry-run` before applying with `supabase db push`.
+2. Deploy the `account` and `organization-invitations` functions to the same staging project. Configure the existing `RESEND_API_KEY` and `NOTED_EMAIL_FROM` secrets there. Build and launch Flutter using the matching staging Supabase URL and publishable key.
+3. Owner walkthrough. Create two organizations, edit one profile, create a channel and room, then archive and restore the channel. Confirm that personal notes, workspace filters and sharing still work.
+4. Membership walkthrough. Invite a second verified account into one room, redeem the emailed code there, and confirm that sibling rooms are hidden. Try the code from another account, replay it, and confirm that both attempts fail. Revoke access and reopen the room. Repeat as Viewer and Room Manager to check their UI controls.
+5. Ownership walkthrough. Confirm that deleting the owner account stops before cleanup. Use separate PostgreSQL sessions to submit competing ownership transfers, then verify that exactly one transfer succeeded and the new owner is protected.

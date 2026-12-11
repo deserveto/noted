@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added organization workspaces with owner-managed profiles, email invitations, member roles, and ownership transfer.
+- Added organization workspaces with channels and rooms, email invitations, scoped member roles, and ownership transfer.
 
 - Preserve competing attachment changes for review whether a shared note updates live or changes while you save.
 

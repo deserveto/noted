@@ -6,6 +6,7 @@ import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
 import '../services/supabase_service.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_invite_dialog.dart';
 import '../widgets/reference_icon.dart';
 
 class OrganizationMembersPage extends StatefulWidget {
@@ -113,10 +114,11 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
   }
 
   Future<void> _invite(OrganizationRole role) async {
-    final invitation =
-        await showDialog<({String email, OrganizationRole role})>(
-      context: context,
-      builder: (_) => _InviteMemberDialog(role),
+    final invitation = await showOrganizationInviteDialog(
+      context,
+      roles: role.assignable,
+      initialRole: OrganizationRole.member,
+      roleLabel: (value) => value.label,
     );
     if (!mounted || invitation == null) return;
     await _run(() => _repo.invite(_id, invitation.email, invitation.role),
@@ -301,67 +303,4 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
           : null,
     );
   }
-}
-
-class _InviteMemberDialog extends StatefulWidget {
-  const _InviteMemberDialog(this.actorRole);
-
-  final OrganizationRole actorRole;
-
-  @override
-  State<_InviteMemberDialog> createState() => _InviteMemberDialogState();
-}
-
-class _InviteMemberDialogState extends State<_InviteMemberDialog> {
-  final _form = GlobalKey<FormState>();
-  var _role = OrganizationRole.member;
-  var _email = '';
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Invite member'),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email address'),
-                onChanged: (value) => _email = value.trim(),
-                validator: (value) =>
-                    RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_email)
-                        ? null
-                        : 'Enter a valid email address.',
-              ),
-              DropdownButtonFormField<OrganizationRole>(
-                decoration: const InputDecoration(labelText: 'Role'),
-                initialValue: _role,
-                items: [
-                  for (final role in widget.actorRole.assignable)
-                    DropdownMenuItem(value: role, child: Text(role.label)),
-                ],
-                onChanged: (role) {
-                  if (role != null) setState(() => _role = role);
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              if (_form.currentState!.validate()) {
-                Navigator.pop(context, (email: _email, role: _role));
-              }
-            },
-            child: const Text('Send invitation'),
-          ),
-        ],
-      );
 }

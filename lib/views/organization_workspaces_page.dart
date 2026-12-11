@@ -7,6 +7,7 @@ import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
+import 'organization_hierarchy_page.dart';
 import 'organization_members_page.dart';
 
 class OrganizationWorkspacesPage extends StatefulWidget {
@@ -328,6 +329,21 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             child: Text(organization.description),
           ),
         if (organization.isArchived) const Text('Archived'),
+        if (!organization.isArchived)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const ReferenceIcon('layers'),
+            title: const Text('Channels'),
+            onTap: _busy
+                ? null
+                : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                          builder: (_) => OrganizationHierarchyPage(
+                                repository: _repository,
+                                organizationId: organization.id,
+                              )),
+                    ),
+          ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const ReferenceIcon('people'),
