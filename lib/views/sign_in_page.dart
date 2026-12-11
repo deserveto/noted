@@ -127,7 +127,8 @@ class _SignInPageState extends State<SignInPage> {
                                                       builder: (_) =>
                                                           VerifyEmailPage(
                                                         email: targetEmail,
-                                                        resendOnOpen: true,
+                                                        allowImmediateResend:
+                                                            true,
                                                       ),
                                                     ),
                                                   );
@@ -171,8 +172,8 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthViewModel>();
+    if (auth.isLoading || !_formKey.currentState!.validate()) return;
     final success =
         await auth.signIn(email: _email.text, password: _password.text);
     if (!mounted || !success) return;

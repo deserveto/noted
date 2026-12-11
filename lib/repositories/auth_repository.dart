@@ -220,13 +220,8 @@ class AuthRepository {
       }
       return _readOrCreateUser(_client, user);
     } on sb.AuthException catch (error) {
-      final code = (error.code ?? '').toLowerCase();
-      final msg = error.message.toLowerCase();
-      if (code == 'email_not_confirmed' ||
-          msg.contains('email not confirmed')) {
-        throw const EmailNotConfirmedException(
-          'Verify your email with the 6-digit code before signing in.',
-        );
+      if (_isEmailNotConfirmed(error)) {
+        throw const EmailNotConfirmedException(_emailNotConfirmedMessage);
       }
       throw AuthException(_mapSupabaseAuthError(error));
     } on BackendNotConfiguredException catch (error) {
@@ -439,6 +434,16 @@ class AuthRepository {
     return fallback;
   }
 
+  static const _emailNotConfirmedMessage =
+      'Verify your email with the 6-digit code before signing in.';
+
+  static bool _isEmailNotConfirmed(sb.AuthException error) {
+    final msg = error.message.toLowerCase();
+    final code = (error.code ?? '').toLowerCase();
+    return code == 'email_not_confirmed' ||
+        msg.contains('email not confirmed');
+  }
+
   static String _mapSupabaseAuthError(sb.AuthException error) {
     final msg = error.message.toLowerCase();
     final code = (error.code ?? '').toLowerCase();
@@ -453,8 +458,8 @@ class AuthRepository {
         msg.contains('password should be at least')) {
       return 'Choose a stronger password with at least 6 characters.';
     }
-    if (code == 'email_not_confirmed' || msg.contains('email not confirmed')) {
-      return 'Verify your email with the 6-digit code before signing in.';
+    if (_isEmailNotConfirmed(error)) {
+      return _emailNotConfirmedMessage;
     }
     if (code == 'otp_expired' ||
         msg.contains('token has expired') ||

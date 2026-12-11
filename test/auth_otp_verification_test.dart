@@ -9,6 +9,7 @@ import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
+import 'package:noted/views/sign_in_page.dart';
 import 'package:noted/views/verify_email_page.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
@@ -20,6 +21,7 @@ class _FakeOtpAuthRepository extends AuthRepository {
   Object? nextSignInError;
   Object? nextVerifyError;
 
+  Completer<void>? resendGate;
   String? lastVerifyEmail;
   String? lastVerifyToken;
   String? lastVerifyName;
@@ -69,6 +71,9 @@ class _FakeOtpAuthRepository extends AuthRepository {
   @override
   Future<void> resendSignUpOtp(String email) async {
     lastResendEmail = email;
+    if (resendGate != null) {
+      await resendGate!.future;
+    }
   }
 
   @override
@@ -338,7 +343,7 @@ void main() {
       required _FakeOtpAuthRepository repo,
       double width = 390,
       Brightness brightness = Brightness.light,
-      bool resendOnOpen = false,
+      bool allowImmediateResend = false,
     }) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = Size(width, 844);
@@ -362,7 +367,7 @@ void main() {
                 body: VerifyEmailPage(
                   email: 'fikri@notedapp.online',
                   name: 'Fikri',
-                  resendOnOpen: resendOnOpen,
+                  allowImmediateResend: allowImmediateResend,
                 ),
               ),
             ),
@@ -372,7 +377,7 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('validates 6 digits, submits OTP, and handles resend cooldown',
+    testWidgets('validates 6 digits, submits OTP, and excludes box semantics',
         (tester) async {
       final repo = _FakeOtpAuthRepository();
       addTearDown(repo.close);
@@ -394,6 +399,10 @@ void main() {
         '482910',
       );
       await tester.pump();
+
+      // Decorative digit boxes must not expose duplicate semantics nodes.
+      expect(find.bySemanticsLabel('4'), findsNothing);
+
       await tester.tap(find.text('Verify email'));
       await tester.pumpAndSettle();
 
@@ -405,9 +414,59 @@ void main() {
       await tester.pump(const Duration(seconds: 60));
       expect(find.text('Resend code'), findsOneWidget);
 
+      repo.resendGate = Completer<void>();
       await tester.tap(find.text('Resend code'));
       await tester.pump();
       expect(repo.lastResendEmail, 'fikri@notedapp.online');
+      // Resending must not flip the primary button to "Verifying…".
+      expect(find.text('Sending code…'), findsOneWidget);
+      expect(find.text('Verify email'), findsOneWidget);
+      expect(find.text('Verifying…'), findsNothing);
+      repo.resendGate!.complete();
+      await tester.pump();
+    });
+
+    testWidgets(
+        'SignInPage offers verification entry for unconfirmed email with immediate resend',
+        (tester) async {
+      final repo = _FakeOtpAuthRepository()
+        ..nextSignInError = const EmailNotConfirmedException(
+          'Verify your email with the 6-digit code before signing in.',
+        );
+      addTearDown(repo.close);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final vm = AuthViewModel(repo);
+      await vm.initialize();
+      addTearDown(vm.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthViewModel>.value(
+          value: vm,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const SignInPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'fikri@notedapp.online');
+      await tester.enterText(fields.at(1), 'password123');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter 6-digit verification code'), findsOneWidget);
+      await tester.tap(find.text('Enter 6-digit verification code'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VerifyEmailPage), findsOneWidget);
+      expect(find.text('Resend code'), findsOneWidget);
+      expect(repo.lastResendEmail, isNull);
     });
 
     for (final width in [360.0, 390.0, 430.0]) {

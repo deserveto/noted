@@ -18,6 +18,7 @@ class SignUpPage extends StatefulWidget {
 
 class _SignUpPageState extends State<SignUpPage> {
   final _formKey = GlobalKey<FormState>();
+  bool _hasSubmitted = false;
   final _name = TextEditingController(),
       _email = TextEditingController(),
       _password = TextEditingController(),
@@ -76,6 +77,9 @@ class _SignUpPageState extends State<SignUpPage> {
                               AutofillGroup(
                                   child: Form(
                                       key: _formKey,
+                                      autovalidateMode: _hasSubmitted
+                                          ? AutovalidateMode.onUserInteraction
+                                          : AutovalidateMode.disabled,
                                       child: Column(children: [
                                         CustomTextField(
                                             controller: _name,
@@ -116,6 +120,12 @@ class _SignUpPageState extends State<SignUpPage> {
                                             ],
                                             textInputAction:
                                                 TextInputAction.next,
+                                            onChanged: (_) {
+                                              if (_hasSubmitted) {
+                                                _formKey.currentState
+                                                    ?.validate();
+                                              }
+                                            },
                                             validator: (v) => v == null ||
                                                     v.length < 8
                                                 ? 'Use at least 8 characters.'
@@ -171,8 +181,12 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthViewModel>();
+    if (auth.isLoading) return;
+    if (!_hasSubmitted) {
+      setState(() => _hasSubmitted = true);
+    }
+    if (!_formKey.currentState!.validate()) return;
     final email = _email.text.trim().toLowerCase();
     final name = _name.text.trim();
     final status = await auth.signUp(

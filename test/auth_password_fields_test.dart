@@ -139,6 +139,12 @@ void main() {
     expect(find.text('Passwords do not match.'), findsOneWidget);
     expect(repo.signUpCalls, 0);
 
+    // Fixing the primary password after a mismatch clears the confirm error immediately.
+    await tester.enterText(fields.at(2), 'different123');
+    await tester.pump();
+    expect(find.text('Passwords do not match.'), findsNothing);
+
+    await tester.enterText(fields.at(2), 'password123');
     await tester.enterText(fields.at(3), 'password123');
     await tester.pump();
     await tester.tap(find.text('Create account'));
