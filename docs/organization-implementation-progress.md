@@ -9,7 +9,7 @@ Reviewed issues #85–#91 and their comments. Each has zero comments. #90 declar
 | #86 | 3 | Hierarchy, scoped access, membership grants, navigation and channel/room management implemented and locally verified. |
 | #88 | 4 | Room note library, shared editor, categories, revision checks and private attachments implemented. Tasks can link to a note from the same room. |
 | #89 | 5 | Implemented independent room tasks, eligible assignee selection, due dates, status and checklists. |
-| #90 | 6 | Pending. Filtered aggregates, task navigation and updates. |
+| #90 | 6 | Implemented server-side totals, filtered task pages, detail navigation and automatic refresh. |
 | #91 | 7 | Pending. Authorized activity and email delivery. |
 
 See the architecture and permission documents for design decisions.
@@ -60,3 +60,10 @@ See the architecture and permission documents for design decisions.
 - Added PostgreSQL policy and RPC tests for viewer restrictions, note isolation, assignment revocation and checklist access. The Flutter tests cover a creator write without assignment and a viewer filtering the list without edit controls.
 - The task migration applied to the isolated Supabase PostgreSQL instance. The authorization and workflow suite ran in PGlite.
 - Validation passed with 346 Flutter tests, 154 backend tests, clean analysis and clean formatting for the changed Dart files.
+
+## Phase 6 checkpoint
+
+- Added the Task progress route to active channels. Room, assignee and status filters apply to the totals and paginated task list. Completion uses completed active tasks divided by matching active tasks, with zero for an empty result.
+- The database computes counts and the current task page under the caller's RLS policies in one request. The dashboard refreshes every 20 seconds while open, when the app resumes, and when returning from a task. Revoked and archived rooms drop out of the aggregation.
+- Added SQL coverage for zero totals, archived tasks, restricted sibling rooms, assignee/status filtering and unauthorized callers. A Flutter widget test verifies that a changed server total appears after the automatic refresh. The progress migration applied to isolated Supabase PostgreSQL.
+- Validation passed with 347 Flutter tests, 155 backend tests, clean analysis and formatted changed Dart files.

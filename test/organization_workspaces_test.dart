@@ -11,6 +11,7 @@ import 'package:noted/repositories/organization_task_repository.dart';
 import 'package:noted/services/supabase_service.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/views/room_tasks_page.dart';
+import 'package:noted/views/organization_channel_progress_page.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
@@ -203,6 +204,56 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Completed'));
     await tester.pumpAndSettle();
     expect(filter, 'eq.completed');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('channel dashboard uses server totals and refreshes on a timer',
+      (tester) async {
+    var completed = 1;
+    var requests = 0;
+    final client = _client(MockClient((request) async {
+      if (request.url.path.endsWith('organization_channels')) {
+        return _json([
+          {'id': _owner, 'name': 'Design', 'archived_at': null}
+        ], request);
+      }
+      if (request.url.path.endsWith('organization_rooms') ||
+          request.url.path.endsWith('list_organization_members')) {
+        return _json([], request);
+      }
+      expect(request.url.path, '/rest/v1/rpc/organization_channel_dashboard');
+      requests++;
+      final params = jsonDecode(request.body) as Map;
+      expect(params['p_limit'], 50);
+      expect(params['p_channel_id'], _owner);
+      return _json({
+        'progress': {
+          'total': 2,
+          'todo': 2 - completed,
+          'completed': completed,
+          'in_progress': 0,
+          'completion_percent': completed * 50,
+        },
+        'tasks': []
+      }, request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    SupabaseService.setTestClient(client);
+    addTearDown(() => SupabaseService.setTestClient(null));
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AuthRepository()),
+      child: const MaterialApp(
+          home: OrganizationChannelProgressPage(
+              organizationId: _workspace, channelId: _owner)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('50% complete'), findsOneWidget);
+    completed = 2;
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pumpAndSettle();
+    expect(find.text('100% complete'), findsOneWidget);
+    expect(requests, greaterThanOrEqualTo(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

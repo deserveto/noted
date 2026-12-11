@@ -126,6 +126,25 @@ class OrganizationTaskRepository {
     });
   }
 
+  Future<OrganizationChannelDashboard> dashboard(
+    String channelId, {
+    String? roomId,
+    String? assigneeId,
+    OrganizationTaskStatus? status,
+    int start = 0,
+    int limit = 50,
+  }) async {
+    final result = await _rpc('organization_channel_dashboard', {
+      'p_channel_id': channelId,
+      'p_room_id': roomId,
+      'p_assignee_id': assigneeId,
+      'p_status': status?.key,
+      'p_start': start,
+      'p_limit': limit,
+    });
+    return OrganizationChannelDashboard.fromMap(result as Map<String, dynamic>);
+  }
+
   Future<dynamic> _rpc(String name, Map<String, dynamic> params) async {
     _checkAccount();
     final result = await _client.rpc(name, params: params);

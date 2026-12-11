@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/reference_icon.dart';
+import 'organization_channel_progress_page.dart';
 import 'room_notes_page.dart';
 import 'room_tasks_page.dart';
 
@@ -436,6 +437,21 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                                         builder: (_) => RoomTasksPage(
                                               roomId: _roomId!,
                                               organizationId: _organizationId,
+                                            )),
+                                  ),
+                                ),
+                              if (_channelId != null &&
+                                  _roomId == null &&
+                                  scope?.archived != true)
+                                ListTile(
+                                  leading: const ReferenceIcon('check'),
+                                  title: const Text('Task progress'),
+                                  onTap: () => Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                        builder: (_) =>
+                                            OrganizationChannelProgressPage(
+                                              organizationId: _organizationId,
+                                              channelId: _channelId!,
                                             )),
                                   ),
                                 ),

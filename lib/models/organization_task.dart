@@ -64,3 +64,31 @@ class TaskChecklistItem {
 }
 
 enum TaskChecklistAction { save, toggle, delete }
+
+class OrganizationChannelProgress {
+  OrganizationChannelProgress.fromMap(Map<String, dynamic> row)
+      : total = row['total'] as int,
+        todo = row['todo'] as int,
+        inProgress = row['in_progress'] as int,
+        completed = row['completed'] as int,
+        completionPercent = (row['completion_percent'] as num).toDouble();
+
+  final int total;
+  final int todo;
+  final int inProgress;
+  final int completed;
+  final double completionPercent;
+}
+
+class OrganizationChannelDashboard {
+  OrganizationChannelDashboard.fromMap(Map<String, dynamic> row)
+      : progress = OrganizationChannelProgress.fromMap(
+            row['progress'] as Map<String, dynamic>),
+        tasks = (row['tasks'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(OrganizationTask.fromMap)
+            .toList();
+
+  final OrganizationChannelProgress progress;
+  final List<OrganizationTask> tasks;
+}
