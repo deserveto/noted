@@ -8,6 +8,7 @@ import '../widgets/custom_button.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
+import 'verify_email_page.dart';
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -103,6 +104,42 @@ class _SignInPageState extends State<SignInPage> {
                                           const SizedBox(height: 16),
                                           InlineError(auth.errorMessage!)
                                         ],
+                                        if (auth.needsEmailVerification) ...[
+                                          const SizedBox(height: 8),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: SizedBox(
+                                              height: 44,
+                                              child: TextButton(
+                                                onPressed: () {
+                                                  final targetEmail = (auth
+                                                              .pendingVerificationEmail ??
+                                                          _email.text)
+                                                      .trim()
+                                                      .toLowerCase();
+                                                  if (targetEmail.isEmpty) {
+                                                    return;
+                                                  }
+                                                  auth.clearError();
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute<void>(
+                                                      builder: (_) =>
+                                                          VerifyEmailPage(
+                                                        email: targetEmail,
+                                                        allowImmediateResend:
+                                                            true,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                                child: const Text(
+                                                  'Enter 6-digit verification code',
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 24),
                                         CustomButton(
                                             label: auth.isLoading
@@ -135,8 +172,8 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthViewModel>();
+    if (auth.isLoading || !_formKey.currentState!.validate()) return;
     final success =
         await auth.signIn(email: _email.text, password: _password.text);
     if (!mounted || !success) return;

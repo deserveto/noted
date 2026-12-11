@@ -8,6 +8,7 @@ import '../widgets/custom_button.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
+import 'verify_email_page.dart';
 
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
@@ -17,9 +18,11 @@ class SignUpPage extends StatefulWidget {
 
 class _SignUpPageState extends State<SignUpPage> {
   final _formKey = GlobalKey<FormState>();
+  bool _hasSubmitted = false;
   final _name = TextEditingController(),
       _email = TextEditingController(),
-      _password = TextEditingController();
+      _password = TextEditingController(),
+      _confirmPassword = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -33,6 +36,7 @@ class _SignUpPageState extends State<SignUpPage> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
@@ -73,6 +77,9 @@ class _SignUpPageState extends State<SignUpPage> {
                               AutofillGroup(
                                   child: Form(
                                       key: _formKey,
+                                      autovalidateMode: _hasSubmitted
+                                          ? AutovalidateMode.onUserInteraction
+                                          : AutovalidateMode.disabled,
                                       child: Column(children: [
                                         CustomTextField(
                                             controller: _name,
@@ -112,12 +119,38 @@ class _SignUpPageState extends State<SignUpPage> {
                                               AutofillHints.newPassword
                                             ],
                                             textInputAction:
-                                                TextInputAction.done,
-                                            onFieldSubmitted: (_) => _submit(),
+                                                TextInputAction.next,
+                                            onChanged: (_) {
+                                              if (_hasSubmitted) {
+                                                _formKey.currentState
+                                                    ?.validate();
+                                              }
+                                            },
                                             validator: (v) => v == null ||
                                                     v.length < 8
                                                 ? 'Use at least 8 characters.'
                                                 : null),
+                                        const SizedBox(height: 16),
+                                        CustomTextField(
+                                            controller: _confirmPassword,
+                                            label: 'Confirm password',
+                                            hint: 'Re-enter your password',
+                                            obscureText: true,
+                                            autofillHints: const [
+                                              AutofillHints.newPassword
+                                            ],
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            onFieldSubmitted: (_) => _submit(),
+                                            validator: (v) {
+                                              if (v == null || v.isEmpty) {
+                                                return 'Confirm your password.';
+                                              }
+                                              if (v != _password.text) {
+                                                return 'Passwords do not match.';
+                                              }
+                                              return null;
+                                            }),
                                         if (auth.errorMessage != null) ...[
                                           const SizedBox(height: 16),
                                           InlineError(auth.errorMessage!)
@@ -148,11 +181,30 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthViewModel>();
-    final success = await auth.signUp(
-        name: _name.text, email: _email.text, password: _password.text);
-    if (!mounted || !success) return;
+    if (auth.isLoading) return;
+    if (!_hasSubmitted) {
+      setState(() => _hasSubmitted = true);
+    }
+    if (!_formKey.currentState!.validate()) return;
+    final email = _email.text.trim().toLowerCase();
+    final name = _name.text.trim();
+    final status = await auth.signUp(
+      name: name,
+      email: email,
+      password: _password.text,
+    );
+    if (!mounted) return;
+    if (status == SignUpStatus.verificationRequired) {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => VerifyEmailPage(email: email, name: name),
+        ),
+      );
+      return;
+    }
+    if (status != SignUpStatus.signedIn) return;
     Navigator.popUntil(
         context,
         (route) =>
