@@ -7,8 +7,8 @@ Reviewed issues #85–#91 and their comments. Each has zero comments. #90 declar
 | #85 | 1 | Foundation implemented. Creation, profile editing, archive and restore, empty-organization deletion, personal navigation, multiple memberships at the schema level, and tenant isolation. Email-based joining is now available through the organization-wide portion of #87. |
 | #87 | 2 and 3 | Organization-wide and scoped invitations, role changes, revocation, roster and ownership transfer wired through Flutter and Supabase. Staging email and independent PostgreSQL concurrency verification pending. |
 | #86 | 3 | Hierarchy, scoped access, membership grants, navigation and channel/room management implemented and locally verified. |
-| #88 | 4 | Room note library, shared editor, categories, revision checks and private attachments implemented. Task links land with #89. |
-| #89 | 5 | Pending. Task assignments, due dates, status and checklists. |
+| #88 | 4 | Room note library, shared editor, categories, revision checks and private attachments implemented. Tasks can link to a note from the same room. |
+| #89 | 5 | Implemented independent room tasks, eligible assignee selection, due dates, status and checklists. |
 | #90 | 6 | Pending. Filtered aggregates, task navigation and updates. |
 | #91 | 7 | Pending. Authorized activity and email delivery. |
 
@@ -52,3 +52,11 @@ See the architecture and permission documents for design decisions.
 - The PGlite suite and Flutter repository test cover room isolation, revisions and retry-stable creation. The media Edge Function test covers authorization and the signing limit. The isolated Supabase Storage API accepted an authorized upload, rejected direct signing and uploads after revocation, and retained the shared asset when the contributor account was removed.
 - Validation passed with 344 Flutter tests, 153 backend tests, clean analysis and a Deno check of the media entry point.
 - Apply migration 20261211000005 and serve the organization-media function in the same isolated environment before testing the Flutter attachment route. Verify image, drawing and audio capture on a device. No production deployment was performed.
+
+## Phase 5 checkpoint
+
+- Room Tasks adds status filters, a task editor, an assignee picker, optional deadlines and room-note links, and a detail view with checklist progress.
+- Managers can assign tasks to writable members of the room. Members can create and edit their own task metadata. Only the assignee and managers can update task status and toggle checklist items. Archival excludes the task and its checklist from active reads.
+- Added PostgreSQL policy and RPC tests for viewer restrictions, note isolation, assignment revocation and checklist access. The Flutter tests cover a creator write without assignment and a viewer filtering the list without edit controls.
+- The task migration applied to the isolated Supabase PostgreSQL instance. The authorization and workflow suite ran in PGlite.
+- Validation passed with 346 Flutter tests, 154 backend tests, clean analysis and clean formatting for the changed Dart files.

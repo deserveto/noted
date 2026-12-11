@@ -9,6 +9,7 @@ import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/reference_icon.dart';
 import 'room_notes_page.dart';
+import 'room_tasks_page.dart';
 
 class OrganizationHierarchyPage extends StatefulWidget {
   const OrganizationHierarchyPage({
@@ -424,6 +425,18 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                                     MaterialPageRoute(
                                         builder: (_) =>
                                             RoomNotesPage(roomId: _roomId!)),
+                                  ),
+                                ),
+                              if (_roomId != null && scope?.archived != true)
+                                ListTile(
+                                  leading: const ReferenceIcon('check'),
+                                  title: const Text('Tasks'),
+                                  onTap: () => Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                        builder: (_) => RoomTasksPage(
+                                              roomId: _roomId!,
+                                              organizationId: _organizationId,
+                                            )),
                                   ),
                                 ),
                               if (_roomId == null &&

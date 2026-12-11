@@ -5,6 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noted/models/note_model.dart';
+import 'package:noted/models/organization_task.dart';
+import 'package:noted/repositories/auth_repository.dart';
+import 'package:noted/repositories/organization_task_repository.dart';
+import 'package:noted/services/supabase_service.dart';
+import 'package:noted/viewmodels/auth_viewmodel.dart';
+import 'package:noted/views/room_tasks_page.dart';
+import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
@@ -128,6 +135,75 @@ void main() {
     expect(await repo.createNote(note), await repo.createNote(note));
     expect(ids, hasLength(2));
     expect(ids.toSet(), hasLength(1));
+  });
+
+  test('creator task writes omit assignment and keep the room note reference',
+      () async {
+    final client = _client(MockClient((request) async {
+      expect(request.url.path, '/rest/v1/rpc/save_organization_task');
+      final body = jsonDecode(request.body) as Map;
+      expect(body['p_room_id'], _workspace);
+      expect(body['p_fields'], {
+        'title': 'Plan',
+        'description': 'Draft',
+        'note_id': _owner,
+        'due_on': '2026-12-20',
+      });
+      return _json(_actor, request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repo = OrganizationTaskRepository(client: client);
+    final id = await repo.save(
+        _workspace,
+        OrganizationTaskDraft(
+          title: 'Plan',
+          description: 'Draft',
+          noteId: _owner,
+          assigneeId: _owner,
+          dueOn: DateTime(2026, 12, 20),
+        ),
+        assign: false);
+    expect(id, _actor);
+  });
+
+  testWidgets(
+      'viewer can filter room tasks without receiving creation controls',
+      (tester) async {
+    String? filter;
+    final client = _client(MockClient((request) async {
+      if (request.url.path.endsWith('organization_room_content_role')) {
+        return _json('viewer', request);
+      }
+      expect(request.url.path, '/rest/v1/organization_tasks');
+      filter = request.url.queryParameters['status'];
+      return _json([
+        {
+          'id': _owner,
+          'room_id': _workspace,
+          'title': 'Publish',
+          'description': '',
+          'status': 'completed',
+          'revision': 0,
+        },
+      ], request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    SupabaseService.setTestClient(client);
+    addTearDown(() => SupabaseService.setTestClient(null));
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AuthRepository()),
+      child: const MaterialApp(
+          home: RoomTasksPage(roomId: _workspace, organizationId: _owner)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Publish'), findsOneWidget);
+    expect(find.text('New task'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Completed'));
+    await tester.pumpAndSettle();
+    expect(filter, 'eq.completed');
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('member can open organization details without owner controls',
