@@ -1,0 +1,14 @@
+[
+  {
+    "type": "added",
+    "text": "Require a 6-digit email verification code when creating a new Noted account."
+  },
+  {
+    "type": "added",
+    "text": "Add a confirm password field during sign-up and a show/hide password toggle on sign-in and sign-up."
+  },
+  {
+    "type": "fixed",
+    "text": "Allow accounts with an unconfirmed email to jump directly from sign-in to 6-digit code verification."
+  }
+]
