@@ -38,6 +38,7 @@ export async function createSupabaseTestDb() {
     CREATE TABLE IF NOT EXISTS auth.users (
       id UUID PRIMARY KEY,
       email TEXT UNIQUE,
+      email_confirmed_at TIMESTAMPTZ,
       encrypted_password TEXT,
       raw_user_meta_data JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

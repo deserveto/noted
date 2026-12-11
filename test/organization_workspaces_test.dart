@@ -87,11 +87,35 @@ void main() {
     expect(await repository.create('Studio', 'Design team'), _workspace);
   });
 
+  test('submits the invitation code with an explicit decision', () async {
+    final client = _client(MockClient((request) async {
+      expect(
+          request.url.path, '/rest/v1/rpc/respond_to_organization_invitation');
+      expect(jsonDecode(request.body), {'p_token': 'ab12', 'p_accept': false});
+      return _json('declined', request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repository = OrganizationRepository(client: client);
+    await repository.respondToInvitation('  AB12 ', accept: false);
+  });
+
   testWidgets('member can open organization details without owner controls',
       (tester) async {
     final client = _client(MockClient((request) async {
-      expect(request.url.path, '/rest/v1/organizations');
-      return _json([_row()], request);
+      return switch (request.url.path) {
+        '/rest/v1/organizations' => _json([_row()], request),
+        '/rest/v1/rpc/organization_role' => _json('viewer', request),
+        '/rest/v1/rpc/list_organization_members' => _json([
+            {
+              'user_id': _owner,
+              'display_name': 'Studio owner',
+              'role': 'owner'
+            },
+            {'user_id': _actor, 'display_name': 'Guest', 'role': 'viewer'},
+          ], request),
+        _ => throw StateError('Unexpected request path: ${request.url.path}'),
+      };
     }));
     addTearDown(client.dispose);
     await _signIn(client, _actor);
@@ -107,6 +131,13 @@ void main() {
     expect(find.text('Design team'), findsOneWidget);
     expect(find.text('Organization settings'), findsNothing);
     expect(find.text('Archive organization'), findsNothing);
+    await tester.tap(find.text('Members'));
+    await tester.pumpAndSettle();
+    expect(find.text('Studio owner'), findsOneWidget);
+    expect(find.text('Viewer'), findsOneWidget);
+    expect(find.text('Invite member'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Organizations'), findsOneWidget);

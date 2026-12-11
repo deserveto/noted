@@ -7,6 +7,7 @@ import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
+import 'organization_members_page.dart';
 
 class OrganizationWorkspacesPage extends StatefulWidget {
   const OrganizationWorkspacesPage({
@@ -90,6 +91,36 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     if (mounted) setState(_refresh);
   }
 
+  Future<void> _respondToInvitation() async {
+    final response = await showDialog<({String code, bool accept})>(
+      context: context,
+      builder: (_) => const _OrganizationInvitationDialog(),
+    );
+    if (response == null || !mounted || !_sameAccount) return;
+    await _run(() async {
+      await _repository.respondToInvitation(response.code,
+          accept: response.accept);
+      if (mounted && _sameAccount) {
+        notedToast(context,
+            response.accept ? 'Invitation accepted.' : 'Invitation declined.');
+      }
+    },
+        permissionMessage:
+            'This invitation is unavailable. Check the code and the verified email on your account.');
+  }
+
+  Future<void> _showMembers(Organization organization) async {
+    if (!_sameAccount) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+          builder: (_) => OrganizationMembersPage(
+                organization: organization,
+                repository: _repository,
+              )),
+    );
+    if (mounted) setState(_refresh);
+  }
+
   Future<void> _edit([Organization? organization]) async {
     final profile = await showDialog<({String name, String description})>(
       context: context,
@@ -168,7 +199,11 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       ) ==
       true;
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    String permissionMessage =
+        'You no longer have permission to make this change.',
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -176,7 +211,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     } on PostgrestException catch (error) {
       if (mounted) {
         final message = switch (error.code) {
-          '42501' => 'You no longer have permission to make this change.',
+          '42501' => permissionMessage,
           '55000' =>
             'This organization cannot be changed in its current state.',
           '22023' => 'Check the organization name and description.',
@@ -248,6 +283,13 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                           padding: const EdgeInsets.all(24),
                           children: _isList
                               ? [
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const ReferenceIcon('people'),
+                                    title: const Text('Enter invitation code'),
+                                    onTap: _busy ? null : _respondToInvitation,
+                                  ),
+                                  const Divider(),
                                   if (items.isEmpty)
                                     const Text(
                                         'You don’t belong to any organizations yet.'),
@@ -286,6 +328,12 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             child: Text(organization.description),
           ),
         if (organization.isArchived) const Text('Archived'),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const ReferenceIcon('people'),
+          title: const Text('Members'),
+          onTap: _busy ? null : () => _showMembers(organization),
+        ),
         if (organization.ownerId == _userId) ...[
           const Divider(),
           if (!organization.isArchived)
@@ -380,6 +428,54 @@ class _OrganizationProfileDialogState
             },
             child: Text(widget.organization == null ? 'Create' : 'Save'),
           ),
+        ],
+      );
+}
+
+class _OrganizationInvitationDialog extends StatefulWidget {
+  const _OrganizationInvitationDialog();
+
+  @override
+  State<_OrganizationInvitationDialog> createState() =>
+      _OrganizationInvitationDialogState();
+}
+
+class _OrganizationInvitationDialogState
+    extends State<_OrganizationInvitationDialog> {
+  final _form = GlobalKey<FormState>();
+  String _code = '';
+
+  void _submit(bool accept) {
+    if (_form.currentState!.validate()) {
+      Navigator.pop(context, (code: _code, accept: accept));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Organization invitation'),
+        scrollable: true,
+        content: Form(
+          key: _form,
+          child: TextFormField(
+            decoration:
+                const InputDecoration(labelText: 'Code from your email'),
+            autofocus: true,
+            autocorrect: false,
+            onChanged: (value) => _code = value.trim(),
+            validator: (value) => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(_code)
+                ? null
+                : 'Paste the full code from your invitation email.',
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => _submit(false), child: const Text('Decline')),
+          FilledButton(
+              onPressed: () => _submit(true), child: const Text('Accept')),
         ],
       );
 }

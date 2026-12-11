@@ -4,7 +4,7 @@ Personal workspaces attach per-account metadata to existing notes. Extending tho
 
 ## Identity and account lifecycle
 
-An organization has one required owner with a restrictive FK to the auth account. Other participants have one membership per organization. Ownership is implicit in the organization row and is inserted atomically. Restrict organization writes to RPCs. Use the existing account deletion advisory lock for owner creation and future transfers, and a trigger on the durable deletion barrier to reject deletion before cleanup begins. Ownership blocks account deletion even when an organization is archived. An archived empty organization can be explicitly deleted by its owner. Future content tables must restrict deletion while content exists. Ownership transfer to an eligible member will provide an alternative once membership management is available.
+An organization has one required owner with a restrictive FK to the auth account. Other participants have one membership per organization. Ownership is implicit in the organization row and is inserted atomically. Restrict organization writes to RPCs. Use the existing account deletion advisory lock for owner creation and future transfers, and a trigger on the durable deletion barrier to reject deletion before cleanup begins. Ownership blocks account deletion even when an organization is archived. An archived empty organization can be explicitly deleted by its owner. Future content tables must restrict deletion while content exists. The owner can transfer ownership to an eligible member. Transfers take shared advisory locks for both accounts before locking the organization, then replace the owner and retain the old owner as an admin in one transaction.
 
 ## Hierarchy and content
 
