@@ -27,6 +27,12 @@ class ActivityRepository {
   SupabaseClient? get _maybeClient =>
       _clientOverride ?? SupabaseService.maybeClient;
 
+  static bool _realtimeSupported(SupabaseClient client) {
+    final endpoint = client.realtime.endPoint;
+    if (endpoint.isEmpty) return false;
+    return Uri.tryParse(endpoint)?.host.endsWith('.invalid') != true;
+  }
+
   Stream<bool> watchHasUnread(String uid) {
     final client = _maybeClient;
     if (client == null || uid.isEmpty) {
@@ -66,6 +72,7 @@ class ActivityRepository {
     controller = StreamController<bool>(
       onListen: () {
         refresh();
+        if (!_realtimeSupported(client)) return;
         channel = client
             .channel('activity-bell-$uid-${identityHashCode(controller)}')
             .onPostgresChanges(
@@ -149,6 +156,7 @@ class ActivityRepository {
     controller = StreamController<List<Map<String, dynamic>>>(
       onListen: () {
         refresh();
+        if (!_realtimeSupported(client)) return;
         channel = client
             .channel('activity-feed-$uid-${identityHashCode(controller)}')
             .onPostgresChanges(

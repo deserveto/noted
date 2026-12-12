@@ -82,6 +82,8 @@ class OrgRolePill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
@@ -130,12 +132,16 @@ class OrgStatusBadge extends StatelessWidget {
         children: [
           ReferenceIcon(icon, size: 13, color: scheme.onSurface),
           const SizedBox(width: 5),
-          Text(
-            status.label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
+          Flexible(
+            child: Text(
+              status.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+              ),
             ),
           ),
         ],
@@ -200,13 +206,17 @@ class OrgDueDateChip extends StatelessWidget {
             color: overdue ? scheme.error : scheme.onSurfaceVariant,
           ),
           const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight:
-                  overdue || dueToday ? FontWeight.w600 : FontWeight.w500,
-              color: overdue ? scheme.error : scheme.onSurface,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight:
+                    overdue || dueToday ? FontWeight.w600 : FontWeight.w500,
+                color: overdue ? scheme.error : scheme.onSurface,
+              ),
             ),
           ),
         ],

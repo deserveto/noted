@@ -5,6 +5,7 @@ import '../models/organization_task.dart';
 import '../repositories/organization_task_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/reference_icon.dart';
 
 Future<bool> editOrganizationTask(
   BuildContext context, {
@@ -77,77 +78,97 @@ class _TaskEditorState extends State<_TaskEditor> {
         scrollable: true,
         content: Form(
           key: _form,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(
-              initialValue: _title,
-              autofocus: true,
-              maxLength: 200,
-              decoration: const InputDecoration(labelText: 'Task title'),
-              onChanged: (value) => _title = value,
-              validator: (value) =>
-                  _title.trim().isEmpty ? 'Enter a task title.' : null,
-            ),
-            TextFormField(
-              initialValue: _description,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 10000,
-              decoration: const InputDecoration(labelText: 'Description'),
-              onChanged: (value) => _description = value,
-            ),
-            if (widget.mayAssign)
-              DropdownButtonFormField<String>(
-                initialValue: _assignee,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Assignee'),
-                items: [
-                  const DropdownMenuItem(
-                      value: null, child: Text('Unassigned')),
-                  for (final item in widget.assignees.entries)
-                    DropdownMenuItem(
-                        value: item.key,
-                        child:
-                            Text(item.value, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (value) => _assignee = value,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                initialValue: _title,
+                autofocus: true,
+                maxLength: 200,
+                decoration: const InputDecoration(labelText: 'Task title'),
+                onChanged: (value) => _title = value,
+                validator: (value) =>
+                    _title.trim().isEmpty ? 'Enter a task title.' : null,
               ),
-            DropdownButtonFormField<String>(
-              initialValue: _note,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Linked room note'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('No note')),
-                if (widget.task?.noteId != null &&
-                    !widget.notes
-                        .any((note) => note.noteId == widget.task!.noteId))
-                  DropdownMenuItem(
-                    value: widget.task!.noteId,
-                    child: const Text('Unavailable room note'),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: _description,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 10000,
+                decoration: const InputDecoration(labelText: 'Description'),
+                onChanged: (value) => _description = value,
+              ),
+              const SizedBox(height: 12),
+              if (widget.mayAssign) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: _assignee,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Assignee'),
+                  items: [
+                    const DropdownMenuItem(
+                        value: null, child: Text('Unassigned')),
+                    for (final item in widget.assignees.entries)
+                      DropdownMenuItem(
+                          value: item.key,
+                          child: Text(item.value,
+                              overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (value) => _assignee = value,
+                ),
+                const SizedBox(height: 14),
+              ] else ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Only room managers can assign or reassign tasks.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                for (final note in widget.notes)
-                  DropdownMenuItem(
-                      value: note.noteId,
-                      child: Text(
-                          note.title.trim().isEmpty ? 'Untitled' : note.title,
-                          overflow: TextOverflow.ellipsis)),
+                ),
               ],
-              onChanged: (value) => _note = value,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(_due == null
-                  ? 'Set due date'
-                  : MaterialLocalizations.of(context).formatMediumDate(_due!)),
-              onTap: _chooseDate,
-              trailing: _due == null
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear due date',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => setState(() => _due = null),
+              DropdownButtonFormField<String>(
+                initialValue: _note,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Linked room note'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('No note')),
+                  if (widget.task?.noteId != null &&
+                      !widget.notes
+                          .any((note) => note.noteId == widget.task!.noteId))
+                    DropdownMenuItem(
+                      value: widget.task!.noteId,
+                      child: const Text('Unavailable room note'),
                     ),
-            ),
-          ]),
+                  for (final note in widget.notes)
+                    DropdownMenuItem(
+                        value: note.noteId,
+                        child: Text(
+                            note.title.trim().isEmpty ? 'Untitled' : note.title,
+                            overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (value) => _note = value,
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const ReferenceIcon('cal'),
+                title: Text(_due == null
+                    ? 'Set due date'
+                    : MaterialLocalizations.of(context)
+                        .formatMediumDate(_due!)),
+                onTap: _chooseDate,
+                trailing: _due == null
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear due date',
+                        icon: const ReferenceIcon('x', size: 16),
+                        onPressed: () => setState(() => _due = null),
+                      ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(

@@ -5,8 +5,10 @@ import '../models/organization_membership.dart';
 import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
 import '../services/supabase_service.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
+import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 
 class OrganizationMembersPage extends StatefulWidget {
@@ -119,17 +121,45 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       roles: role.assignable,
       initialRole: OrganizationRole.member,
       roleLabel: (value) => value.label,
+      roleDescription: (value) => switch (value) {
+        OrganizationRole.admin =>
+          'Can manage channels, rooms, and organization members (except owners and other admins).',
+        OrganizationRole.member =>
+          'Can join channels and rooms granted to them and create shared notes and tasks.',
+        OrganizationRole.viewer =>
+          'Read-only across all granted channels, rooms, notes, and tasks.',
+        OrganizationRole.owner => '',
+      },
     );
     if (!mounted || invitation == null) return;
     await _run(() => _repo.invite(_id, invitation.email, invitation.role),
         'Invitation sent.');
   }
 
+  Future<void> _revoke(OrganizationInvitation invitation) async {
+    if (!await _confirm(
+          'Revoke invitation?',
+          '${invitation.email} will no longer be able to accept this invitation.',
+          'Revoke',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await _run(
+      () => _repo.revokeInvitation(_id, invitation.id),
+      'Invitation revoked.',
+    );
+  }
+
   Future<void> _manage(OrganizationMember member, _MemberAction action) async {
     switch (action) {
       case _MemberAction.remove:
-        if (!await _confirm('Remove ${member.name}?',
-                'They will lose access to this organization.', 'Remove') ||
+        if (!await _confirm(
+              'Remove ${member.name}?',
+              'They will lose access to this organization, its channels, rooms, notes and tasks immediately.',
+              'Remove',
+              danger: true,
+            ) ||
             !mounted) {
           return;
         }
@@ -138,7 +168,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       case _MemberAction.transfer:
         if (!await _confirm(
               'Transfer ownership to ${member.name}?',
-              'They will become the owner and your role will change to Admin.',
+              '${member.name} will become the sole owner and your role will change to Admin. Only the new owner can transfer ownership back or delete the organization.',
               'Transfer ownership',
             ) ||
             !mounted) {
@@ -150,29 +180,58 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       case _MemberAction.member:
       case _MemberAction.viewer:
         final role = OrganizationRole.values.byName(action.name);
+        final consequence = switch (role) {
+          OrganizationRole.admin =>
+            '${member.name} will be able to manage channels, rooms and other members.',
+          OrganizationRole.member =>
+            '${member.name} will keep their scoped channel and room access.',
+          OrganizationRole.viewer =>
+            '${member.name} will become read-only across the organization and lose write access in all rooms.',
+          OrganizationRole.owner => '',
+        };
+        if (!await _confirm(
+              'Change ${member.name} to ${role.label}?',
+              consequence,
+              'Update role',
+            ) ||
+            !mounted) {
+          return;
+        }
         await _run(() => _repo.setMemberRole(_id, member.userId, role),
             'Member role updated.');
     }
   }
 
   Future<bool> _confirm(
-          String title, String explanation, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(explanation),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(action)),
-          ],
-        ),
-      ) ==
-      true;
+    String title,
+    String explanation,
+    String action, {
+    bool danger = false,
+  }) async {
+    final scheme = Theme.of(context).colorScheme;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(title),
+            content: Text(explanation),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: danger
+                      ? FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                        )
+                      : null,
+                  child: Text(action)),
+            ],
+          ),
+        ) ==
+        true;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -202,8 +261,14 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                         final data = snapshot.data!;
                         final role = data.role;
                         if (role == null) {
-                          return const Text(
-                              'This organization is unavailable.');
+                          return const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: EmptyState(
+                              title: 'Organization unavailable',
+                              message:
+                                  'Members are unavailable for your account.',
+                            ),
+                          );
                         }
                         return RefreshIndicator(
                           onRefresh: () async {
@@ -218,43 +283,96 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                             padding: const EdgeInsets.all(24),
                             physics: const AlwaysScrollableScrollPhysics(),
                             children: [
-                              for (final member in data.members)
-                                _memberTile(member, role),
+                              PageHeading(
+                                title: widget.organization.name,
+                                metadata:
+                                    pluralize(data.members.length, 'member'),
+                              ),
+                              if (data.archived) ...[
+                                const SizedBox(height: 14),
+                                const OrgNoticeBanner(
+                                  icon: 'lock',
+                                  message:
+                                      'This organization is archived. Invitations are paused until it is restored.',
+                                ),
+                              ],
+                              const SizedBox(height: 18),
+                              OrgSectionCard(
+                                children: [
+                                  for (final member in data.members)
+                                    _memberTile(member, role),
+                                ],
+                              ),
                               if (role.managesMembers) ...[
-                                const Divider(),
+                                SectionHeader(
+                                  'Invitations',
+                                  action:
+                                      !data.archived ? 'Invite member' : null,
+                                  onAction: _busy ? null : () => _invite(role),
+                                ),
                                 if (!data.archived)
-                                  ListTile(
-                                    leading: const ReferenceIcon('plus'),
-                                    title: const Text('Invite member'),
-                                    onTap: _busy ? null : () => _invite(role),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: OrgSectionCard(
+                                      children: [
+                                        OrgNavTile(
+                                          leading: const ReferenceIcon('plus'),
+                                          title: 'Invite member',
+                                          subtitle:
+                                              'Send an invitation email with a link and fallback code',
+                                          onTap: _busy
+                                              ? null
+                                              : () => _invite(role),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                Text('Invitations',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
                                 if (data.invitations.isEmpty)
                                   const Padding(
-                                    padding: EdgeInsets.only(top: 8),
+                                    padding: EdgeInsets.only(top: 4),
                                     child: Text('No invitations yet.'),
-                                  ),
-                                for (final invitation in data.invitations)
-                                  ListTile(
-                                    title: Text(invitation.email),
-                                    subtitle: Text(
-                                        '${invitation.role.label} · ${invitation.status}'),
-                                    trailing: invitation.status == 'pending'
-                                        ? TextButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _run(
-                                                      () => _repo
-                                                          .revokeInvitation(_id,
-                                                              invitation.id),
-                                                      'Invitation revoked.',
-                                                    ),
-                                            child: const Text('Revoke'),
-                                          )
-                                        : null,
+                                  )
+                                else
+                                  OrgSectionCard(
+                                    children: [
+                                      for (final invitation in data.invitations)
+                                        ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 16, vertical: 4),
+                                          title: Text(invitation.email),
+                                          subtitle: Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 4),
+                                            child: Wrap(
+                                              spacing: 8,
+                                              runSpacing: 4,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                OrgRolePill(
+                                                    invitation.role.label),
+                                                Text(
+                                                  invitation.status,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          trailing: invitation.status ==
+                                                  'pending'
+                                              ? TextButton(
+                                                  onPressed: _busy
+                                                      ? null
+                                                      : () =>
+                                                          _revoke(invitation),
+                                                  child: const Text('Revoke'),
+                                                )
+                                              : null,
+                                        ),
+                                    ],
                                   ),
                               ],
                             ],
@@ -262,21 +380,36 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                         );
                       },
                     )
-                  : const Text('Sign in to view organization members.'),
+                  : const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Sign in to view organization members.'),
+                    ),
             ),
           ),
         ),
       );
 
   Widget _memberTile(OrganizationMember member, OrganizationRole actor) {
+    final isSelf = member.userId == _uid;
     final mayManage = actor.managesMembers &&
-        member.userId != _uid &&
+        !isSelf &&
         member.role != OrganizationRole.owner &&
         (actor == OrganizationRole.owner ||
             member.role != OrganizationRole.admin);
     return ListTile(
-      title: Text(member.name),
-      subtitle: Text(member.role.label),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: NotedAvatar(name: member.name, uid: member.userId, size: 38),
+      title: Text(isSelf ? '${member.name} (You)' : member.name),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OrgRolePill(
+            member.role.label,
+            accent: member.role == OrganizationRole.owner,
+          ),
+        ),
+      ),
       trailing: mayManage
           ? PopupMenuButton<_MemberAction>(
               tooltip: 'Manage ${member.name}',
@@ -294,9 +427,13 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                     value: _MemberAction.transfer,
                     child: Text('Transfer ownership'),
                   ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: _MemberAction.remove,
-                  child: Text('Remove member'),
+                  child: Text(
+                    'Remove member',
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
                 ),
               ],
             )

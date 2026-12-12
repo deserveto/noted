@@ -80,15 +80,35 @@ class OrganizationChannelProgress {
   final double completionPercent;
 }
 
+class OrganizationRoomProgressSummary {
+  OrganizationRoomProgressSummary.fromMap(Map<String, dynamic> row)
+      : roomId = row['room_id'] as String,
+        total = row['total'] as int,
+        completed = row['completed'] as int,
+        overdue = row['overdue'] as int? ?? 0;
+
+  final String roomId;
+  final int total;
+  final int completed;
+  final int overdue;
+}
+
 class OrganizationChannelDashboard {
   OrganizationChannelDashboard.fromMap(Map<String, dynamic> row)
       : progress = OrganizationChannelProgress.fromMap(
             row['progress'] as Map<String, dynamic>),
+        overdue = row['overdue'] as int? ?? 0,
+        roomSummary = ((row['room_summary'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(OrganizationRoomProgressSummary.fromMap)
+            .toList(),
         tasks = (row['tasks'] as List)
             .cast<Map<String, dynamic>>()
             .map(OrganizationTask.fromMap)
             .toList();
 
   final OrganizationChannelProgress progress;
+  final int overdue;
+  final List<OrganizationRoomProgressSummary> roomSummary;
   final List<OrganizationTask> tasks;
 }

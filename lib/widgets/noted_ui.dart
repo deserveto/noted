@@ -166,20 +166,41 @@ class SectionHeader extends StatelessWidget {
   final String? action;
   final VoidCallback? onAction;
   @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.only(top: 28, bottom: 12),
-      child: Row(children: [
-        Expanded(
-            child: Text(title,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontSize: 18, letterSpacing: -.2))),
-        if (action != null)
-          TextButton(
-              onPressed: onAction,
-              child: Text(action!, style: const TextStyle(fontSize: 13))),
-      ]));
+  Widget build(BuildContext context) {
+    final titleWidget = Text(title,
+        style: Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontSize: 18, letterSpacing: -.2));
+    return Padding(
+        padding: const EdgeInsets.only(top: 28, bottom: 12),
+        child: action == null
+            ? Row(children: [Expanded(child: titleWidget)])
+            : LayoutBuilder(builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 340 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                final button = TextButton(
+                    onPressed: onAction,
+                    child: Text(action!, style: const TextStyle(fontSize: 13)));
+                if (narrow) {
+                  return SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth),
+                                child: titleWidget),
+                            button,
+                          ]));
+                }
+                return Row(children: [Expanded(child: titleWidget), button]);
+              }));
+  }
 }
 
 class SurfacePanel extends StatelessWidget {

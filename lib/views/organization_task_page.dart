@@ -11,7 +11,10 @@ import '../repositories/organization_task_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
+import '../widgets/reference_icon.dart';
 import 'add_edit_note_page.dart';
 import 'organization_task_editor.dart';
 
@@ -171,25 +174,33 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
   }
 
   Future<void> _confirmArchive() async {
+    final scheme = Theme.of(context).colorScheme;
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
               title: const Text('Archive task?'),
               content: const Text(
-                  'The task and its checklist will be hidden from the room and excluded from progress.'),
+                  'The task and its checklist will be hidden from the room and excluded from channel progress.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Cancel')),
                 FilledButton(
                     onPressed: () => Navigator.pop(context, true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.error,
+                      foregroundColor: scheme.onError,
+                    ),
                     child: const Text('Archive')),
               ],
             ));
     if (confirmed != true || !mounted) return;
     await _run(() async {
       await _repository.archive(widget.taskId);
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        notedToast(context, 'Task archived.');
+        Navigator.pop(context);
+      }
     });
   }
 
@@ -255,20 +266,29 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
         return;
       }
       await Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => AddEditNotePage(note: note, roomNotes: room)));
+          builder: (_) => AddEditNotePage(
+                note: note,
+                roomNotes: room,
+                organizationId: widget.organizationId,
+              )));
     });
   }
 
   @override
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Task')),
       body: Center(
           child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
-            ? const Text('Sign in to view this task.')
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Sign in to view this task.'),
+              )
             : FutureBuilder(
                 future: _details,
                 builder: (context, snapshot) {
@@ -280,17 +300,31 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                   }
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(
+                        child: CircularProgressIndicator(
+                      semanticsLabel: 'Loading task',
+                    ));
                   }
                   final data = snapshot.data;
                   if (data == null) {
-                    return const Text('This task is unavailable.');
+                    return const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: EmptyState(
+                        title: 'Task unavailable',
+                        message:
+                            'This task may have been archived or your access changed.',
+                      ),
+                    );
                   }
                   final task = data.task;
                   final mayEdit = _mayEdit(data);
                   final mayProgress = _mayProgress(data);
                   final done =
                       data.checklist.where((item) => item.completed).length;
+                  final assigneeName = task.assigneeId == null
+                      ? 'Unassigned'
+                      : data.names[task.assigneeId] ?? 'Member';
+
                   return RefreshIndicator(
                     onRefresh: () async {
                       setState(_refresh);
@@ -300,34 +334,69 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(24),
                       children: [
-                        Text(task.title,
-                            style: Theme.of(context).textTheme.headlineMedium),
-                        if (task.description.isNotEmpty)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 8, bottom: 8),
-                              child: Text(task.description)),
-                        ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Assignee'),
-                            subtitle: Text(task.assigneeId == null
-                                ? 'Unassigned'
-                                : data.names[task.assigneeId] ?? 'Member')),
-                        if (task.dueOn != null)
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('Due date'),
-                              subtitle: Text(MaterialLocalizations.of(context)
-                                  .formatMediumDate(task.dueOn!))),
-                        if (task.noteId != null)
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('Open linked room note'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap:
-                                  _busy ? null : () => _openNote(task.noteId!)),
+                        PageHeading(title: task.title),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            OrgStatusBadge(task.status),
+                            if (task.dueOn != null)
+                              OrgDueDateChip(
+                                dueOn: task.dueOn!,
+                                completed: task.status ==
+                                    OrganizationTaskStatus.completed,
+                              ),
+                          ],
+                        ),
+                        if (task.description.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            task.description,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        OrgSectionCard(
+                          children: [
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 4),
+                              leading: task.assigneeId == null
+                                  ? const ReferenceIcon('user')
+                                  : NotedAvatar(
+                                      name: assigneeName,
+                                      uid: task.assigneeId!,
+                                      size: 32,
+                                    ),
+                              title: const Text('Assignee'),
+                              subtitle: Text(assigneeName),
+                            ),
+                            if (task.dueOn != null)
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 4),
+                                leading: const ReferenceIcon('cal'),
+                                title: const Text('Due date'),
+                                subtitle: Text(MaterialLocalizations.of(context)
+                                    .formatMediumDate(task.dueOn!)),
+                              ),
+                            if (task.noteId != null)
+                              OrgNavTile(
+                                leading: const ReferenceIcon('notes'),
+                                title: 'Open linked room note',
+                                onTap: _busy
+                                    ? null
+                                    : () => _openNote(task.noteId!),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
                         if (mayProgress)
                           DropdownButtonFormField<OrganizationTaskStatus>(
                             key: ValueKey(task.status),
+                            isExpanded: true,
                             decoration:
                                 const InputDecoration(labelText: 'Status'),
                             initialValue: task.status,
@@ -347,67 +416,117 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                                   },
                           )
                         else
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('Status'),
-                              subtitle: Text(task.status.label)),
-                        if (mayEdit)
-                          Wrap(spacing: 8, children: [
-                            TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                          await editOrganizationTask(context,
-                                              repository: _repository,
-                                              roomId: task.roomId,
-                                              mayAssign: data.role ==
-                                                  ScopeRole.manager,
-                                              task: task);
-                                        }),
-                                child: const Text('Edit task')),
-                            TextButton(
-                                onPressed: _busy ? null : _confirmArchive,
-                                child: const Text('Archive task')),
-                          ]),
-                        const Divider(),
-                        Text('Checklist · $done/${data.checklist.length}',
-                            style: Theme.of(context).textTheme.titleMedium),
-                        if (mayEdit)
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.add),
-                              title: const Text('Add item'),
-                              onTap: _busy ? null : _editChecklist),
-                        for (final item in data.checklist)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Checkbox(
-                              semanticLabel: item.title,
-                              value: item.completed,
-                              onChanged: !mayProgress || _busy
+                          OrgNoticeBanner(
+                            icon:
+                                data.role == ScopeRole.viewer ? 'eye' : 'lock',
+                            message: data.role == ScopeRole.viewer
+                                ? 'Status: ${task.status.label}. Viewers cannot change task progress.'
+                                : 'Status: ${task.status.label}. Only the assignee or a room manager can update progress.',
+                          ),
+                        if (mayEdit) ...[
+                          const SizedBox(height: 14),
+                          Wrap(spacing: 10, runSpacing: 8, children: [
+                            OutlinedButton.icon(
+                              onPressed: _busy
                                   ? null
-                                  : (checked) => _run(() =>
-                                      _repository.changeChecklist(
-                                          task.id, TaskChecklistAction.toggle,
-                                          itemId: item.id, completed: checked)),
+                                  : () => _run(() async {
+                                        await editOrganizationTask(context,
+                                            repository: _repository,
+                                            roomId: task.roomId,
+                                            mayAssign:
+                                                data.role == ScopeRole.manager,
+                                            task: task);
+                                      }),
+                              icon: const ReferenceIcon('edit', size: 16),
+                              label: const Text('Edit task'),
                             ),
-                            title: Text(item.title),
-                            trailing: !mayEdit
-                                ? null
-                                : PopupMenuButton<_ItemAction>(
-                                    tooltip: 'Manage ${item.title}',
-                                    enabled: !_busy,
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                          value: _ItemAction.rename,
-                                          child: Text('Rename')),
-                                      PopupMenuItem(
-                                          value: _ItemAction.remove,
-                                          child: Text('Remove')),
-                                    ],
-                                    onSelected: (action) =>
-                                        _checklistAction(item, action),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _confirmArchive,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: scheme.error,
+                              ),
+                              icon: ReferenceIcon('trash',
+                                  size: 16, color: scheme.error),
+                              label: const Text('Archive task'),
+                            ),
+                          ]),
+                        ],
+                        SectionHeader(
+                          'Checklist · $done/${data.checklist.length}',
+                          action: mayEdit ? 'Add item' : null,
+                          onAction: _busy ? null : _editChecklist,
+                        ),
+                        if (data.checklist.isNotEmpty) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(100),
+                            child: LinearProgressIndicator(
+                              value: done / data.checklist.length,
+                              minHeight: 6,
+                              backgroundColor: scheme.surfaceContainerHighest,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        if (data.checklist.isEmpty)
+                          EmptyState(
+                            title: 'No checklist items',
+                            message: mayEdit
+                                ? 'Break this task into steps for your team.'
+                                : 'Checklist items added to this task will appear here.',
+                            actionLabel: mayEdit ? 'Add item' : null,
+                            onAction: _busy || !mayEdit ? null : _editChecklist,
+                          )
+                        else
+                          OrgSectionCard(
+                            children: [
+                              for (final item in data.checklist)
+                                ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 2),
+                                  leading: Checkbox(
+                                    semanticLabel: item.title,
+                                    value: item.completed,
+                                    onChanged: !mayProgress || _busy
+                                        ? null
+                                        : (checked) => _run(() =>
+                                            _repository.changeChecklist(task.id,
+                                                TaskChecklistAction.toggle,
+                                                itemId: item.id,
+                                                completed: checked)),
                                   ),
+                                  title: Text(
+                                    item.title,
+                                    style: TextStyle(
+                                      decoration: item.completed
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: item.completed
+                                          ? scheme.onSurfaceVariant
+                                          : scheme.onSurface,
+                                    ),
+                                  ),
+                                  trailing: !mayEdit
+                                      ? null
+                                      : PopupMenuButton<_ItemAction>(
+                                          tooltip: 'Manage ${item.title}',
+                                          enabled: !_busy,
+                                          icon: const ReferenceIcon('more',
+                                              size: 18),
+                                          itemBuilder: (_) => [
+                                            const PopupMenuItem(
+                                                value: _ItemAction.rename,
+                                                child: Text('Rename')),
+                                            PopupMenuItem(
+                                                value: _ItemAction.remove,
+                                                child: Text('Remove',
+                                                    style: TextStyle(
+                                                        color: scheme.error))),
+                                          ],
+                                          onSelected: (action) =>
+                                              _checklistAction(item, action),
+                                        ),
+                                ),
+                            ],
                           ),
                       ],
                     ),

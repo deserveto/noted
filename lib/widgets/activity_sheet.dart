@@ -79,6 +79,7 @@ class ActivitySheet extends StatefulWidget {
 class _ActivitySheetState extends State<ActivitySheet> {
   late Stream<List<Map<String, dynamic>>> _stream;
   final _marked = <String>{};
+  String _filter = 'all';
   @override
   void initState() {
     super.initState();
@@ -242,51 +243,127 @@ class _ActivitySheetState extends State<ActivitySheet> {
                                 ? 'Connection requests and shared-note activity will appear here.'
                                 : 'Organization activity will appear here.'));
                   }
-                  return ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: docs.length,
-                      itemBuilder: (context, i) {
-                        final data = docs[i],
-                            title =
-                                data['title'] as String? ?? 'Noted activity',
-                            body = data['body'] as String? ?? '',
-                            rawDate = data['createdAt'],
-                            date = rawDate is DateTime
-                                ? rawDate
-                                : DateTime.tryParse('${rawDate ?? ''}');
-                        return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                                vertical: 8, horizontal: 4),
-                            leading: NotedAvatar(
-                                name: data['actorName'] as String? ?? title,
-                                uid: data['actorId'] as String? ??
-                                    (data['id'] as String? ?? '$i')),
-                            title: Text(title,
-                                style: const TextStyle(
-                                    fontSize: 14, fontWeight: FontWeight.w600)),
-                            subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (data['type'] == 'organization' &&
-                                      (data['actorName'] as String? ?? '')
-                                          .trim()
-                                          .isNotEmpty)
-                                    Text(data['actorName'] as String,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium),
-                                  if (body.isNotEmpty)
-                                    Text(body,
-                                        style: const TextStyle(fontSize: 13)),
-                                  if (date != null)
-                                    Text(relativeTime(date),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall)
-                                ]),
-                            trailing: const ReferenceIcon('next', size: 16),
-                            onTap: () => _open(data));
-                      });
+                  final hasOrg = docs.any((d) => d['type'] == 'organization');
+                  final hasPersonal =
+                      docs.any((d) => d['type'] != 'organization');
+                  final showFilter =
+                      widget.organizationId == null && hasOrg && hasPersonal;
+                  final filtered = !showFilter || _filter == 'all'
+                      ? docs
+                      : docs
+                          .where((d) => _filter == 'org'
+                              ? d['type'] == 'organization'
+                              : d['type'] != 'organization')
+                          .toList();
+                  return Column(
+                    children: [
+                      if (showFilter)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('All'),
+                                  selected: _filter == 'all',
+                                  onSelected: (_) =>
+                                      setState(() => _filter = 'all'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Organizations'),
+                                  selected: _filter == 'org',
+                                  onSelected: (_) =>
+                                      setState(() => _filter = 'org'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Personal'),
+                                  selected: _filter == 'personal',
+                                  onSelected: (_) =>
+                                      setState(() => _filter = 'personal'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, i) {
+                              final data = filtered[i],
+                                  title = data['title'] as String? ??
+                                      'Noted activity',
+                                  body = data['body'] as String? ?? '',
+                                  unread = data['read'] != true,
+                                  rawDate = data['createdAt'],
+                                  date = rawDate is DateTime
+                                      ? rawDate
+                                      : DateTime.tryParse('${rawDate ?? ''}');
+                              return ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 8, horizontal: 4),
+                                  leading: NotedAvatar(
+                                      name:
+                                          data['actorName'] as String? ?? title,
+                                      uid: data['actorId'] as String? ??
+                                          (data['id'] as String? ?? '$i')),
+                                  title: Row(
+                                    children: [
+                                      if (unread)
+                                        Container(
+                                          width: 7,
+                                          height: 7,
+                                          margin:
+                                              const EdgeInsets.only(right: 6),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary,
+                                          ),
+                                        ),
+                                      Expanded(
+                                        child: Text(title,
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: unread
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600)),
+                                      ),
+                                    ],
+                                  ),
+                                  subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (data['type'] == 'organization' &&
+                                            (data['actorName'] as String? ?? '')
+                                                .trim()
+                                                .isNotEmpty)
+                                          Text(data['actorName'] as String,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium),
+                                        if (body.isNotEmpty)
+                                          Text(body,
+                                              style: const TextStyle(
+                                                  fontSize: 13)),
+                                        if (date != null)
+                                          Text(relativeTime(date),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall)
+                                      ]),
+                                  trailing:
+                                      const ReferenceIcon('next', size: 16),
+                                  onTap: () => _open(data));
+                            }),
+                      ),
+                    ],
+                  );
                 }))
       ]);
 }

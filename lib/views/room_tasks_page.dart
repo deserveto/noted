@@ -5,20 +5,36 @@ import 'package:provider/provider.dart';
 
 import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
+import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import 'organization_task_editor.dart';
 import 'organization_task_page.dart';
 
+typedef _RoomTasksData = ({
+  ScopeRole? role,
+  List<OrganizationTask> tasks,
+  Map<String, String> names,
+});
+
 class RoomTasksPage extends StatefulWidget {
-  const RoomTasksPage(
-      {super.key, required this.roomId, required this.organizationId});
+  const RoomTasksPage({
+    super.key,
+    required this.roomId,
+    required this.organizationId,
+    this.roomName,
+    this.roomLabel,
+  });
 
   final String roomId;
   final String organizationId;
+  final String? roomName;
+  final String? roomLabel;
 
   @override
   State<RoomTasksPage> createState() => _RoomTasksPageState();
@@ -27,8 +43,9 @@ class RoomTasksPage extends StatefulWidget {
 class _RoomTasksPageState extends State<RoomTasksPage>
     with WidgetsBindingObserver {
   final _repository = OrganizationTaskRepository();
-  late Future<({ScopeRole? role, List<OrganizationTask> tasks})> _snapshot;
+  late Future<_RoomTasksData> _snapshot;
   OrganizationTaskStatus? _status;
+  bool _onlyMine = false;
   Timer? _timer;
   OrganizationRealtimeSubscription? _realtime;
   int _loadGen = 0;
@@ -95,15 +112,28 @@ class _RoomTasksPageState extends State<RoomTasksPage>
     _snapshot.ignore();
   }
 
-  Future<({ScopeRole? role, List<OrganizationTask> tasks})> _load() async {
+  Future<_RoomTasksData> _load() async {
     final status = _status;
     final role = await _repository.role(widget.roomId);
-    return (
-      role: role,
-      tasks: role == null
-          ? const <OrganizationTask>[]
-          : await _repository.list(widget.roomId, status: status)
-    );
+    if (role == null) {
+      return (
+        role: null,
+        tasks: const <OrganizationTask>[],
+        names: const <String, String>{},
+      );
+    }
+    final tasks = await _repository.list(widget.roomId, status: status);
+    var names = const <String, String>{};
+    if (tasks.any((t) => t.assigneeId != null)) {
+      try {
+        final members =
+            await OrganizationRepository().members(widget.organizationId);
+        names = {for (final m in members) m.userId: m.name};
+      } catch (_) {
+        names = const <String, String>{};
+      }
+    }
+    return (role: role, tasks: tasks, names: names);
   }
 
   Future<void> _create(ScopeRole role) async {
@@ -143,14 +173,18 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   @override
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
+    final uid = _repository.userId;
     return Scaffold(
       appBar: AppBar(title: const Text('Room tasks')),
       body: Center(
           child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
-            ? const Text('Sign in to view tasks.')
-            : FutureBuilder(
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Sign in to view tasks.'),
+              )
+            : FutureBuilder<_RoomTasksData>(
                 future: _snapshot,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
@@ -160,13 +194,28 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                             onRetry: () => setState(_refresh)));
                   }
                   if (!snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(
+                        child: CircularProgressIndicator(
+                      semanticsLabel: 'Loading tasks',
+                    ));
                   }
                   final data = snapshot.data!;
                   final role = data.role;
                   if (role == null) {
-                    return const Text('This room is unavailable.');
+                    return const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: EmptyState(
+                        title: 'Room unavailable',
+                        message: 'This room is no longer available.',
+                      ),
+                    );
                   }
+                  final hasAssignedToMe =
+                      uid != null && data.tasks.any((t) => t.assigneeId == uid);
+                  final visibleTasks = _onlyMine && uid != null
+                      ? data.tasks.where((t) => t.assigneeId == uid).toList()
+                      : data.tasks;
+
                   return RefreshIndicator(
                     onRefresh: () async {
                       setState(_refresh);
@@ -177,12 +226,38 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                       padding: const EdgeInsets.all(24),
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
-                        if (role != ScopeRole.viewer)
-                          ListTile(
-                              leading: const ReferenceIcon('plus'),
-                              title: const Text('New task'),
-                              onTap: _busy ? null : () => _create(role)),
-                        Wrap(spacing: 8, children: [
+                        if (widget.roomLabel != null &&
+                            widget.roomLabel!.trim().isNotEmpty)
+                          OrgBreadcrumb([widget.roomLabel!]),
+                        PageHeading(
+                          title: widget.roomName ?? 'Room tasks',
+                          metadata: pluralize(visibleTasks.length, 'task'),
+                        ),
+                        if (role == ScopeRole.viewer) ...[
+                          const SizedBox(height: 12),
+                          const OrgNoticeBanner(
+                            icon: 'eye',
+                            message:
+                                'View-only access. You can review task status and checklists.',
+                          ),
+                        ],
+                        if (role != ScopeRole.viewer) ...[
+                          const SizedBox(height: 16),
+                          OrgSectionCard(
+                            children: [
+                              OrgNavTile(
+                                leading: const ReferenceIcon('plus'),
+                                title: 'New task',
+                                subtitle: role == ScopeRole.manager
+                                    ? 'Create and assign a task in this room'
+                                    : 'Create a task in this room',
+                                onTap: _busy ? null : () => _create(role),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        Wrap(spacing: 8, runSpacing: 8, children: [
                           ChoiceChip(
                               label: const Text('All statuses'),
                               selected: _status == null,
@@ -198,16 +273,145 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                       _status = status;
                                       _refresh();
                                     })),
+                          if (hasAssignedToMe || _onlyMine)
+                            FilterChip(
+                              label: const Text('Assigned to me'),
+                              selected: _onlyMine,
+                              onSelected: (v) => setState(() => _onlyMine = v),
+                            ),
                         ]),
-                        if (data.tasks.isEmpty)
-                          const ListTile(title: Text('No tasks match.')),
-                        for (final task in data.tasks)
-                          ListTile(
-                            title: Text(task.title),
-                            subtitle: Text(task.dueOn == null
-                                ? task.status.label
-                                : '${task.status.label} · Due ${MaterialLocalizations.of(context).formatMediumDate(task.dueOn!)}'),
-                            onTap: () => _open(task),
+                        const SizedBox(height: 16),
+                        if (visibleTasks.isEmpty)
+                          EmptyState(
+                            title: 'No matching tasks',
+                            message: _status == null && !_onlyMine
+                                ? 'Tasks created in this room will appear here.'
+                                : 'Try clearing the active status or assignee filter.',
+                            actionLabel: (_status != null || _onlyMine)
+                                ? 'Clear filters'
+                                : (role != ScopeRole.viewer
+                                    ? 'New task'
+                                    : null),
+                            onAction: (_status != null || _onlyMine)
+                                ? () => setState(() {
+                                      _status = null;
+                                      _onlyMine = false;
+                                      _refresh();
+                                    })
+                                : (role != ScopeRole.viewer && !_busy
+                                    ? () => _create(role)
+                                    : null),
+                          ),
+                        for (final task in visibleTasks)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: SurfacePanel(
+                              padding: EdgeInsets.zero,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => _open(task),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              task.title,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          ReferenceIcon(
+                                            'next',
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          OrgStatusBadge(task.status),
+                                          if (task.dueOn != null)
+                                            OrgDueDateChip(
+                                              dueOn: task.dueOn!,
+                                              completed: task.status ==
+                                                  OrganizationTaskStatus
+                                                      .completed,
+                                            ),
+                                          if (task.noteId != null)
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                ReferenceIcon(
+                                                  'notes',
+                                                  size: 13,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Flexible(
+                                                  child: Text(
+                                                    'Linked note',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                        ],
+                                      ),
+                                      if (task.assigneeId != null) ...[
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            NotedAvatar(
+                                              name: data.names[
+                                                      task.assigneeId!] ??
+                                                  'Member',
+                                              uid: task.assigneeId!,
+                                              size: 24,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                data.names[task.assigneeId!] ??
+                                                    'Assigned member',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(fontSize: 13),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
