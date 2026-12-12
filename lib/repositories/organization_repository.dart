@@ -63,7 +63,7 @@ class OrganizationRepository {
   }
 
   Future<void> deleteArchived(String id) async {
-    await _call('delete_archived_organization', {'p_organization_id': id});
+    await _call('purge_archived_organization', {'p_organization_id': id});
   }
 
   Future<OrganizationRole?> role(String id) async {

@@ -167,7 +167,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   Future<void> _delete(Organization organization) async {
     if (!await _confirm(
           'Permanently delete organization?',
-          'You can delete an archived organization only when it has no other members.',
+          'This permanently removes ${organization.name}, including all channels, rooms, notes, attachments, tasks and invitations. Only the sole remaining owner can do this.',
           'Delete',
         ) ||
         !mounted ||
@@ -214,6 +214,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       if (mounted) {
         final message = switch (error.code) {
           '42501' => permissionMessage,
+          'P8701' => 'Access has changed. Ask a manager to review your role.',
           '55000' =>
             'This organization cannot be changed in its current state.',
           '22023' => 'Check the organization name and description.',
