@@ -11,11 +11,12 @@ import 'paginated_query.dart';
 
 class RoomNoteRepository implements NoteEditorStore {
   RoomNoteRepository(this.roomId, {SupabaseClient? client})
-      : _client = client ?? SupabaseService.client,
-        _uid = (client ?? SupabaseService.client).auth.currentUser?.id;
+      : _override = client,
+        _uid = (client ?? SupabaseService.maybeClient)?.auth.currentUser?.id;
 
   final String roomId;
-  final SupabaseClient _client;
+  final SupabaseClient? _override;
+  SupabaseClient get _client => _override ?? SupabaseService.client;
   final String? _uid;
   late final String _draftId = _newId();
   ScopeRole? _role;

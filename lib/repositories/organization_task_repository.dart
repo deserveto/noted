@@ -8,10 +8,11 @@ import 'paginated_query.dart';
 
 class OrganizationTaskRepository {
   OrganizationTaskRepository({SupabaseClient? client})
-      : _client = client ?? SupabaseService.client,
-        userId = (client ?? SupabaseService.client).auth.currentUser?.id;
+      : _override = client,
+        userId = (client ?? SupabaseService.maybeClient)?.auth.currentUser?.id;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _override;
+  SupabaseClient get _client => _override ?? SupabaseService.client;
   final String? userId;
 
   bool get sameAccount =>

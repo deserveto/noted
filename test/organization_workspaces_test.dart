@@ -72,6 +72,60 @@ Map<String, Object?> _row({String owner = _owner, String? archivedAt}) => {
     };
 
 void main() {
+  test('unconfigured room repositories are safe and cannot write', () async {
+    final room = RoomNoteRepository(_workspace);
+    expect(room.sameAccount, isFalse);
+    expect(OrganizationTaskRepository().sameAccount, isFalse);
+    await expectLater(
+        room.createNote(NoteModel.empty(_actor)), throwsStateError);
+  });
+
+  test('account switch during room poll rejects the previous response',
+      () async {
+    late final SupabaseClient client;
+    client = _client(MockClient((request) async {
+      await _signIn(client, _owner);
+      return _json('manager', request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repo = RoomNoteRepository(_workspace, client: client);
+    await expectLater(repo.refreshRole(), throwsStateError);
+    expect(repo.canEdit, isFalse);
+  });
+
+  testWidgets('sole owner must confirm deletion of archived content',
+      (tester) async {
+    var purges = 0;
+    final client = _client(MockClient((request) async {
+      if (request.method == 'GET') {
+        return _json(
+            [_row(owner: _actor, archivedAt: '2026-12-11T00:00:00Z')], request);
+      }
+      expect(request.url.path, '/rest/v1/rpc/purge_archived_organization');
+      expect(jsonDecode(request.body), {'p_organization_id': _workspace});
+      purges++;
+      return _json(true, request);
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    await tester.pumpWidget(MaterialApp(
+        home: OrganizationWorkspacesPage(
+            repository: OrganizationRepository(client: client))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Studio'));
+    await tester.pumpAndSettle();
+    for (final action in ['Cancel', 'Delete']) {
+      await tester.tap(find.text('Delete organization'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('notes, attachments, tasks'), findsOneWidget);
+      expect(purges, 0);
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+    expect(purges, 1);
+  });
+
   test('reads organization profile and creates through the owner RPC',
       () async {
     final client = _client(MockClient((request) async {

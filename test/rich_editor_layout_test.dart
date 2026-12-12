@@ -8,6 +8,7 @@ import 'package:noted/models/note_model.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/models/settings_model.dart';
 import 'package:noted/repositories/note_repository.dart';
+import 'package:noted/repositories/room_note_repository.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/repositories/settings_repository.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
@@ -100,7 +101,102 @@ class _Settings extends SettingsViewModel {
   SettingsModel get settings => const SettingsModel(reduceMotion: true);
 }
 
+class _Room extends _SavingNotes implements RoomNoteRepository {
+  _Room(super.note);
+  final events = StreamController<NoteModel?>.broadcast();
+  final bases = <int>[];
+  @override
+  String get roomId => 'room';
+  @override
+  bool sameAccount = true;
+  @override
+  bool get canEdit => sameAccount;
+  @override
+  bool canArchive(NoteModel note) => false;
+  @override
+  Stream<NoteModel?> watchNote(String id) => events.stream;
+  @override
+  Future<NoteModel> saveCollaborative(NoteModel local, NoteModel base) {
+    bases.add(base.revision);
+    return super.saveCollaborative(local, base);
+  }
+}
+
 void main() {
+  final roomNote =
+      NoteModel.empty('owner').copyWith(noteId: 'note', title: 'Original');
+  Future<_Room> openRoom(WidgetTester tester) async {
+    final room = _Room(roomNote);
+    addTearDown(room.events.close);
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>(create: (_) => _Auth()),
+          ChangeNotifierProvider<SettingsViewModel>(create: (_) => _Settings()),
+        ],
+        child: MaterialApp(
+            theme: AppTheme.light,
+            localizationsDelegates: const [FlutterQuillLocalizations.delegate],
+            home: AddEditNotePage(note: roomNote, roomNotes: room))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Draft');
+    await tester.pump();
+    return room;
+  }
+
+  testWidgets('room poll failure protects Back and Retry restores the draft',
+      (tester) async {
+    final room = await openRoom(tester);
+    room.events.addError(StateError('offline'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Your changes are not saved'), findsOneWidget);
+    await tester.tap(find.text('Keep writing'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry'));
+    room.events.add(roomNote);
+    await tester.pumpAndSettle();
+    expect(find.text('Draft'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(room.saved.single.title, 'Draft');
+    room.first.complete(room.saved.single.copyWith(revision: 1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('room poll failure keeps committed revision and later typing',
+      (tester) async {
+    final room = await openRoom(tester);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.enterText(find.byType(TextField).first, 'Later');
+    room.events.addError(StateError('offline'));
+    await tester.pump();
+    room.first.complete(room.saved.single.copyWith(revision: 1));
+    await tester.pumpAndSettle();
+    room.events.add(roomNote.copyWith(title: 'Draft', revision: 1));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(room.bases, [0, 1]);
+    expect(room.saved.last.title, 'Later');
+    await tester.pumpAndSettle();
+  });
+
+  for (final switched in [false, true]) {
+    testWidgets(
+        'room hides pending save after ${switched ? 'account switch' : 'revocation'}',
+        (tester) async {
+      final room = await openRoom(tester);
+      await tester.pump(const Duration(milliseconds: 700));
+      if (switched) room.sameAccount = false;
+      room.events.add(switched ? roomNote : null);
+      await tester.pump();
+      room.first.complete(room.saved.single.copyWith(revision: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Draft'), findsNothing);
+      expect(find.text('This room note is unavailable.'), findsOneWidget);
+      expect(room.saved.length, 1);
+    });
+  }
+
   setUpAll(() async {
     for (final f in [
       ('DM Sans', 'assets/fonts/DMSans.ttf'),

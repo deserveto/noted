@@ -113,9 +113,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   String get _uid => context.read<AuthViewModel>().user?.uid ?? '';
   bool _accessUnavailable = false;
+  bool _roomPollFailed = false;
   bool get _editable =>
       !_deleting &&
       !_accessUnavailable &&
+      !_roomPollFailed &&
       (widget.roomNotes?.canEdit ?? (_note?.canEdit(_uid) ?? false));
   @override
   void initState() {
@@ -443,7 +445,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _subscription?.cancel();
     _subscription = _editorStore.watchNote(_note!.noteId).listen((remote) {
       if (!mounted) return;
-      if (remote == null) {
+      final recovering = _roomPollFailed;
+      _roomPollFailed = false;
+      if (remote == null || (_isRoom && !widget.roomNotes!.sameAccount)) {
         setState(() {
           _accessUnavailable = true;
           if (_isRoom) _dropRoomDraft();
@@ -452,7 +456,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         });
         return;
       }
+      if (recovering) {
+        setState(() => _accessUnavailable = false);
+        if (_dirty && !_saving && _conflict == null) {
+          _debounce?.cancel();
+          _debounce = Timer(const Duration(milliseconds: 650), _save);
+        }
+      }
       _accessUnavailable = false;
+      if (_isRoom && remote.revision < _baseNote!.revision) return;
       if (remote.deletedAt != null) {
         setState(() => _error =
             'This note was moved to trash. Your unsaved text is still here.');
@@ -485,8 +497,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }, onError: (Object e) {
       if (mounted) {
         setState(() {
-          _error = 'Sync unavailable.';
-          if (_isRoom) _accessUnavailable = true;
+          if (_isRoom) {
+            _roomPollFailed = true;
+          } else {
+            _error = 'Sync unavailable.';
+          }
         });
       }
     });
@@ -627,6 +642,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (mounted) {
         setState(() {
           _saving = false;
+          if (_isRoom &&
+              (_accessUnavailable || !widget.roomNotes!.sameAccount)) {
+            return;
+          }
           _conflict = e.currentNote;
           _error =
               'This note changed elsewhere. Review both versions before saving.';
@@ -696,16 +715,24 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final room = widget.roomNotes;
     if (room != null) {
       context.watch<AuthViewModel>();
-      if (_accessUnavailable || !room.sameAccount) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('Room note')),
-          body: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('This room note is unavailable.'),
-            if (room.sameAccount && _note?.noteId.isNotEmpty == true)
-              TextButton(onPressed: _listen, child: const Text('Retry')),
-          ])),
-        );
+      if (_accessUnavailable || _roomPollFailed || !room.sameAccount) {
+        final protect = room.sameAccount && (_dirty || _saving || _uploading);
+        return PopScope(
+            canPop: _canPop || !protect,
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped) _back();
+            },
+            child: Scaffold(
+              appBar: AppBar(title: const Text('Room note')),
+              body: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(_roomPollFailed && room.sameAccount
+                    ? 'Couldn’t refresh this room note.'
+                    : 'This room note is unavailable.'),
+                if (room.sameAccount && _note?.noteId.isNotEmpty == true)
+                  TextButton(onPressed: _listen, child: const Text('Retry')),
+              ])),
+            ));
       }
     }
     final note = _note!;
@@ -1590,6 +1617,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         mime = 'audio/mp4';
       }
       if (!mounted) return;
+      if (_isRoom && !_editable) return;
       final saved = await _save(forceCreate: true);
       if (!mounted || !saved) return;
       // An existing no-op save may have been in flight before the force request.
@@ -1606,6 +1634,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           name: name,
           contentType: mime,
           duration: duration);
+      if (_isRoom &&
+          (!mounted || _accessUnavailable || !widget.roomNotes!.sameAccount)) {
+        return;
+      }
       if (type == 'image') {
         final path = item['path'] as String? ?? '';
         if (!mounted) {
