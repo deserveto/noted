@@ -130,6 +130,22 @@ class OrganizationRepository {
     _checkUser(uid);
   }
 
+  Future<OrganizationInvitationPreview> previewInvitation(String code) async {
+    final normalized = code.trim().toLowerCase();
+    final value = await _call('preview_organization_invitation', {
+      'p_token': normalized,
+    });
+    if (value is! Map<String, dynamic>) {
+      if (value is Map) {
+        return OrganizationInvitationPreview.fromMap(
+          Map<String, dynamic>.from(value),
+        );
+      }
+      throw StateError('Invitation preview unavailable.');
+    }
+    return OrganizationInvitationPreview.fromMap(value);
+  }
+
   Future<void> respondToInvitation(String code, {required bool accept}) async {
     await _call('respond_to_organization_invitation', {
       'p_token': code.trim().toLowerCase(),

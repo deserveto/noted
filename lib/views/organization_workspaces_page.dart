@@ -5,10 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
+import '../utils/organization_links.dart';
 import '../widgets/activity_sheet.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import 'organization_hierarchy_page.dart';
+import 'organization_invitation_page.dart';
 import 'organization_members_page.dart';
 
 class OrganizationWorkspacesPage extends StatefulWidget {
@@ -94,21 +96,21 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   }
 
   Future<void> _respondToInvitation() async {
-    final response = await showDialog<({String code, bool accept})>(
+    final token = await showDialog<String>(
       context: context,
       builder: (_) => const _OrganizationInvitationDialog(),
     );
-    if (response == null || !mounted || !_sameAccount) return;
-    await _run(() async {
-      await _repository.respondToInvitation(response.code,
-          accept: response.accept);
-      if (mounted && _sameAccount) {
-        notedToast(context,
-            response.accept ? 'Invitation accepted.' : 'Invitation declined.');
-      }
-    },
-        permissionMessage:
-            'This invitation is unavailable. Check the code and the verified email on your account.');
+    if (token == null || !mounted || !_sameAccount) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: organizationInviteRouteName),
+        builder: (_) => OrganizationInvitationPage(
+          token: token,
+          repository: _repository,
+        ),
+      ),
+    );
+    if (mounted) setState(_refresh);
   }
 
   Future<void> _showMembers(Organization organization) async {
@@ -476,11 +478,12 @@ class _OrganizationInvitationDialog extends StatefulWidget {
 class _OrganizationInvitationDialogState
     extends State<_OrganizationInvitationDialog> {
   final _form = GlobalKey<FormState>();
-  String _code = '';
+  String _input = '';
 
-  void _submit(bool accept) {
+  void _submit() {
     if (_form.currentState!.validate()) {
-      Navigator.pop(context, (code: _code, accept: accept));
+      final token = organizationInviteTokenFromLink(_input, allowRawCode: true);
+      if (token != null) Navigator.pop(context, token);
     }
   }
 
@@ -491,24 +494,25 @@ class _OrganizationInvitationDialogState
         content: Form(
           key: _form,
           child: TextFormField(
-            decoration:
-                const InputDecoration(labelText: 'Code from your email'),
+            decoration: const InputDecoration(
+              labelText: 'Code or link from your email',
+            ),
             autofocus: true,
             autocorrect: false,
-            onChanged: (value) => _code = value.trim(),
-            validator: (value) => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(_code)
-                ? null
-                : 'Paste the full code from your invitation email.',
+            onChanged: (value) => _input = value.trim(),
+            validator: (value) =>
+                organizationInviteTokenFromLink(_input, allowRawCode: true) !=
+                        null
+                    ? null
+                    : 'Paste the full invitation code or link from your email.',
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel')),
-          TextButton(
-              onPressed: () => _submit(false), child: const Text('Decline')),
           FilledButton(
-              onPressed: () => _submit(true), child: const Text('Accept')),
+              onPressed: _submit, child: const Text('Review invitation')),
         ],
       );
 }

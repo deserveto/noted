@@ -17,13 +17,17 @@ class OrganizationHierarchyPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.organizationId,
+    this.organizationName,
     this.channelId,
+    this.channelName,
     this.roomId,
   });
 
   final OrganizationRepository repository;
   final String organizationId;
+  final String? organizationName;
   final String? channelId;
+  final String? channelName;
   final String? roomId;
 
   @override

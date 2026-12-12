@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../utils/app_colors.dart';
 import '../utils/note_links.dart';
+import '../utils/organization_links.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/noted_ui.dart';
@@ -101,7 +102,9 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
     Navigator.popUntil(
       context,
       (route) =>
-          route.isFirst || noteIdFromLink(route.settings.name ?? '') != null,
+          route.isFirst ||
+          noteIdFromLink(route.settings.name ?? '') != null ||
+          isOrganizationInviteRoute(route.settings.name),
     );
   }
 
@@ -235,7 +238,8 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                                           _codeLength),
                                     ],
                                     onTap: () {
-                                      if (_codeController.selection.isCollapsed) {
+                                      if (_codeController
+                                          .selection.isCollapsed) {
                                         _codeController.selection =
                                             TextSelection.collapsed(
                                           offset: _codeController.text.length,

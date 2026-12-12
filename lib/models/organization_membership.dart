@@ -40,3 +40,52 @@ class OrganizationInvitation {
   final OrganizationRole role;
   final String status;
 }
+
+class OrganizationInvitationPreview {
+  const OrganizationInvitationPreview({
+    required this.organizationId,
+    required this.organizationName,
+    this.channelId,
+    this.channelName,
+    this.roomId,
+    this.roomName,
+    required this.scopeKind,
+    required this.role,
+    required this.inviterName,
+    required this.expiresAt,
+    required this.roleConflict,
+    this.currentRole,
+    required this.alreadyGranted,
+  });
+
+  factory OrganizationInvitationPreview.fromMap(Map<String, dynamic> row) =>
+      OrganizationInvitationPreview(
+        organizationId: row['organization_id'] as String,
+        organizationName: row['organization_name'] as String,
+        channelId: row['channel_id'] as String?,
+        channelName: row['channel_name'] as String?,
+        roomId: row['room_id'] as String?,
+        roomName: row['room_name'] as String?,
+        scopeKind: row['scope_kind'] as String? ?? 'organization',
+        role: row['role'] as String,
+        inviterName: row['inviter_name'] as String? ?? 'Workspace manager',
+        expiresAt: DateTime.tryParse(row['expires_at'] as String? ?? ''),
+        roleConflict: row['role_conflict'] as bool? ?? false,
+        currentRole: row['current_role'] as String?,
+        alreadyGranted: row['already_granted'] as bool? ?? false,
+      );
+
+  final String organizationId;
+  final String organizationName;
+  final String? channelId;
+  final String? channelName;
+  final String? roomId;
+  final String? roomName;
+  final String scopeKind;
+  final String role;
+  final String inviterName;
+  final DateTime? expiresAt;
+  final bool roleConflict;
+  final String? currentRole;
+  final bool alreadyGranted;
+}
