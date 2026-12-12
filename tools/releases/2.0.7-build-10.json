@@ -1,0 +1,22 @@
+[
+  {
+    "type": "added",
+    "text": "Added organization workspaces with channels, rooms, scoped roles, and ownership transfer."
+  },
+  {
+    "type": "added",
+    "text": "Added organization email invitations and invite link previews showing the workspace, scope, inviter, and role before you accept or decline."
+  },
+  {
+    "type": "added",
+    "text": "Added shared room notes, private room attachments, room tasks with checklists, channel progress tracking, and organization activity notifications."
+  },
+  {
+    "type": "changed",
+    "text": "Protected unsaved room note drafts across sync interruptions and app restarts while keeping organization data separate from personal notes."
+  },
+  {
+    "type": "fixed",
+    "text": "Improved chip contrast, dropdown controls, and narrow-screen text scaling across organization screens."
+  }
+]
