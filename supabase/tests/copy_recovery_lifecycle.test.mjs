@@ -211,6 +211,11 @@ function createPGliteAdmin(ctx, hooks = {}) {
       params: (a) => [a.p_limit],
       multiRow: true,
     },
+    list_organization_room_media_cleanup: {
+      sql: 'SELECT path FROM public.list_organization_room_media_cleanup($1)',
+      params: (a) => [a.p_limit],
+      multiRow: true,
+    },
     cleanup_ephemeral_rows: {
       sql: 'SELECT public.cleanup_ephemeral_rows() AS v',
       params: () => [],

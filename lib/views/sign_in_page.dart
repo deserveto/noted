@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_routes.dart';
 import '../utils/note_links.dart';
+import '../utils/organization_links.dart';
 import '../utils/validators.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/custom_button.dart';
@@ -112,11 +113,11 @@ class _SignInPageState extends State<SignInPage> {
                                               height: 44,
                                               child: TextButton(
                                                 onPressed: () {
-                                                  final targetEmail = (auth
-                                                              .pendingVerificationEmail ??
-                                                          _email.text)
-                                                      .trim()
-                                                      .toLowerCase();
+                                                  final targetEmail =
+                                                      (auth.pendingVerificationEmail ??
+                                                              _email.text)
+                                                          .trim()
+                                                          .toLowerCase();
                                                   if (targetEmail.isEmpty) {
                                                     return;
                                                   }
@@ -180,7 +181,9 @@ class _SignInPageState extends State<SignInPage> {
     Navigator.popUntil(
         context,
         (route) =>
-            route.isFirst || noteIdFromLink(route.settings.name ?? '') != null);
+            route.isFirst ||
+            noteIdFromLink(route.settings.name ?? '') != null ||
+            isOrganizationInviteRoute(route.settings.name));
   }
 
   Future<void> _resetPassword() async {

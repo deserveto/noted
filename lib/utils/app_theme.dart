@@ -149,8 +149,11 @@ class AppTheme {
             checkmarkColor: bg,
             side: BorderSide(color: border),
             shape: const StadiumBorder(),
-            labelStyle:
-                TextStyle(fontFamily: 'DM Sans', color: muted, fontSize: 13),
+            labelStyle: TextStyle(
+                fontFamily: 'DM Sans',
+                color: WidgetStateColor.resolveWith((states) =>
+                    states.contains(WidgetState.selected) ? bg : muted),
+                fontSize: 13),
             secondaryLabelStyle: TextStyle(
                 fontFamily: 'DM Sans',
                 color: bg,
@@ -169,28 +172,11 @@ class AppTheme {
                     ? FontWeight.w600
                     : FontWeight.w500,
                 color: s.contains(WidgetState.selected) ? text : muted))),
-        bottomSheetTheme: BottomSheetThemeData(
-            backgroundColor: bg,
-            surfaceTintColor: Colors.transparent,
-            showDragHandle: true,
-            dragHandleColor: border,
-            shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
-        dialogTheme: DialogThemeData(
-            backgroundColor: surface,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20))),
+        bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent, showDragHandle: true, dragHandleColor: border, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
+        dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
         dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
-        textSelectionTheme: TextSelectionThemeData(
-            cursorColor: sage,
-            selectionHandleColor: sage,
-            selectionColor: sage.withValues(alpha: .25)),
-        snackBarTheme: SnackBarThemeData(
-            backgroundColor: text,
-            behavior: SnackBarBehavior.floating,
-            contentTextStyle: TextStyle(color: bg, fontFamily: 'DM Sans'),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+        textSelectionTheme: TextSelectionThemeData(cursorColor: sage, selectionHandleColor: sage, selectionColor: sage.withValues(alpha: .25)),
+        snackBarTheme: SnackBarThemeData(backgroundColor: text, behavior: SnackBarBehavior.floating, contentTextStyle: TextStyle(color: bg, fontFamily: 'DM Sans'), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
         progressIndicatorTheme: ProgressIndicatorThemeData(color: sage),
         checkboxTheme: CheckboxThemeData(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),

@@ -354,6 +354,7 @@ test('private storage buckets (`public = false`) and storage.objects RLS for ava
     { id: 'app-releases', public: false },
     { id: 'avatars', public: false },
     { id: 'note-media', public: false },
+    { id: 'room-media', public: false },
   ]);
 
   await ctx.asUser(OWNER, (tx) =>

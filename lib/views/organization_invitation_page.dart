@@ -1,0 +1,428 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/organization_membership.dart';
+import '../repositories/organization_repository.dart';
+import '../utils/app_routes.dart';
+import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
+import '../widgets/reference_icon.dart';
+import 'organization_hierarchy_page.dart';
+import 'organization_workspaces_page.dart';
+
+class OrganizationInvitationPage extends StatefulWidget {
+  const OrganizationInvitationPage({
+    super.key,
+    required this.token,
+    this.repository,
+  });
+
+  final String token;
+  final OrganizationRepository? repository;
+
+  @override
+  State<OrganizationInvitationPage> createState() =>
+      _OrganizationInvitationPageState();
+}
+
+class _OrganizationInvitationPageState
+    extends State<OrganizationInvitationPage> {
+  late final OrganizationRepository _repository =
+      widget.repository ?? OrganizationRepository();
+  String? _loadedUid;
+  Future<OrganizationInvitationPreview>? _preview;
+  bool _submitting = false;
+
+  void _reload(String uid) {
+    _loadedUid = uid;
+    _preview = _repository.previewInvitation(widget.token);
+    _preview!.ignore();
+  }
+
+  Future<void> _respond(
+    OrganizationInvitationPreview? preview, {
+    required bool accept,
+  }) async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await _repository.respondToInvitation(widget.token, accept: accept);
+      if (!mounted) return;
+      notedToast(
+        context,
+        accept ? 'Invitation accepted.' : 'Invitation declined.',
+      );
+      if (accept && preview != null) {
+        final Widget destination;
+        if (preview.channelId != null) {
+          destination = OrganizationHierarchyPage(
+            repository: _repository,
+            organizationId: preview.organizationId,
+            organizationName: preview.organizationName,
+            channelId: preview.channelId,
+            channelName: preview.channelName,
+            roomId: preview.roomId,
+          );
+        } else {
+          destination = OrganizationWorkspacesPage(
+            repository: _repository,
+            organizationId: preview.organizationId,
+          );
+        }
+        await Navigator.of(context).pushReplacement<void, void>(
+          MaterialPageRoute(builder: (_) => destination),
+        );
+        return;
+      }
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop(true);
+      } else {
+        await navigator.pushNamedAndRemoveUntil(
+          AppRoutes.main,
+          (route) => false,
+        );
+      }
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.code) {
+        'P8701' =>
+          'Your current role differs from this invitation. Ask a manager to adjust your role first.',
+        '42501' =>
+          'This invitation is unavailable. Check that you are signed in with the invited verified email.',
+        _ => 'Could not complete your response. Try again.',
+      };
+      notedToast(context, message);
+      if (_loadedUid != null) {
+        setState(() => _reload(_loadedUid!));
+      }
+    } catch (_) {
+      if (mounted) {
+        notedToast(context, 'Could not complete your response. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  String _roleLabel(String raw) => switch (raw) {
+        'owner' => 'Owner',
+        'admin' => 'Admin',
+        'manager' => 'Manager',
+        'member' => 'Member',
+        'viewer' => 'Viewer',
+        _ => raw,
+      };
+
+  String _roleSummary(String role, String scopeKind) => switch (role) {
+        'admin' =>
+          'Manage channels, rooms, and organization members (except owners and other admins).',
+        'manager' => scopeKind == 'channel'
+            ? 'Manage this channel, its rooms, notes, tasks, and member access.'
+            : 'Manage this room, its notes, tasks, assignments, and room access.',
+        'member' => scopeKind == 'organization'
+            ? 'Belong to this organization and work in channels and rooms granted to you.'
+            : 'Create and edit shared notes and tasks in this $scopeKind.',
+        'viewer' =>
+          'Read shared notes, tasks, and progress in the areas granted to you.',
+        _ => 'Access this organization workspace.',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthViewModel>();
+    if (auth.isInitializing) {
+      return const Scaffold(
+        body: Center(
+          child:
+              CircularProgressIndicator(semanticsLabel: 'Opening invitation'),
+        ),
+      );
+    }
+
+    if (!auth.isAuthenticated) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Invitation')),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 700),
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  const PageHeading(
+                    title: 'Organization invitation',
+                    metadata: 'Verification required',
+                  ),
+                  const SizedBox(height: 16),
+                  SurfacePanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sign in with the invited email address to review this invitation.',
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Organization details stay hidden until your verified account is signed in.',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontSize: 13,
+                                  ),
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () => Navigator.of(context)
+                                .pushNamed(AppRoutes.signIn),
+                            child: const Text('Sign in'),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context)
+                                .pushNamed(AppRoutes.signUp),
+                            child: const Text('Create account'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final uid = auth.user?.uid ?? _repository.userId ?? '';
+    if (_loadedUid != uid || _preview == null) {
+      _reload(uid);
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Invitation')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: FutureBuilder<OrganizationInvitationPreview>(
+              future: _preview,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: 'Checking invitation',
+                    ),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return _buildUnavailable(context, snapshot.error, uid);
+                }
+                return _buildPreview(context, snapshot.data!, auth.user?.email);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnavailable(BuildContext context, Object? error, String uid) {
+    final isPermission = error is PostgrestException && error.code == '42501';
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        const PageHeading(title: 'Invitation unavailable'),
+        const SizedBox(height: 16),
+        SurfacePanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OrgNoticeBanner(
+                icon: 'lock',
+                message: isPermission
+                    ? 'This invitation is unavailable. It may have expired, been revoked, already been used, or been sent to a different verified email address.'
+                    : 'Could not verify this invitation right now. Check your connection and try again.',
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  if (!isPermission)
+                    FilledButton(
+                      onPressed: () => setState(() => _reload(uid)),
+                      child: const Text('Retry'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () {
+                      final navigator = Navigator.of(context);
+                      if (navigator.canPop()) {
+                        navigator.pop();
+                      } else {
+                        navigator.pushReplacementNamed(AppRoutes.main);
+                      }
+                    },
+                    child: const Text('Back to Noted'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPreview(
+    BuildContext context,
+    OrganizationInvitationPreview preview,
+    String? accountEmail,
+  ) {
+    final theme = Theme.of(context);
+    final scopeBreadcrumb = [
+      if (preview.channelName != null) preview.channelName!,
+      if (preview.roomName != null) preview.roomName!,
+    ];
+    final scopeLabel = switch (preview.scopeKind) {
+      'room' => 'Room access',
+      'channel' => 'Channel access',
+      _ => 'Organization access',
+    };
+    final expiresText = preview.expiresAt == null
+        ? 'Expires in 7 days'
+        : 'Expires ${MaterialLocalizations.of(context).formatMediumDate(preview.expiresAt!)}';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PageHeading(
+            title: preview.organizationName,
+            metadata: 'Organization invitation',
+          ),
+          const SizedBox(height: 16),
+          SurfacePanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    OrgRolePill(_roleLabel(preview.role), accent: true),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        scopeLabel,
+                        style:
+                            theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+                if (scopeBreadcrumb.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    scopeBreadcrumb.join(' / '),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  _roleSummary(preview.role, preview.scopeKind),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const Divider(height: 24),
+                Row(
+                  children: [
+                    const ReferenceIcon('people', size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Invited by ${preview.inviterName}',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const ReferenceIcon('clock', size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        expiresText,
+                        style:
+                            theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+                if (accountEmail != null && accountEmail.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const ReferenceIcon('mail', size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Signed in as $accountEmail',
+                          style:
+                              theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (preview.roleConflict) ...[
+            const SizedBox(height: 14),
+            OrgNoticeBanner(
+              icon: 'lock',
+              danger: true,
+              message:
+                  'You already have ${_roleLabel(preview.currentRole ?? '')} access here, which conflicts with ${_roleLabel(preview.role)}. Ask a manager to update your role, or decline this invitation.',
+            ),
+          ] else if (preview.alreadyGranted) ...[
+            const SizedBox(height: 14),
+            OrgNoticeBanner(
+              icon: 'check',
+              message:
+                  'You already have ${_roleLabel(preview.role)} access here. Accepting closes this invitation while keeping your existing access.',
+            ),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _submitting || preview.roleConflict
+                  ? null
+                  : () => _respond(preview, accept: true),
+              child: Text(_submitting ? 'Responding…' : 'Accept invitation'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed:
+                  _submitting ? null : () => _respond(preview, accept: false),
+              child: const Text('Decline'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

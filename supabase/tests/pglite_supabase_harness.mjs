@@ -14,7 +14,7 @@ const migrationsDir = path.resolve(__dirname, '..', 'migrations');
  * Creates an in-memory PostgreSQL instance simulating Supabase's `auth` and
  * `storage` schemas + JWT session claims, then runs all production migrations.
  */
-export async function createSupabaseTestDb() {
+export async function createSupabaseTestDb({ beforeMigration } = {}) {
   const db = new PGlite();
 
   await db.exec(`
@@ -38,6 +38,7 @@ export async function createSupabaseTestDb() {
     CREATE TABLE IF NOT EXISTS auth.users (
       id UUID PRIMARY KEY,
       email TEXT UNIQUE,
+      email_confirmed_at TIMESTAMPTZ,
       encrypted_password TEXT,
       raw_user_meta_data JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -107,6 +108,7 @@ export async function createSupabaseTestDb() {
     .sort();
 
   for (const file of files) {
+    await beforeMigration?.(db, file);
     const sql = await fs.readFile(path.join(migrationsDir, file), 'utf8');
     await db.exec(sql);
   }

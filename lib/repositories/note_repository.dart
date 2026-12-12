@@ -9,11 +9,12 @@ import '../services/offline_note_store.dart';
 import '../services/supabase_service.dart';
 import '../utils/note_draft_reconciliation.dart';
 import 'library_sync.dart';
+import 'note_editor_store.dart';
 import 'paginated_query.dart';
 
 export '../utils/note_draft_reconciliation.dart' show NoteConflictException;
 
-class NoteRepository {
+class NoteRepository implements NoteEditorStore {
   NoteRepository({
     SupabaseClient? client,
     OfflineNoteStore? offlineStore,
@@ -397,6 +398,7 @@ class NoteRepository {
     await createNote(note);
   }
 
+  @override
   Future<String> createNote(NoteModel note) async {
     final assignedId = note.noteId.isNotEmpty ? note.noteId : _randomId();
     final now = DateTime.now();
@@ -507,6 +509,7 @@ class NoteRepository {
   /// Rebases local document operations onto the latest committed document via
   /// atomic revision-checked CAS RPC (`commit_note_revision`). Concurrent
   /// metadata conflicts throw `NoteConflictException` for user review.
+  @override
   Future<NoteModel> saveCollaborative(NoteModel local, NoteModel base) async {
     if (local.noteId != base.noteId || local.noteId.isEmpty) {
       throw ArgumentError('A saved note and matching base are required.');
@@ -570,6 +573,7 @@ class NoteRepository {
     }
   }
 
+  @override
   Future<void> deleteNote(String noteId) async {
     final uid = _maybeClient?.auth.currentUser?.id ?? '';
     if (uid.isEmpty || noteId.isEmpty) {
@@ -630,6 +634,7 @@ class NoteRepository {
     });
   }
 
+  @override
   Future<void> restoreNote(String noteId) async {
     final uid = _maybeClient?.auth.currentUser?.id ?? '';
     if (uid.isEmpty || noteId.isEmpty) {
@@ -870,6 +875,7 @@ class NoteRepository {
     return model.copyWith(isFavorite: fav != null);
   }
 
+  @override
   Stream<NoteModel?> watchNote(String noteId) => _watchNote(noteId);
 
   /// Pending invitations require current server authorization, including media.

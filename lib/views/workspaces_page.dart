@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../models/workspace_model.dart';
 import '../repositories/workspace_repository.dart';
+import 'organization_workspaces_page.dart';
 
 Future<String?> pickWorkspace(BuildContext context, {String? noteId}) async {
   try {
@@ -134,6 +136,13 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Workspaces'), actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+                builder: (_) => const OrganizationWorkspacesPage()),
+          ),
+          child: const Text('Organizations'),
+        ),
         IconButton(
             tooltip: 'New workspace',
             onPressed: _edit,
@@ -156,25 +165,62 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                           child: CircularProgressIndicator(
                               semanticsLabel: 'Loading workspaces'));
                     }
-                    return ListView(children: [
-                      const ListTile(
-                          title: Text('Default'),
-                          subtitle: Text('Notes without another workspace')),
-                      for (final item in snapshot.data!)
-                        ListTile(
-                            title: Text(item.name),
-                            trailing: PopupMenuButton<String>(
-                                onSelected: (action) => action == 'rename'
-                                    ? _edit(item)
-                                    : _delete(item),
-                                itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                          value: 'rename',
-                                          child: Text('Rename')),
-                                      PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('Delete'))
-                                    ]))
-                    ]);
+                    return ListView(
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                        const PageHeading(
+                          title: 'Personal workspaces',
+                          metadata: 'Private to your account',
+                        ),
+                        const SizedBox(height: 16),
+                        OrgSectionCard(
+                          children: [
+                            const OrgNavTile(
+                              title: 'Default',
+                              subtitle: 'Notes without another workspace',
+                              leading: ReferenceIcon('notes'),
+                            ),
+                            for (final item in snapshot.data!)
+                              OrgNavTile(
+                                title: item.name,
+                                leading: const ReferenceIcon('layers'),
+                                trailing: PopupMenuButton<String>(
+                                  tooltip: 'Manage ${item.name}',
+                                  onSelected: (action) => action == 'rename'
+                                      ? _edit(item)
+                                      : _delete(item),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'rename',
+                                      child: Text('Rename'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Delete'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SectionHeader('Shared spaces'),
+                        OrgSectionCard(
+                          children: [
+                            OrgNavTile(
+                              leading: const ReferenceIcon('people'),
+                              title: 'Organizations',
+                              subtitle:
+                                  'Collaborate in organization channels, rooms and tasks',
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const OrganizationWorkspacesPage(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
                   }))));
 }

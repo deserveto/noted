@@ -11,8 +11,10 @@ import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../widgets/note_card.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/empty_state.dart';
+import 'organization_workspaces_page.dart';
 
 class ConnectionsPage extends StatefulWidget {
   const ConnectionsPage({super.key, this.active = true});
@@ -350,6 +352,22 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                           ])))
               ],
               if (uid.isNotEmpty) _EmailInvitations(uid: uid),
+              const SectionHeader('Organizations'),
+              OrgSectionCard(
+                children: [
+                  OrgNavTile(
+                    leading: const ReferenceIcon('people'),
+                    title: 'Organization workspaces',
+                    subtitle:
+                        'Open shared team channels, rooms, notes and tasks',
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const OrganizationWorkspacesPage(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ]));
   }
 }

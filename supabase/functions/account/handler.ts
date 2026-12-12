@@ -67,6 +67,12 @@ export function createSupabaseAccountStore(admin: any): AccountStore {
     },
     async beginAccountDeletion(uid) {
       const { data, error } = await admin.rpc('audit_begin_account_deletion', { p_user_id: uid });
+      if (error?.code === 'P8501') {
+        throw new AppError(
+          'failed-precondition',
+          'Transfer ownership or delete your organizations before deleting your account.',
+        );
+      }
       if (error || !data || typeof data.pendingCopies !== 'number') throw new AppError('internal', error?.message ?? 'Invalid account deletion state.');
       return data.pendingCopies;
     },

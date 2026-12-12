@@ -1,0 +1,467 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/note_model.dart';
+import '../repositories/organization_repository.dart';
+import '../repositories/room_note_repository.dart';
+import '../services/organization_realtime.dart';
+import '../utils/app_colors.dart';
+import '../utils/markdown_formatter.dart';
+import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/noted_ui.dart';
+import '../widgets/organization_ui.dart';
+import '../widgets/reference_icon.dart';
+import 'add_edit_note_page.dart';
+
+enum _RoomNoteSort { updated, title, created }
+
+typedef _RoomNotesData = ({
+  List<NoteModel> notes,
+  Map<String, String> authors,
+});
+
+class RoomNotesPage extends StatefulWidget {
+  const RoomNotesPage({
+    super.key,
+    required this.roomId,
+    this.organizationId,
+    this.roomName,
+    this.roomLabel,
+  });
+
+  final String roomId;
+  final String? organizationId;
+  final String? roomName;
+  final String? roomLabel;
+
+  @override
+  State<RoomNotesPage> createState() => _RoomNotesPageState();
+}
+
+class _RoomNotesPageState extends State<RoomNotesPage>
+    with WidgetsBindingObserver {
+  late final _repository = RoomNoteRepository(widget.roomId);
+  final _search = TextEditingController();
+  late Future<_RoomNotesData> _notes;
+  String? _category;
+  String _query = '';
+  _RoomNoteSort _sort = _RoomNoteSort.updated;
+  bool _opening = false;
+  Timer? _refreshTimer;
+  OrganizationRealtimeSubscription? _realtime;
+  int _loadGen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _realtime = OrganizationRealtimeSubscription(
+      channelName: 'room-notes-${widget.roomId}',
+      watches: [
+        (
+          table: 'organization_room_notes',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+        (
+          table: 'organization_room_members',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+      ],
+      onInvalidate: () {
+        if (mounted &&
+            !_opening &&
+            _repository.sameAccount &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(_refresh);
+        }
+      },
+    );
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!_opening &&
+          _repository.sameAccount &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        setState(_refresh);
+      }
+    });
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _search.dispose();
+    unawaited(_realtime?.dispose());
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(_refresh);
+  }
+
+  void _refresh() {
+    final gen = ++_loadGen;
+    _notes = _load().then((value) {
+      if (gen != _loadGen) throw StateError('Stale refresh');
+      return value;
+    });
+    _notes.ignore();
+  }
+
+  Future<_RoomNotesData> _load() async {
+    final notes = await _repository.list();
+    var authors = const <String, String>{};
+    final orgId = widget.organizationId;
+    if (orgId != null && notes.any((n) => n.userId.isNotEmpty)) {
+      try {
+        final members = await OrganizationRepository().members(orgId);
+        authors = {for (final m in members) m.userId: m.name};
+      } catch (_) {
+        authors = const <String, String>{};
+      }
+    }
+    return (notes: notes, authors: authors);
+  }
+
+  Future<void> _open(String? id) async {
+    if (_opening || !_repository.sameAccount) return;
+    setState(() => _opening = true);
+    final editor = RoomNoteRepository(widget.roomId);
+    final uid = context.read<AuthViewModel>().user?.uid ?? '';
+    try {
+      final NoteModel? note;
+      if (id == null) {
+        await editor.refreshRole();
+        if (!editor.canEdit) throw StateError('Room is read-only.');
+        note = NoteModel.empty(uid).copyWith(category: 'General');
+      } else {
+        note = await editor.find(id);
+        if (note == null) throw StateError('Note is unavailable.');
+      }
+      if (!mounted || !editor.sameAccount) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => AddEditNotePage(
+          note: note,
+          roomNotes: editor,
+          roomLabel: widget.roomLabel ?? widget.roomName,
+          organizationId: widget.organizationId,
+        ),
+      ));
+    } catch (_) {
+      if (mounted) notedToast(context, 'This room note is unavailable.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _opening = false;
+          _refresh();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<AuthViewModel>();
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Room notes'),
+        actions: [
+          if (_repository.canEdit)
+            IconButton(
+              tooltip: 'New room note',
+              onPressed: _opening ? null : () => _open(null),
+              icon: const ReferenceIcon('plus'),
+            ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: !_repository.sameAccount
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Sign in to view room notes.'),
+                )
+              : FutureBuilder<_RoomNotesData>(
+                  future: _notes,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: NoteSkeleton(),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: InlineError('Couldn’t load notes in this room.',
+                            onRetry: () => setState(_refresh)),
+                      );
+                    }
+                    final data = snapshot.data!;
+                    final notes = data.notes;
+                    final categories = notes
+                        .map((note) => note.category)
+                        .toSet()
+                        .toList()
+                      ..sort();
+                    final selected =
+                        categories.contains(_category) ? _category : null;
+                    final q = _query.trim().toLowerCase();
+                    final filtered = notes.where((note) {
+                      if (selected != null && note.category != selected) {
+                        return false;
+                      }
+                      if (q.isEmpty) return true;
+                      return note.title.toLowerCase().contains(q) ||
+                          note.category.toLowerCase().contains(q) ||
+                          MarkdownFormatter.toPlainText(note.content)
+                              .toLowerCase()
+                              .contains(q);
+                    }).toList();
+                    filtered.sort((a, b) => switch (_sort) {
+                          _RoomNoteSort.updated =>
+                            b.updatedAt.compareTo(a.updatedAt),
+                          _RoomNoteSort.created =>
+                            b.createdAt.compareTo(a.createdAt),
+                          _RoomNoteSort.title => a.title
+                              .toLowerCase()
+                              .compareTo(b.title.toLowerCase()),
+                        });
+
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        setState(_refresh);
+                        try {
+                          await _notes;
+                        } catch (_) {
+                          // The builder presents the load error.
+                        }
+                      },
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(24),
+                        children: [
+                          if (widget.roomLabel != null &&
+                              widget.roomLabel!.trim().isNotEmpty)
+                            OrgBreadcrumb([widget.roomLabel!]),
+                          PageHeading(
+                            title: widget.roomName ?? 'Room notes',
+                            metadata: pluralize(notes.length, 'note'),
+                          ),
+                          if (!_repository.canEdit) ...[
+                            const SizedBox(height: 12),
+                            const OrgNoticeBanner(
+                              icon: 'eye',
+                              message:
+                                  'View-only access. You can read notes in this room.',
+                            ),
+                          ],
+                          if (_repository.canEdit) ...[
+                            const SizedBox(height: 16),
+                            OrgSectionCard(
+                              children: [
+                                OrgNavTile(
+                                  leading: const ReferenceIcon('plus'),
+                                  title: 'New room note',
+                                  subtitle: 'Shared with everyone in this room',
+                                  onTap: _opening ? null : () => _open(null),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (notes.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _search,
+                                    onChanged: (v) =>
+                                        setState(() => _query = v),
+                                    decoration: InputDecoration(
+                                      labelText: 'Search room notes',
+                                      prefixIcon: const Padding(
+                                        padding: EdgeInsets.all(14),
+                                        child:
+                                            ReferenceIcon('search', size: 18),
+                                      ),
+                                      suffixIcon: _query.isNotEmpty
+                                          ? IconButton(
+                                              tooltip: 'Clear search',
+                                              onPressed: () {
+                                                _search.clear();
+                                                setState(() => _query = '');
+                                              },
+                                              icon: const ReferenceIcon('x',
+                                                  size: 16),
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                PopupMenuButton<_RoomNoteSort>(
+                                  tooltip: 'Sort room notes',
+                                  initialValue: _sort,
+                                  onSelected: (v) => setState(() => _sort = v),
+                                  icon: const ReferenceIcon('sort'),
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: _RoomNoteSort.updated,
+                                      child: Text('Last edited'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: _RoomNoteSort.title,
+                                      child: Text('Title A to Z'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: _RoomNoteSort.created,
+                                      child: Text('Date created'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (categories.length > 1) ...[
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilterChip(
+                                    label: const Text('All categories'),
+                                    selected: selected == null,
+                                    onSelected: (_) =>
+                                        setState(() => _category = null)),
+                                for (final category in categories)
+                                  FilterChip(
+                                      label: Text(category),
+                                      selected: selected == category,
+                                      onSelected: (_) =>
+                                          setState(() => _category = category)),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          if (notes.isEmpty)
+                            EmptyState(
+                              title: 'No room notes yet',
+                              message: _repository.canEdit
+                                  ? 'Create a shared note to collaborate with your room.'
+                                  : 'Notes shared in this room will appear here.',
+                              actionLabel:
+                                  _repository.canEdit ? 'New room note' : null,
+                              onAction: _opening || !_repository.canEdit
+                                  ? null
+                                  : () => _open(null),
+                            )
+                          else if (filtered.isEmpty)
+                            EmptyState(
+                              title: 'No matching notes',
+                              message:
+                                  'Try a different search or category filter.',
+                              actionLabel: 'Clear filters',
+                              onAction: () {
+                                _search.clear();
+                                setState(() {
+                                  _query = '';
+                                  _category = null;
+                                });
+                              },
+                            )
+                          else
+                            for (final note in filtered)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Material(
+                                  color: AppColors.noteColor(
+                                      theme.brightness, note.color),
+                                  borderRadius: BorderRadius.circular(16),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: _opening
+                                        ? null
+                                        : () => _open(note.noteId),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  note.category.toUpperCase(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: 0.88,
+                                                    color: theme
+                                                        .colorScheme.onSurface
+                                                        .withValues(
+                                                            alpha: 0.78),
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                relativeTime(note.updatedAt),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: theme
+                                                      .colorScheme.onSurface
+                                                      .withValues(alpha: 0.78),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            note.title.trim().isEmpty
+                                                ? 'Untitled'
+                                                : note.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleMedium,
+                                          ),
+                                          if (data.authors[note.userId] !=
+                                              null) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'By ${data.authors[note.userId]}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: theme
+                                                    .colorScheme.onSurface
+                                                    .withValues(alpha: 0.75),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}

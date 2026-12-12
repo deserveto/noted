@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb
 import '../models/user_model.dart';
 import '../services/media_url_resolver.dart';
 import '../services/offline_note_store.dart';
+import '../services/room_draft_store.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_cache_store.dart';
 
@@ -230,7 +231,13 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
+    final uid = _maybeClient?.auth.currentUser?.id;
     MediaUrlResolver.clearCache();
+    if (uid != null && uid.isNotEmpty) {
+      await const RoomDraftStore().clearUser(uid);
+    } else {
+      await const RoomDraftStore().clearAll();
+    }
     final client = _maybeClient;
     if (client != null) {
       await client.auth.signOut();
@@ -384,6 +391,7 @@ class AuthRepository {
     if (uid.isNotEmpty) {
       await const OfflineNoteStore().clearUser(uid);
       await const WorkspaceCacheStore().clearUser(uid);
+      await const RoomDraftStore().clearUser(uid);
     }
     if (_client.auth.currentUser?.id == uid) {
       MediaUrlResolver.clearCache();
@@ -440,8 +448,7 @@ class AuthRepository {
   static bool _isEmailNotConfirmed(sb.AuthException error) {
     final msg = error.message.toLowerCase();
     final code = (error.code ?? '').toLowerCase();
-    return code == 'email_not_confirmed' ||
-        msg.contains('email not confirmed');
+    return code == 'email_not_confirmed' || msg.contains('email not confirmed');
   }
 
   static String _mapSupabaseAuthError(sb.AuthException error) {
