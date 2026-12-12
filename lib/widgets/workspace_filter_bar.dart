@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/workspace_model.dart';
 import '../viewmodels/note_viewmodel.dart';
+import '../views/organization_workspaces_page.dart';
 import '../views/workspaces_page.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
@@ -198,6 +199,23 @@ class WorkspaceFilterBar extends StatelessWidget {
                 await navigator.push(
                   MaterialPageRoute<void>(
                     builder: (_) => const WorkspacesPage(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const ReferenceIcon('people'),
+              title: const Text('Organizations'),
+              subtitle:
+                  const Text('Shared team workspaces, channels and tasks'),
+              trailing: const ReferenceIcon('next', size: 16),
+              onTap: () async {
+                final navigator = Navigator.of(context);
+                Navigator.pop(context);
+                await navigator.push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const OrganizationWorkspacesPage(),
                   ),
                 );
               },

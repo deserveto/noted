@@ -14,7 +14,9 @@ import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/main_shell.dart';
 import 'views/note_link_page.dart';
+import 'views/organization_invitation_page.dart';
 import 'utils/note_links.dart';
+import 'utils/organization_links.dart';
 import 'views/settings_page.dart';
 import 'views/sign_in_page.dart';
 import 'views/sign_up_page.dart';
@@ -117,7 +119,15 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
                     child: child!)));
       },
       onGenerateRoute: (settings) {
-        final id = noteIdFromLink(settings.name ?? '');
+        final rawRoute = settings.name ?? '';
+        final inviteToken = organizationInviteTokenFromLink(rawRoute);
+        if (inviteToken != null) {
+          return MaterialPageRoute<void>(
+            settings: const RouteSettings(name: organizationInviteRouteName),
+            builder: (_) => OrganizationInvitationPage(token: inviteToken),
+          );
+        }
+        final id = noteIdFromLink(rawRoute);
         if (id == null) return null;
         return MaterialPageRoute<void>(
             settings: settings, builder: (_) => NoteLinkPage(noteId: id));

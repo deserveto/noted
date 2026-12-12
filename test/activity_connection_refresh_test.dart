@@ -176,13 +176,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late _HttpOnlyClient client;
+  late Future<http.Response> Function(http.Request) handleActivityRequest;
   late _RecordingConnections connections;
   late _NoNotes notes;
   var openedConnections = false;
 
   setUp(() async {
     openedConnections = false;
-    client = _HttpOnlyClient(MockClient(_handleActivityRequest));
+    handleActivityRequest = _handleActivityRequest;
+    client = _HttpOnlyClient(
+        MockClient((request) => handleActivityRequest(request)));
     await _setSession(client);
     SupabaseService.setTestClient(client);
     connections = _RecordingConnections();
@@ -248,6 +251,44 @@ void main() {
     expect(find.text('Alex'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
     expect(find.byTooltip('Decline Alex'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a stale organization notification cannot open its former destination',
+      (tester) async {
+    var validated = 0;
+    handleActivityRequest = (request) async {
+      if (request.url.path.endsWith('/notifications')) {
+        return _reply(request, [
+          {
+            'id': 'task-activity',
+            'type': 'organization',
+            'organization_event': 'task_assigned',
+            'title': 'Task assigned to you',
+            'body': 'An old activity row',
+            'actor_name': 'Alex Smith',
+            'read': true,
+          }
+        ]);
+      }
+      expect(
+          request.url.path, '/rest/v1/rpc/organization_activity_destination');
+      expect(jsonDecode(request.body), {'p_id': 'task-activity'});
+      validated++;
+      return _reply(request, null);
+    };
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: ActivitySheet(uid: _recipient)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Alex Smith'), findsOneWidget);
+    await tester.tap(find.text('Task assigned to you'));
+    await tester.pumpAndSettle();
+    expect(validated, 1);
+    expect(find.text('This organization activity is no longer available.'),
+        findsOneWidget);
+    expect(find.text('Task assigned to you'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('entering Connections directly refreshes missed requests',

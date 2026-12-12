@@ -39,6 +39,7 @@ export interface RecapCandidateUser {
 export interface ScheduledMaintenanceStore {
   listPendingEmailNotifications(limit: number, offset: number): Promise<QueuedNotificationRow[]>;
   markNotificationEmailDispatched(id: string): Promise<void>;
+  organizationActivityEmail(id: string): Promise<string | null>;
   getRecipientContext(uid: string): Promise<{
     email: string;
     preferences: Record<string, unknown>;
@@ -62,6 +63,7 @@ export interface ScheduledMaintenanceStore {
   listCopySweeps(limit: number): Promise<Array<{ note_id: string; user_id: string }>>;
   recordCopySweep(noteId: string): Promise<void>;
   cleanupEphemeralRows(): Promise<void>;
+  cleanupOrganizationRoomMedia?(storage: StorageAdmin): Promise<void>;
 }
 
 export interface ScheduledMaintenanceDeps {
@@ -78,10 +80,36 @@ export function createSupabaseScheduledMaintenanceStore(
 ): ScheduledMaintenanceStore {
   const copyLifecycle = createSupabaseCopyLifecycleStore(admin);
   return {
+    async cleanupOrganizationRoomMedia(storage) {
+      const candidates = await admin.rpc('list_organization_room_media_cleanup', { p_limit: 30 });
+      if (candidates.error) throw new AppError('unavailable', 'Could not list detached room attachments.');
+      let failed = false;
+      for (const { path } of candidates.data ?? []) {
+        const claim = await admin.rpc('claim_organization_room_media_cleanup', { p_path: path });
+        if (claim.error) {
+          failed = true;
+          continue;
+        }
+        if (claim.data !== true) continue;
+        const deletion = await storage.from('room-media').remove([path]);
+        if (deletion.error) {
+          failed = true;
+          continue;
+        }
+        const finish = await admin.rpc('finish_organization_room_media_cleanup', { p_path: path });
+        if (finish.error) failed = true;
+      }
+      if (failed) throw new AppError('unavailable', 'Some detached room attachments could not be cleaned up.');
+    },
     async listPendingEmailNotifications(limit, _offset) {
       const { data, error } = await admin.rpc('audit_take_email_batch', { p_limit: limit });
       if (error || !data) throw new AppError('internal', error?.message ?? 'Notification query failed.');
       return data as QueuedNotificationRow[];
+    },
+    async organizationActivityEmail(id) {
+      const { data, error } = await admin.rpc('organization_activity_email_address', { p_id: id });
+      if (error) throw new AppError('unavailable', 'Could not check organization activity delivery.');
+      return typeof data === 'string' && data.trim() ? data : null;
     },
     async markNotificationEmailDispatched(id) {
       const { error } = await admin.from('notifications')
@@ -205,8 +233,16 @@ export async function handleScheduledMaintenanceRequest(
           visited.add(notif.id);
           examined++;
           const ctx = await deps.store.getRecipientContext(notif.user_id);
+          const recipient = notif.type === 'organization'
+            ? await deps.store.organizationActivityEmail(notif.id)
+            : ctx?.email;
+          if (notif.type === 'organization' && !recipient) {
+            await deps.store.markNotificationEmailDispatched(notif.id);
+            removed++;
+            continue;
+          }
           if (
-            ctx?.email &&
+            ctx && recipient &&
             isNotificationEmailEnabled(
               notif.type,
               ctx.preferences,
@@ -219,7 +255,7 @@ export async function handleScheduledMaintenanceRequest(
             const result = await sendResendEmail({
               fetchImpl: deps.fetchImpl,
               env: deps.env,
-              to: ctx.email,
+              to: recipient,
               subject: notif.title,
               html: buildNotificationEmailHtml({
                 title: notif.title,
@@ -236,7 +272,7 @@ export async function handleScheduledMaintenanceRequest(
             }
           } else if (ctx && ((notif.type === 'request' && ctx.preferences.nRequests === false) ||
             (notif.type === 'copy' && ctx.preferences.nCopies === false) ||
-            (notif.type === 'live' && ctx.preferences.nLive === false))) {
+            ((notif.type === 'live' || notif.type === 'organization') && ctx.preferences.nLive === false))) {
             await deps.store.markNotificationEmailDispatched(notif.id);
             removed++;
           }
@@ -299,6 +335,7 @@ export async function handleScheduledMaintenanceRequest(
 
       // 3. Cleanup expired presence & deduplication windows
       await deps.store.cleanupEphemeralRows();
+      await deps.store.cleanupOrganizationRoomMedia?.(deps.storage);
 
       return jsonResponse({ ok: true, emailsSent, recapsSent });
     }

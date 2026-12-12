@@ -92,7 +92,7 @@ export function isNotificationEmailEnabled(
       ? 'nRequests'
       : type === 'copy'
         ? 'nCopies'
-        : type === 'live'
+        : type === 'live' || type === 'organization'
           ? 'nLive'
           : null;
   if (!prefKey) return false;
