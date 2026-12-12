@@ -7,6 +7,7 @@ import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
+import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import 'organization_task_page.dart';
@@ -40,6 +41,8 @@ class _OrganizationChannelProgressPageState
   final _tasks = OrganizationTaskRepository();
   late Future<_Dashboard?> _snapshot;
   Timer? _timer;
+  OrganizationRealtimeSubscription? _realtime;
+  int _loadGen = 0;
   String? _room;
   String? _assignee;
   OrganizationTaskStatus? _status;
@@ -50,6 +53,33 @@ class _OrganizationChannelProgressPageState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
+    _realtime = OrganizationRealtimeSubscription(
+      channelName: 'channel-progress-${widget.channelId}',
+      watches: [
+        (
+          table: 'organization_tasks',
+          filterColumn: null,
+          filterValue: null,
+        ),
+        (
+          table: 'organization_rooms',
+          filterColumn: 'channel_id',
+          filterValue: widget.channelId,
+        ),
+        (
+          table: 'organization_channel_members',
+          filterColumn: 'channel_id',
+          filterValue: widget.channelId,
+        ),
+      ],
+      onInvalidate: () {
+        if (mounted &&
+            _tasks.sameAccount &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(_refresh);
+        }
+      },
+    );
     _timer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (_tasks.sameAccount && ModalRoute.of(context)?.isCurrent == true) {
         setState(_refresh);
@@ -68,11 +98,16 @@ class _OrganizationChannelProgressPageState
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_realtime?.dispose());
     super.dispose();
   }
 
   void _refresh() {
-    _snapshot = _load();
+    final gen = ++_loadGen;
+    _snapshot = _load().then((value) {
+      if (gen != _loadGen) throw StateError('Stale refresh');
+      return value;
+    });
     _snapshot.ignore();
   }
 

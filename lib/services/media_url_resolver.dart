@@ -60,6 +60,22 @@ class MediaUrlResolver {
     _scopes = Expando<_SigningScope>();
   }
 
+  /// Drops cached signed URLs for a single organization room immediately when
+  /// membership is revoked or the room is archived.
+  static void clearRoomMedia(String roomId, {SupabaseClient? clientOverride}) {
+    final cleanRoom = roomId.trim();
+    if (cleanRoom.isEmpty) return;
+    final signer = _signerOverride;
+    final client =
+        signer == null ? (clientOverride ?? SupabaseService.maybeClient) : null;
+    final scope = _signingScope(signer, client);
+    if (scope == null) return;
+    final prefix = '$cleanRoom/';
+    scope.cached.removeWhere(
+      (key, _) => key.$1 == roomMediaBucket && key.$2.startsWith(prefix),
+    );
+  }
+
   static _SigningScope? _signingScope(
     Future<String> Function(String, String)? signer,
     SupabaseClient? client,

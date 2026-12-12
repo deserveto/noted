@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show StorageException;
 
 import '../models/note_model.dart';
 import '../repositories/note_repository.dart';
@@ -15,6 +16,7 @@ import '../repositories/workspace_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/collaboration_service.dart';
 import '../services/media_url_resolver.dart';
+import '../services/room_draft_store.dart';
 import '../utils/app_colors.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/document_codec.dart';
@@ -32,7 +34,9 @@ import '../widgets/note_share_sheet.dart';
 import '../widgets/note_card.dart' show LiveAvatarStack;
 import '../widgets/live_metadata.dart';
 import '../repositories/profile_repository.dart';
-import '../widgets/noted_ui.dart' show notedSheet, notedUndoSnackBar;
+import '../widgets/noted_ui.dart'
+    show notedSheet, notedToast, notedUndoSnackBar, relativeTime;
+import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/inline_ai_popup.dart';
 import 'ai_page.dart';
@@ -46,6 +50,8 @@ class AddEditNotePage extends StatefulWidget {
       this.initialDate,
       this.repository,
       this.roomNotes,
+      this.roomLabel,
+      this.organizationId,
       this.attachmentService,
       this.pickImage,
       super.key});
@@ -53,6 +59,8 @@ class AddEditNotePage extends StatefulWidget {
   final DateTime? initialDate;
   final NoteRepository? repository;
   final RoomNoteRepository? roomNotes;
+  final String? roomLabel;
+  final String? organizationId;
   final AttachmentService? attachmentService;
   final NoteImagePicker? pickImage;
   @override
@@ -87,11 +95,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   String? _documentError;
   StreamSubscription<NoteModel?>? _subscription;
   Timer? _debounce;
+  Timer? _roomDraftTimer;
   Timer? _presenceTimer;
   NoteModel? _note;
   NoteModel? _baseNote;
   NoteModel? _pendingRemote;
   NoteModel? _conflict;
+  RoomNoteDraft? _recoveredDraft;
+  bool _checkedRecoveredDraft = false;
   bool _foreground = true;
   bool _presenceEnabled = true;
   bool _loadingText = false;
@@ -117,7 +128,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   bool get _editable =>
       !_deleting &&
       !_accessUnavailable &&
-      !_roomPollFailed &&
       (widget.roomNotes?.canEdit ?? (_note?.canEdit(_uid) ?? false));
   @override
   void initState() {
@@ -176,6 +186,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _presenceUserId = user?.uid ?? '';
     _loadText(_note!);
     if (_note!.noteId.isNotEmpty) _listen();
+    if (_isRoom && !_checkedRecoveredDraft) {
+      _checkedRecoveredDraft = true;
+      unawaited(_checkRecoveredRoomDraft());
+    }
   }
 
   void _loadText(NoteModel note) {
@@ -450,10 +464,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (remote == null || (_isRoom && !widget.roomNotes!.sameAccount)) {
         setState(() {
           _accessUnavailable = true;
-          if (_isRoom) _dropRoomDraft();
+          _recoveredDraft = null;
+          if (_isRoom) {
+            _dropRoomDraft();
+            MediaUrlResolver.clearRoomMedia(widget.roomNotes!.roomId);
+          }
           _error =
               'This note is no longer available. Your unsaved text is still here.';
         });
+        if (_isRoom) {
+          unawaited(_clearRoomDraft(noteId: _note?.noteId));
+        }
         return;
       }
       if (recovering) {
@@ -519,7 +540,130 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (_isRoom && _note?.noteId.isNotEmpty == true) _listen();
       _sendPresence();
     } else {
+      if (_isRoom && _dirty && _editable && widget.roomNotes!.sameAccount) {
+        unawaited(_persistRoomDraftNow());
+      }
       _leavePresence();
+    }
+  }
+
+  String _roomDraftNoteId([String? explicit]) =>
+      (explicit ?? _note?.noteId ?? '').trim();
+
+  Future<void> _persistRoomDraftNow() async {
+    final room = widget.roomNotes;
+    if (room == null ||
+        !_dirty ||
+        !_editable ||
+        _accessUnavailable ||
+        !room.sameAccount ||
+        _uid.isEmpty ||
+        _note == null) {
+      return;
+    }
+    await const RoomDraftStore().saveDraft(
+      RoomNoteDraft(
+        userId: _uid,
+        organizationId: widget.organizationId,
+        roomId: room.roomId,
+        noteId: _roomDraftNoteId(),
+        title: _title.text,
+        content: _body.text,
+        category: _note!.category,
+        color: _note!.color,
+        baseRevision: _baseNote?.revision ?? _note!.revision,
+        savedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> _clearRoomDraft({String? noteId}) async {
+    final room = widget.roomNotes;
+    if (room == null || _uid.isEmpty) return;
+    await const RoomDraftStore().clearDraft(
+      uid: _uid,
+      roomId: room.roomId,
+      noteId: _roomDraftNoteId(noteId),
+    );
+  }
+
+  Future<void> _checkRecoveredRoomDraft() async {
+    final room = widget.roomNotes;
+    final current = _note;
+    if (room == null ||
+        current == null ||
+        !room.sameAccount ||
+        !room.canEdit ||
+        _uid.isEmpty ||
+        _accessUnavailable) {
+      return;
+    }
+    final draft = await const RoomDraftStore().loadDraft(
+      uid: _uid,
+      roomId: room.roomId,
+      noteId: _roomDraftNoteId(current.noteId),
+    );
+    if (!mounted ||
+        draft == null ||
+        _dirty ||
+        _accessUnavailable ||
+        !room.sameAccount) {
+      return;
+    }
+    final differs = draft.title != current.title ||
+        draft.content != current.content ||
+        draft.category != current.category ||
+        draft.color != current.color;
+    if (!differs) {
+      await _clearRoomDraft(noteId: current.noteId);
+      return;
+    }
+    setState(() => _recoveredDraft = draft);
+  }
+
+  void _restoreRecoveredDraft() {
+    final draft = _recoveredDraft;
+    final current = _note;
+    if (draft == null || current == null || !_editable) return;
+    final local = current.copyWith(
+      title: draft.title,
+      content: draft.content,
+      category: draft.category,
+      color: draft.color,
+    );
+    if (current.noteId.isEmpty || draft.baseRevision == current.revision) {
+      setState(() {
+        _recoveredDraft = null;
+        _note = local;
+        _loadText(local);
+        _dirty = true;
+        _error = null;
+      });
+      _editVersion++;
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 200), _save);
+    } else {
+      // Server revision moved while offline: reconcile draft or surface review.
+      _loadingText = true;
+      try {
+        _title.text = draft.title;
+        _body.text = draft.content;
+      } finally {
+        _loadingText = false;
+      }
+      setState(() => _recoveredDraft = null);
+      _mergeRemote(
+        current,
+        original: current.copyWith(revision: draft.baseRevision),
+      );
+    }
+  }
+
+  Future<void> _discardRecoveredDraft() async {
+    final draft = _recoveredDraft;
+    setState(() => _recoveredDraft = null);
+    if (draft != null) {
+      await _clearRoomDraft(noteId: draft.noteId);
     }
   }
 
@@ -566,8 +710,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _editVersion++;
     setState(() {
       _dirty = true;
+      _recoveredDraft = null;
       if (_conflict == null) _error = null;
     });
+    if (_isRoom) {
+      _roomDraftTimer?.cancel();
+      _roomDraftTimer = Timer(
+        const Duration(milliseconds: 400),
+        () => unawaited(_persistRoomDraftNow()),
+      );
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 650), _save);
   }
@@ -588,7 +740,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<bool> _performSave({bool forceCreate = false}) async {
     _debounce?.cancel();
     if (!_dirty && (!forceCreate || _note!.noteId.isNotEmpty)) return true;
-    if (_conflict != null || !_editable) return false;
+    if (_conflict != null || !_editable || (_isRoom && _roomPollFailed)) {
+      return false;
+    }
     final snapshot = _note!.copyWith(title: _title.text, content: _body.text);
     final version = _editVersion;
     if (!forceCreate &&
@@ -617,6 +771,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
       setState(() => _saving = false);
       if (_editVersion == version) {
+        if (_isRoom) {
+          _roomDraftTimer?.cancel();
+          if (snapshot.noteId.isEmpty) {
+            unawaited(_clearRoomDraft(noteId: ''));
+          }
+          unawaited(_clearRoomDraft(noteId: saved.noteId));
+        }
         setState(() {
           _note = saved;
           _baseNote = saved;
@@ -685,6 +846,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                 ],
               ));
       if (discard != true || !mounted) return;
+      if (_isRoom) {
+        _roomDraftTimer?.cancel();
+        unawaited(_clearRoomDraft());
+      }
     }
     setState(() => _canPop = true);
     Navigator.pop(context);
@@ -694,6 +859,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
+    _roomDraftTimer?.cancel();
     _presenceTimer?.cancel();
     _subscription?.cancel();
     if (!_isRoom && _note?.isLive == true) {
@@ -715,23 +881,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final room = widget.roomNotes;
     if (room != null) {
       context.watch<AuthViewModel>();
-      if (_accessUnavailable || _roomPollFailed || !room.sameAccount) {
-        final protect = room.sameAccount && (_dirty || _saving || _uploading);
+      if (_accessUnavailable || !room.sameAccount) {
         return PopScope(
-            canPop: _canPop || !protect,
-            onPopInvokedWithResult: (popped, _) {
-              if (!popped) _back();
-            },
+            canPop: true,
             child: Scaffold(
               appBar: AppBar(title: const Text('Room note')),
-              body: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(_roomPollFailed && room.sameAccount
-                    ? 'Couldn’t refresh this room note.'
-                    : 'This room note is unavailable.'),
-                if (room.sameAccount && _note?.noteId.isNotEmpty == true)
-                  TextButton(onPressed: _listen, child: const Text('Retry')),
-              ])),
+              body: const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('This room note is unavailable.'),
+                ),
+              ),
             ));
       }
     }
@@ -765,19 +925,32 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             title: Semantics(
                 liveRegion: true,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  ReferenceIcon(_saving || _dirty ? 'clock' : 'check',
-                      size: 14, color: scheme.primary),
+                  ReferenceIcon(
+                      _conflict != null || _roomPollFailed || _saving || _dirty
+                          ? 'clock'
+                          : 'check',
+                      size: 14,
+                      color: _conflict != null ? scheme.error : scheme.primary),
                   const SizedBox(width: 5),
                   Text(
-                      _saving
-                          ? 'Saving…'
-                          : _dirty
-                              ? 'Unsaved'
-                              : note.isLive
-                                  ? 'Synced'
-                                  : 'Saved',
+                      _isRoom && _conflict != null
+                          ? 'Conflict'
+                          : _isRoom && _roomPollFailed
+                              ? (_dirty ? 'Offline draft' : 'Offline')
+                              : _isRoom && !_editable
+                                  ? 'Read-only'
+                                  : _saving
+                                      ? 'Saving…'
+                                      : _dirty
+                                          ? 'Unsaved'
+                                          : note.isLive
+                                              ? 'Synced'
+                                              : 'Saved',
                       style: TextStyle(
-                          fontSize: 12, color: scheme.onSurfaceVariant))
+                          fontSize: 12,
+                          color: _conflict != null
+                              ? scheme.error
+                              : scheme.onSurfaceVariant))
                 ])),
             actions: [
               if (note.isLive)
@@ -843,7 +1016,43 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 700),
                       child: Column(children: [
-                        if (_error != null)
+                        if (_isRoom && _roomPollFailed)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                            child: OrgNoticeBanner(
+                              icon: 'clock',
+                              message:
+                                  'Connection interrupted. Your draft stays on this device until connection returns.',
+                              action: TextButton(
+                                onPressed: _listen,
+                                child: const Text('Retry'),
+                              ),
+                            ),
+                          ),
+                        if (_isRoom && _recoveredDraft != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                            child: OrgNoticeBanner(
+                              icon: 'history',
+                              message:
+                                  'Recovered an unsaved draft from ${relativeTime(_recoveredDraft!.savedAt)}.',
+                              action: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    onPressed: _discardRecoveredDraft,
+                                    child: const Text('Discard'),
+                                  ),
+                                  TextButton(
+                                    onPressed: _restoreRecoveredDraft,
+                                    child: const Text('Restore'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (_error != null &&
+                            (!_isRoom || !_roomPollFailed || _conflict != null))
                           Material(
                               color: scheme.errorContainer,
                               child: Padding(
@@ -874,6 +1083,48 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
+                                      if (_isRoom && !_focusMode)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 10),
+                                          child: Row(
+                                            children: [
+                                              ReferenceIcon(
+                                                'layers',
+                                                size: 14,
+                                                color: scheme.primary,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  widget.roomLabel == null ||
+                                                          widget.roomLabel!
+                                                              .trim()
+                                                              .isEmpty
+                                                      ? 'Shared room note'
+                                                      : 'Room · ${widget.roomLabel}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (!_editable &&
+                                                  !_roomPollFailed)
+                                                const Padding(
+                                                  padding:
+                                                      EdgeInsets.only(left: 8),
+                                                  child:
+                                                      OrgRolePill('Read-only'),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
                                       if (!_focusMode)
                                         Wrap(
                                             crossAxisAlignment:
@@ -1660,8 +1911,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             _note!.copyWith(attachments: [..._note!.attachments, item]));
         await _save();
       }
+    } on StorageException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.statusCode == '403'
+            ? 'You no longer have permission to upload in this room.'
+            : 'Could not upload attachment. Your note draft is still here.');
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not add attachment.');
+      if (mounted) {
+        final msg = e is StateError && e.message.contains('20 MB')
+            ? e.message
+            : 'Could not add attachment. Your note draft is still here.';
+        setState(() => _error = msg);
+      }
     } finally {
       if (identical(_imageInsertionAnchor, anchor)) {
         _imageInsertionAnchor = null;
@@ -1755,8 +2017,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         if (id.isNotEmpty) await repository.deleteNote(id);
         if (mounted) {
           _debounce?.cancel();
+          _roomDraftTimer?.cancel();
           _dirty = false;
           _canPop = true;
+          if (_isRoom) unawaited(_clearRoomDraft(noteId: id));
           Navigator.pop(context);
           if (id.isNotEmpty) {
             notedUndoSnackBar(context, 'Deleted “$title”', onUndo: () async {
@@ -1812,6 +2076,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                     TextButton(
                         onPressed: () => Navigator.pop(ctx, 'copy'),
                         child: const Text('Save mine as copy')),
+                  if (_isRoom)
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, 'clipboard'),
+                        child: const Text('Copy my draft')),
                   FilledButton(
                       onPressed: () => Navigator.pop(ctx, 'latest'),
                       child: const Text('Use latest'))
@@ -1820,8 +2088,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     try {
       if (choice == 'copy') {
         await _duplicateDraft('recovered');
+      } else if (choice == 'clipboard') {
+        await Clipboard.setData(ClipboardData(
+          text:
+              '${_title.text}\n\n${MarkdownFormatter.toPlainText(_body.text)}',
+        ));
+        if (mounted) notedToast(context, 'Your draft was copied.');
       }
       if (mounted) {
+        if (_isRoom) unawaited(_clearRoomDraft());
         setState(() {
           _note = remote;
           _baseNote = remote;

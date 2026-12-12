@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/note_model.dart';
 import '../repositories/room_note_repository.dart';
+import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -26,11 +27,36 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   String? _category;
   bool _opening = false;
   Timer? _refreshTimer;
+  OrganizationRealtimeSubscription? _realtime;
+  int _loadGen = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _realtime = OrganizationRealtimeSubscription(
+      channelName: 'room-notes-${widget.roomId}',
+      watches: [
+        (
+          table: 'organization_room_notes',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+        (
+          table: 'organization_room_members',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+      ],
+      onInvalidate: () {
+        if (mounted &&
+            !_opening &&
+            _repository.sameAccount &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(_refresh);
+        }
+      },
+    );
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!_opening &&
           _repository.sameAccount &&
@@ -45,6 +71,7 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
+    unawaited(_realtime?.dispose());
     super.dispose();
   }
 
@@ -54,7 +81,11 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   }
 
   void _refresh() {
-    _notes = _repository.list();
+    final gen = ++_loadGen;
+    _notes = _repository.list().then((value) {
+      if (gen != _loadGen) throw StateError('Stale refresh');
+      return value;
+    });
     _notes.ignore();
   }
 

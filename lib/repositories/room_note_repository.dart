@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/note_model.dart';
 import '../models/organization_scope.dart';
+import '../services/organization_realtime.dart';
 import '../services/supabase_service.dart';
 import '../utils/note_draft_reconciliation.dart';
 import 'note_editor_store.dart';
@@ -21,6 +23,7 @@ class RoomNoteRepository implements NoteEditorStore {
   late final String _draftId = _newId();
   ScopeRole? _role;
 
+  String? get userId => _uid;
   bool get sameAccount => _uid != null && _client.auth.currentUser?.id == _uid;
   bool get canEdit =>
       sameAccount && (_role == ScopeRole.member || _role == ScopeRole.manager);
@@ -65,18 +68,91 @@ class RoomNoteRepository implements NoteEditorStore {
   }
 
   @override
-  Stream<NoteModel?> watchNote(String noteId) async* {
-    while (sameAccount) {
+  Stream<NoteModel?> watchNote(String noteId) {
+    late final StreamController<NoteModel?> controller;
+    Timer? timer;
+    OrganizationRealtimeSubscription? realtime;
+    var active = true;
+    var inFlight = false;
+    var queued = false;
+    var generation = 0;
+
+    Future<void> poll() async {
+      if (!active || controller.isClosed) return;
+      if (!sameAccount) {
+        controller.add(null);
+        active = false;
+        timer?.cancel();
+        unawaited(realtime?.dispose());
+        await controller.close();
+        return;
+      }
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
+      final gen = ++generation;
       try {
         final note = await find(noteId);
-        yield note;
-        if (note == null) return;
+        if (!active || controller.isClosed || gen != generation) return;
+        controller.add(note);
+        if (note == null) {
+          active = false;
+          timer?.cancel();
+          unawaited(realtime?.dispose());
+          await controller.close();
+        }
       } catch (error, stack) {
-        yield* Stream.error(error, stack);
+        if (!active || controller.isClosed || gen != generation) return;
+        controller.addError(error, stack);
+      } finally {
+        inFlight = false;
+        if (queued && active && !controller.isClosed) {
+          queued = false;
+          unawaited(poll());
+        }
       }
-      await Future<void>.delayed(const Duration(seconds: 10));
     }
-    yield null;
+
+    controller = StreamController<NoteModel?>(
+      onListen: () {
+        unawaited(poll());
+        realtime = OrganizationRealtimeSubscription(
+          channelName: 'room-note-$roomId-$noteId',
+          client: _override,
+          watches: [
+            (
+              table: 'organization_room_notes',
+              filterColumn: 'room_id',
+              filterValue: roomId,
+            ),
+            (
+              table: 'organization_room_members',
+              filterColumn: 'room_id',
+              filterValue: roomId,
+            ),
+            if (_uid != null)
+              (
+                table: 'organization_members',
+                filterColumn: 'user_id',
+                filterValue: _uid,
+              ),
+          ],
+          onInvalidate: () => unawaited(poll()),
+        );
+        timer = Timer.periodic(const Duration(seconds: 10), (_) {
+          unawaited(poll());
+        });
+      },
+      onCancel: () async {
+        active = false;
+        timer?.cancel();
+        await realtime?.dispose();
+      },
+    );
+
+    return controller.stream;
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
 import '../repositories/organization_task_repository.dart';
+import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -23,17 +24,44 @@ class RoomTasksPage extends StatefulWidget {
   State<RoomTasksPage> createState() => _RoomTasksPageState();
 }
 
-class _RoomTasksPageState extends State<RoomTasksPage> {
+class _RoomTasksPageState extends State<RoomTasksPage>
+    with WidgetsBindingObserver {
   final _repository = OrganizationTaskRepository();
   late Future<({ScopeRole? role, List<OrganizationTask> tasks})> _snapshot;
   OrganizationTaskStatus? _status;
   Timer? _timer;
+  OrganizationRealtimeSubscription? _realtime;
+  int _loadGen = 0;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
+    _realtime = OrganizationRealtimeSubscription(
+      channelName: 'room-tasks-${widget.roomId}',
+      watches: [
+        (
+          table: 'organization_tasks',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+        (
+          table: 'organization_room_members',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+      ],
+      onInvalidate: () {
+        if (mounted &&
+            !_busy &&
+            _repository.sameAccount &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(_refresh);
+        }
+      },
+    );
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!_busy &&
           _repository.sameAccount &&
@@ -44,13 +72,26 @@ class _RoomTasksPageState extends State<RoomTasksPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _repository.sameAccount) {
+      setState(_refresh);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_realtime?.dispose());
     super.dispose();
   }
 
   void _refresh() {
-    _snapshot = _load();
+    final gen = ++_loadGen;
+    _snapshot = _load().then((value) {
+      if (gen != _loadGen) throw StateError('Stale refresh');
+      return value;
+    });
     _snapshot.ignore();
   }
 

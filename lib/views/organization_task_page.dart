@@ -9,6 +9,7 @@ import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
 import '../repositories/room_note_repository.dart';
+import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import 'add_edit_note_page.dart';
@@ -39,16 +40,48 @@ typedef _TaskDetails = ({
 
 enum _ItemAction { rename, remove }
 
-class _OrganizationTaskPageState extends State<OrganizationTaskPage> {
+class _OrganizationTaskPageState extends State<OrganizationTaskPage>
+    with WidgetsBindingObserver {
   final _repository = OrganizationTaskRepository();
   late Future<_TaskDetails?> _details;
   Timer? _timer;
+  OrganizationRealtimeSubscription? _realtime;
+  int _loadGen = 0;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
+    _realtime = OrganizationRealtimeSubscription(
+      channelName: 'org-task-${widget.taskId}',
+      watches: [
+        (
+          table: 'organization_tasks',
+          filterColumn: 'id',
+          filterValue: widget.taskId,
+        ),
+        (
+          table: 'organization_task_checklist',
+          filterColumn: 'task_id',
+          filterValue: widget.taskId,
+        ),
+        (
+          table: 'organization_room_members',
+          filterColumn: 'room_id',
+          filterValue: widget.roomId,
+        ),
+      ],
+      onInvalidate: () {
+        if (mounted &&
+            !_busy &&
+            _repository.sameAccount &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(_refresh);
+        }
+      },
+    );
     _timer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!_busy &&
           _repository.sameAccount &&
@@ -59,13 +92,26 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _repository.sameAccount) {
+      setState(_refresh);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_realtime?.dispose());
     super.dispose();
   }
 
   void _refresh() {
-    _details = _load();
+    final gen = ++_loadGen;
+    _details = _load().then((value) {
+      if (gen != _loadGen) throw StateError('Stale refresh');
+      return value;
+    });
     _details.ignore();
   }
 
