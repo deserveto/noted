@@ -1,0 +1,23 @@
+name: Set up Flutter
+description: Install the pinned Flutter SDK on Windows. Uses the system tar because Git for Windows no longer ships unzip.
+
+runs:
+  using: composite
+  steps:
+    - name: Download and extract Flutter 3.41.6 stable
+      shell: pwsh
+      env:
+        FLUTTER_VERSION: '3.41.6'
+        FLUTTER_SHA256: 'e30303d47ab13c17e0388303ade1a8a24bfe5698b4a28494e6cbee25fc073022'
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP "flutter_windows_${env:FLUTTER_VERSION}-stable.zip"
+        $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_${env:FLUTTER_VERSION}-stable.zip"
+        curl.exe --fail --location --retry 3 --output $archive $url
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $env:FLUTTER_SHA256) {
+          throw 'Flutter SDK archive checksum mismatch.'
+        }
+        & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $env:RUNNER_TEMP
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Remove-Item -LiteralPath $archive -Force
+        Join-Path $env:RUNNER_TEMP 'flutter/bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
