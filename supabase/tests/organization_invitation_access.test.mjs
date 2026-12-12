@@ -155,3 +155,60 @@ test('a matching verified email on another account cannot redeem an account-boun
   await assert.rejects(f.respond(beforeSignup, true, other), { code: '42501' });
   await assert.rejects(f.respond(beforeSignup, true, future), { code: '42501' });
 });
+
+test('preview_organization_invitation enforces auth/email/authority and detects role conflicts without mutating', async t => {
+  const f = await setup(t);
+  const preview = (token, uid = f.member) =>
+    f.db.transaction(async tx => {
+      const claims = JSON.stringify({ sub: uid, role: 'authenticated' });
+      await tx.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]);
+      await tx.query("select set_config('request.jwt.claim.role', 'authenticated', true)");
+      await tx.exec('set local role authenticated');
+      return (await tx.query('select public.preview_organization_invitation($1) as value', [token])).rows[0].value;
+    });
+
+  const roomInvite = await f.invite('room', 'member');
+  const info = await preview(roomInvite.token);
+  assert.equal(info.organization_id, f.org);
+  assert.equal(info.organization_name, 'Design');
+  assert.equal(info.channel_id, f.channel);
+  assert.equal(info.channel_name, 'Art');
+  assert.equal(info.room_id, f.room);
+  assert.equal(info.room_name, 'Print');
+  assert.equal(info.scope_kind, 'room');
+  assert.equal(info.role, 'member');
+  assert.equal(info.inviter_name, 'owner');
+  assert.equal(info.role_conflict, false);
+  assert.equal(info.already_granted, false);
+  assert.equal(await f.status(roomInvite), 'pending');
+
+  const outsider = await f.user('outsider@example.com');
+  await assert.rejects(preview(roomInvite.token, outsider), { code: '42501' });
+  await assert.rejects(preview('z'.repeat(64), f.member), { code: '42501' });
+
+  // Conflicting scope role surfaces role_conflict without leaking or mutating.
+  await f.join('member');
+  await f.grant('channel', 'viewer');
+  const conflictView = await preview(roomInvite.token);
+  assert.equal(conflictView.role_conflict, true);
+  assert.equal(conflictView.current_role, 'viewer');
+  assert.equal(await f.status(roomInvite), 'pending');
+  assert.equal(await f.respond(roomInvite, false), 'declined');
+
+  // Matching effective role reports already_granted cleanly.
+  const viewerRoomInvite = await f.invite('room', 'viewer');
+  const grantedView = await preview(viewerRoomInvite.token);
+  assert.equal(grantedView.role_conflict, false);
+  assert.equal(grantedView.already_granted, true);
+  assert.equal(grantedView.current_role, 'viewer');
+
+  // Revoking or accepting invalidates preview immediately.
+  assert.equal(await f.respond(viewerRoomInvite, true), 'accepted');
+  await assert.rejects(preview(viewerRoomInvite.token), { code: '42501' });
+
+  // Unverified email is rejected on preview.
+  const pendingAgain = await f.invite('room', 'viewer');
+  await f.db.query('update auth.users set email_confirmed_at = null where id = $1', [f.member]);
+  await assert.rejects(preview(pendingAgain.token), { code: '42501' });
+});

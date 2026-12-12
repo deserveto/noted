@@ -103,6 +103,13 @@ export async function handleOrganizationInvitationRequest(
       tokenHash: await sha256Hex(token),
     });
 
+    const nativeUrl = 'noted://app/org-invite/' + token;
+    const baseAppUrl = deps.env.appUrl?.trim().replace(/\/+$/, '') ?? '';
+    const webUrl = baseAppUrl.startsWith('https://')
+      ? baseAppUrl + '/org-invite/' + token
+      : '';
+    const openUrl = webUrl || nativeUrl;
+
     try {
       await sendResendEmail({
         env: deps.env,
@@ -110,13 +117,22 @@ export async function handleOrganizationInvitationRequest(
         to: email,
         subject: 'Noted organization invitation',
         html:
+          '<div style="font-family:sans-serif;color:#2F2F2F;line-height:1.6;max-width:480px">' +
           '<p>You were invited to <strong>' + escapeHtml(invitation.organizationName) +
           '</strong>' +
           (invitation.scopeName ? ' in <strong>' + escapeHtml(invitation.scopeName) + '</strong>' : '') +
-          ' as ' + escapeHtml(role) + '.</p>' +
-          '<p>Sign in to Noted with this email address. Open Workspaces, choose Organizations, ' +
-          'and select Enter invitation code. The code expires in seven days.</p>' +
-          '<p><code>' + token + '</code></p>',
+          ' as <strong>' + escapeHtml(role) + '</strong>.</p>' +
+          '<p>Sign in to Noted with this verified email address to review and respond. This invitation expires in seven days.</p>' +
+          '<p style="margin:20px 0"><a href="' + escapeHtml(openUrl) + '" ' +
+          'style="display:inline-block;padding:12px 20px;background:#497665;color:#FFFFFF;text-decoration:none;border-radius:12px;font-weight:600">' +
+          'Open invitation</a></p>' +
+          (webUrl
+            ? '<p style="font-size:13px;color:#666662">On mobile with Noted installed, you can also open: <a href="' +
+              escapeHtml(nativeUrl) + '">' + escapeHtml(nativeUrl) + '</a></p>'
+            : '') +
+          '<p style="font-size:13px;color:#666662">Or enter this invitation code manually in Workspaces &rarr; Organizations:</p>' +
+          '<p><code>' + token + '</code></p>' +
+          '</div>',
         idempotencyKey: 'organization-invitation-' + invitation.id,
         requireConfigured: true,
       });

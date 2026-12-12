@@ -126,3 +126,45 @@ test('room media maintenance removes claimed objects through the private Storage
   assert.deepEqual(removed,['claimed']);
   assert.equal(calls.filter(([name])=>name==='finish_organization_room_media_cleanup').length,1);
 });
+
+test('organization_activity_access rejects mismatched account-bound invitations and registers realtime tables', async t => {
+  const ctx = await createSupabaseTestDb();
+  t.after(() => ctx.db.close());
+  await ctx.createAuthUser({ id: owner, name: 'owner', email: 'owner@example.com' });
+  await ctx.createAuthUser({ id: member, name: 'member', email: 'member@example.com' });
+  await ctx.db.exec('update auth.users set email_confirmed_at = now()');
+  const org = (await ctx.asUser(owner, tx => tx.query("select public.create_organization('Studio','') as v"))).rows[0].v;
+  const code = randomBytes(32).toString('hex');
+  const digest = createHash('sha256').update(code).digest('hex');
+  await ctx.asService(tx => tx.query(
+    "select public.prepare_organization_invitation($1,$2,'member@example.com','member',$3)",
+    [org, owner, digest],
+  ));
+  const notifRow = (await ctx.db.query("select id from public.notifications where organization_event = 'invitation' limit 1")).rows[0];
+  await ctx.createAuthUser({ id: peer, name: 'dupe', email: 'Member@example.com' });
+  await ctx.db.exec('update auth.users set email_confirmed_at = now()');
+  // Bound recipient still has access; duplicate-email peer receives nothing.
+  const canMemberDeliver = (await ctx.asService(tx => tx.query(
+    'select public.can_deliver_organization_activity($1) as ok',
+    [notifRow.id],
+  ))).rows[0].ok;
+  assert.equal(canMemberDeliver, true);
+  const peerRows = (await ctx.asUser(peer, tx => tx.query(
+    "select id from public.notifications where organization_event = 'invitation'",
+  ))).rows;
+  assert.equal(peerRows.length, 0);
+
+  const pubTables = (await ctx.db.query(
+    "select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'organization_%' order by tablename",
+  )).rows.map(r => r.tablename);
+  assert.deepEqual(pubTables, [
+    'organization_channel_members',
+    'organization_channels',
+    'organization_members',
+    'organization_room_members',
+    'organization_room_notes',
+    'organization_rooms',
+    'organization_task_checklist',
+    'organization_tasks',
+  ]);
+});

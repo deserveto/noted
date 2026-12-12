@@ -53,6 +53,21 @@ test('invitation email requires authentication and sends only for an authorized 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { id: invitationId });
   assert.equal(sent, 1);
+
+  let httpsHtml = '';
+  const httpsResponse = await handleOrganizationInvitationRequest(request(), {
+    ...deps,
+    env: { ...deps.env, appUrl: 'https://noted.example.org/' },
+    fetchImpl: async (_url, init) => {
+      httpsHtml = JSON.parse(init.body).html;
+      return new Response('{}', { status: 200 });
+    },
+  });
+  assert.equal(httpsResponse.status, 200);
+  assert.match(httpsHtml, /href="https:\/\/noted\.example\.org\/org-invite\/[a-f0-9]{64}"/);
+  assert.match(httpsHtml, /href="noted:\/\/app\/org-invite\/[a-f0-9]{64}"/);
+  assert.match(httpsHtml, /Open invitation/);
+
   const failure = await handleOrganizationInvitationRequest(request(), {
     ...deps,
     fetchImpl: async () => new Response('{}', { status: 503 }),

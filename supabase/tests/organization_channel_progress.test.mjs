@@ -39,6 +39,26 @@ test('channel progress applies the same RLS and filters to counts and tasks', as
   assert.equal((await progress(owner)).total,3);
   assert.equal((await progress(viewer,room,owner,'completed')).completion_percent,100);
   assert.deepEqual(await list(viewer,room,owner,'completed'),[{id:first}]);
+
+  // Dashboard includes RLS-scoped overdue and per-room breakdown.
+  await call(owner,"select public.save_organization_task($1,null,$2::jsonb)",[
+    room, JSON.stringify({ title: 'Overdue item', due_on: '2020-01-01' }),
+  ]);
+  await call(owner,"select public.save_organization_task($1,null,$2::jsonb)",[
+    hidden, JSON.stringify({ title: 'Hidden overdue', due_on: '2020-01-01' }),
+  ]);
+  const viewerDash = await value(viewer,
+    'select public.organization_channel_dashboard($1,null,null,null,0,50) as value',[channel]);
+  assert.equal(viewerDash.progress.total, 3);
+  assert.equal(viewerDash.overdue, 1);
+  assert.deepEqual(viewerDash.room_summary, [
+    { room_id: room, total: 3, completed: 1, overdue: 1 },
+  ]);
+  const ownerDash = await value(owner,
+    'select public.organization_channel_dashboard($1,null,null,null,0,50) as value',[channel]);
+  assert.equal(ownerDash.overdue, 2);
+  assert.equal(ownerDash.room_summary.length, 2);
+
   assert.deepEqual(await progress(viewer,hidden),empty);
   assert.deepEqual(await progress(outsider),empty);
   assert.deepEqual(await list(outsider),[]);
