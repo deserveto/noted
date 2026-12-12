@@ -397,6 +397,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                           DropdownButtonFormField<OrganizationTaskStatus>(
                             key: ValueKey(task.status),
                             isExpanded: true,
+                            icon: const ReferenceIcon('downArrow', size: 16),
                             decoration:
                                 const InputDecoration(labelText: 'Status'),
                             initialValue: task.status,

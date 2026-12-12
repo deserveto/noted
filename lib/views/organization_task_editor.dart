@@ -105,6 +105,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                 DropdownButtonFormField<String>(
                   initialValue: _assignee,
                   isExpanded: true,
+                  icon: const ReferenceIcon('downArrow', size: 16),
                   decoration: const InputDecoration(labelText: 'Assignee'),
                   items: [
                     const DropdownMenuItem(
@@ -130,6 +131,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               DropdownButtonFormField<String>(
                 initialValue: _note,
                 isExpanded: true,
+                icon: const ReferenceIcon('downArrow', size: 16),
                 decoration:
                     const InputDecoration(labelText: 'Linked room note'),
                 items: [

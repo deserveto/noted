@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'reference_icon.dart';
+
 Future<({String email, T role})?> showOrganizationInviteDialog<T extends Enum>(
   BuildContext context, {
   required List<T> roles,
@@ -37,6 +39,7 @@ Future<({String email, T role})?> showOrganizationInviteDialog<T extends Enum>(
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<T>(
+                  icon: const ReferenceIcon('downArrow', size: 16),
                   decoration: const InputDecoration(labelText: 'Role'),
                   initialValue: selected,
                   items: [
