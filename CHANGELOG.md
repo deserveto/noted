@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protected room drafts during sync failures, closed stale invitations after access changes, and added confirmed deletion of archived workspaces for sole owners. Organization activity now names the person who made the change.
+
 - Added organization workspaces with channels and rooms, email invitations, scoped member roles, and ownership transfer.
 - Added shared room notes and attachments, assigned tasks and checklists, channel progress, and organization activity.
 

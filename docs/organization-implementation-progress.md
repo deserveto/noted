@@ -83,3 +83,23 @@ See the architecture and permission documents for design decisions.
 - Added reference-aware media signing and a cleanup lease, validated room note document and attachment shapes, and polled the visible note library for changes in access.
 - Preserved archived room-note links when editing unrelated task fields. Direct channel grants now emit activity using the existing notifications pipeline.
 - Reset the isolated database with all nine migrations. Live API checks passed for task creation, progress, and revoked activity links. Storage checks passed for referenced-only signing, attachment detachment, competing cleanup claims, and deletion of the stored bytes.
+
+## PR #92 review and acceptance coverage
+
+The source reviewed was f7e4758 on top of 522ad9d. The original nine migrations were exercised locally by the contributor. Remote migration history was not verified. Apply outstanding migrations in order before deploying the matching functions and client. Migration 10 closes all older pending codes because past revocations cannot be reconstructed. Reissue needed invitations. Migration 11 adds the confirmed purge RPC. Verify the scheduled maintenance job can remove room-media objects and finish cleanup leases.
+
+The test names below refer to files in supabase/tests (organization_*.test.mjs) and test (*_test.dart).
+
+| Issue | Acceptance criteria and implementation | Automated evidence | Staging checks |
+| --- | --- | --- | --- |
+| #85 | Create, edit, switch between and isolate organizations. Workspaces page and repository use owner RPCs and membership RLS. Sole owners can purge after archiving. | workspaces, purge, organization_workspaces, personal workspace and sharing suites | Switch between two accounts and organizations. Confirm cancellation, purge and account deletion. |
+| #86 | Navigate multiple channels and rooms. Manage names, archive, restore and delete within scope. Composite keys and scope RPCs enforce parentage. | hierarchy, organization_workspaces, purge | Check nested navigation and archived children on mobile. |
+| #87 | Invite by email, choose a role, accept, decline, expire or revoke. Enforce direct and inherited roles, manager creation, transfer and removal at the database. | membership, hierarchy, invitation_email, invitation_access. PostgreSQL 15.20 also exercised both orders of concurrent removal and redemption for all three scopes. | Verify email delivery, account changes and role conflict guidance with two devices. |
+| #88 | Room collections and categories, rich editing, revision checks, private attachments and links from tasks. RoomNoteRepository bypasses personal persistence. | room_notes, media, rich_editor_layout, organization_workspaces and personal offline, AI and export suites | Capture audio, images and drawings. Check signing after revocation, draft recovery and cleanup retries against real Storage. |
+| #89 | Independent tasks with title, description, assignee, deadline, three statuses, linked note, checklist and archive. Managers assign. Creators edit details. Assignees update progress. | tasks, organization_workspaces, purge | Verify concurrent updates, date boundaries and reconnects. |
+| #90 | Aggregate active tasks across accessible rooms, count each status and compute completed percentage. Filter by room, assignee and status, open details and refresh on a timer. | channel_progress, organization_workspaces | Check task drill-down and refresh after remote edits and removal. |
+| #91 | Record invitations, grants, assignments, status, completion and note publication. Existing feed shows actor, scope and time. Delivery and navigation recheck access. | activity, invitation_email, edge_functions, activity_connection_refresh | Verify real Resend delivery, quiet hours, opt-out and revoked destinations. |
+
+Run device checks at 360, 390 and 430 logical pixels in both themes with enlarged text and a screen reader. The Windows CI SDK setup retains the pinned Flutter version and verifies the archive digest before extraction. Both original PR checks passed. No CI changes are required for these fixes.
+
+Local review verification on 12 December 2026 passed 165 backend tests, 355 Flutter tests including goldens, static analysis, formatting for 29 changed Dart files, all eight CI Deno entry points and the Android release build. The first Flutter run failed in the 1,005-note refresh test while Gradle was running. The full suite passed with two workers after the build, without changes to that test. PGlite covered a fresh schema and an upgrade with a populated organization and pending code. Native PostgreSQL used simulated Auth and Storage schemas. No hosted deployment, device tests or external email delivery occurred.
