@@ -1915,13 +1915,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (mounted) {
         setState(() => _error = e.statusCode == '403'
             ? 'You no longer have permission to upload in this room.'
-            : 'Could not upload attachment. Your note draft is still here.');
+            : _isRoom
+                ? 'Could not upload attachment. Your note draft is still here.'
+                : 'Could not upload attachment.');
       }
     } catch (e) {
       if (mounted) {
         final msg = e is StateError && e.message.contains('20 MB')
             ? e.message
-            : 'Could not add attachment. Your note draft is still here.';
+            : _isRoom
+                ? 'Could not add attachment. Your note draft is still here.'
+                : 'Could not add attachment.';
         setState(() => _error = msg);
       }
     } finally {

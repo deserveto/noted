@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class RoomNoteDraft {
@@ -85,6 +86,14 @@ class RoomDraftStore {
     return '$_keyPrefix$uid.$roomId.$safeNoteId';
   }
 
+  static Future<SharedPreferences?> _prefs() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   Future<void> _mutate(String uid, Future<void> Function() action) {
     final previous = _mutations[uid] ?? Future<void>.value();
     final result = Completer<void>();
@@ -108,7 +117,8 @@ class RoomDraftStore {
       return Future<void>.value();
     }
     return _mutate(draft.userId, () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefs();
+      if (prefs == null) return;
       final key = _entryKey(draft.userId, draft.roomId, draft.noteId);
       final encoded = jsonEncode(draft.toJson());
       await prefs.setString(key, encoded);
@@ -125,7 +135,8 @@ class RoomDraftStore {
     required String noteId,
   }) async {
     if (uid.isEmpty || roomId.isEmpty) return null;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _prefs();
+    if (prefs == null) return null;
     final key = _entryKey(uid, roomId, noteId);
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return null;
@@ -157,7 +168,8 @@ class RoomDraftStore {
   }) {
     if (uid.isEmpty || roomId.isEmpty) return Future<void>.value();
     return _mutate(uid, () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefs();
+      if (prefs == null) return;
       final key = _entryKey(uid, roomId, noteId);
       await prefs.remove(key);
       final idxKey = _indexKey(uid);
@@ -176,7 +188,8 @@ class RoomDraftStore {
   Future<void> clearRoom({required String uid, required String roomId}) {
     if (uid.isEmpty || roomId.isEmpty) return Future<void>.value();
     return _mutate(uid, () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefs();
+      if (prefs == null) return;
       final prefix = '$_keyPrefix$uid.$roomId.';
       final idxKey = _indexKey(uid);
       final keys = (prefs.getStringList(idxKey) ?? const <String>[]).toSet();
@@ -199,7 +212,8 @@ class RoomDraftStore {
   Future<void> clearUser(String uid) {
     if (uid.isEmpty) return Future<void>.value();
     return _mutate(uid, () async {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _prefs();
+      if (prefs == null) return;
       final idxKey = _indexKey(uid);
       final prefix = '$_keyPrefix$uid.';
       final matching = {
@@ -214,7 +228,8 @@ class RoomDraftStore {
   }
 
   Future<void> clearAll() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _prefs();
+    if (prefs == null) return;
     final keys = prefs
         .getKeys()
         .where((k) => k.startsWith(_keyPrefix) || k.startsWith(_indexPrefix))
