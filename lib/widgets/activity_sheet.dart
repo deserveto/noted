@@ -267,6 +267,14 @@ class _ActivitySheetState extends State<ActivitySheet> {
                             subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (data['type'] == 'organization' &&
+                                      (data['actorName'] as String? ?? '')
+                                          .trim()
+                                          .isNotEmpty)
+                                    Text(data['actorName'] as String,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium),
                                   if (body.isNotEmpty)
                                     Text(body,
                                         style: const TextStyle(fontSize: 13)),

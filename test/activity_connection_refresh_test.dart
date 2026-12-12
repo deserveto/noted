@@ -266,6 +266,7 @@ void main() {
             'organization_event': 'task_assigned',
             'title': 'Task assigned to you',
             'body': 'An old activity row',
+            'actor_name': 'Alex Smith',
             'read': true,
           }
         ]);
@@ -280,6 +281,7 @@ void main() {
       home: Scaffold(body: ActivitySheet(uid: _recipient)),
     ));
     await tester.pumpAndSettle();
+    expect(find.text('Alex Smith'), findsOneWidget);
     await tester.tap(find.text('Task assigned to you'));
     await tester.pumpAndSettle();
     expect(validated, 1);
