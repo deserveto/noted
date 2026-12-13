@@ -224,6 +224,14 @@ class AiRepository {
         .eq('chat_id', chatId);
   }
 
+  Future<void> deleteChat(String uid, String chatId) async {
+    await _client
+        .from('ai_chats')
+        .delete()
+        .eq('user_id', uid)
+        .eq('chat_id', chatId);
+  }
+
   Future<void> feedback(
     String uid,
     String chatId,

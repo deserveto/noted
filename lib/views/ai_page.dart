@@ -181,7 +181,8 @@ class _AiPageState extends State<AiPage> {
     if (!_conversation.historyEnabled && _conversation.messages.isNotEmpty) {
       final confirmed = await notedConfirm(context,
           title: 'Start a new chat?',
-          message: 'Chat history is off, so this conversation will be cleared.',
+          message:
+              'Chat history is off, so this conversation is only on this screen and will close.',
           confirmLabel: 'Start new chat',
           destructive: true);
       if (!confirmed || !mounted) return;
@@ -410,45 +411,79 @@ class _AiPageState extends State<AiPage> {
                             contentPadding:
                                 const EdgeInsets.fromLTRB(10, 10, 10, 8))),
                     Row(children: [
-                      Expanded(
-                        child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Tooltip(
-                                message: 'Choose which notes Noted AI reads',
-                                child: TextButton(
-                                    onPressed: _conversation.isBusy
-                                        ? null
-                                        : _pickScope,
-                                    style: TextButton.styleFrom(
-                                        backgroundColor: theme.colorScheme
-                                            .surfaceContainerHighest,
-                                        foregroundColor:
-                                            theme.colorScheme.onSurface,
+                      Flexible(
+                        child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Align(
+                                    alignment:
+                                        AlignmentDirectional.centerStart,
+                                    child: Tooltip(
+                                        message:
+                                            'Choose which notes Noted AI reads',
+                                        child: TextButton(
+                                            onPressed:
+                                                _conversation.isBusy
+                                                    ? null
+                                                    : _pickScope,
+                                            style: TextButton.styleFrom(
+                                                backgroundColor: theme
+                                                    .colorScheme
+                                                    .surfaceContainerHighest,
+                                                foregroundColor: theme
+                                                    .colorScheme.onSurface,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10)),
+                                            child: Row(
+                                                mainAxisSize:
+                                                    MainAxisSize.min,
+                                                children: [
+                                                  const ReferenceIcon('doc',
+                                                      size: 14),
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                      child: Text(
+                                                          scopeCount == null
+                                                              ? scopeLabel
+                                                              : '$scopeLabel · $scopeCount',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: theme
+                                                              .textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                  color: theme
+                                                                      .colorScheme
+                                                                      .onSurface))),
+                                                  const SizedBox(width: 2),
+                                                  const ReferenceIcon(
+                                                      'chevronDown',
+                                                      size: 14),
+                                                ])))),
+                              ),
+                              if (!_conversation.historyEnabled) ...[
+                                const SizedBox(width: 6),
+                                Tooltip(
+                                    message:
+                                        'Chat history is off. This chat is not saved.',
+                                    child: Container(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 10)),
-                                    child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const ReferenceIcon('doc', size: 14),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                              child: Text(
-                                                  scopeCount == null
-                                                      ? scopeLabel
-                                                      : '$scopeLabel · $scopeCount',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme.labelSmall
-                                                      ?.copyWith(
-                                                          color: theme
-                                                              .colorScheme
-                                                              .onSurface))),
-                                          const SizedBox(width: 2),
-                                          const ReferenceIcon('chevronDown',
-                                              size: 14),
-                                        ])))),
+                                            horizontal: 8, vertical: 5),
+                                        decoration: BoxDecoration(
+                                            color: theme.colorScheme
+                                                .surfaceContainerHighest,
+                                            borderRadius: BorderRadius.circular(
+                                                AppRadii.pill)),
+                                        child: Text('Not saving',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant)))),
+                              ],
+                            ]),
                       ),
                       const SizedBox(width: 8),
                       SizedBox.square(
@@ -895,54 +930,85 @@ class _AiPageState extends State<AiPage> {
                                     overflow: TextOverflow.ellipsis),
                                 leading:
                                     const ReferenceIcon('history', size: 18),
-                                trailing: IconButton(
-                                    tooltip: 'Rename chat',
-                                    onPressed: () async {
-                                      final edit = TextEditingController(
-                                          text: d['title'] as String? ?? '');
-                                      final title = await showDialog<String>(
-                                          context: context,
-                                          builder: (context) => AlertDialog(
-                                                  title:
-                                                      const Text('Rename chat'),
-                                                  content: TextField(
-                                                      controller: edit,
-                                                      decoration:
-                                                          const InputDecoration(
-                                                              labelText:
-                                                                  'Chat name'),
-                                                      maxLength: 200,
-                                                      autofocus: true),
-                                                  actions: [
-                                                    TextButton(
-                                                        onPressed: () =>
-                                                            Navigator.pop(
-                                                                context),
-                                                        child: const Text(
-                                                            'Cancel')),
-                                                    FilledButton(
-                                                        onPressed: () =>
-                                                            Navigator.pop(
-                                                                context,
-                                                                edit.text
-                                                                    .trim()),
-                                                        child:
-                                                            const Text('Save'))
-                                                  ]));
-                                      edit.dispose();
-                                      if (title?.isNotEmpty == true) {
-                                        final renamed =
-                                            await _conversation.renameChat(
-                                                d['id'] as String? ?? '',
-                                                title!);
-                                        if (!renamed && context.mounted) {
-                                          notedToast(
-                                              context, 'Couldn’t rename.');
-                                        }
-                                      }
-                                    },
-                                    icon:
-                                        const ReferenceIcon('edit', size: 16)),
+                                trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                          tooltip: 'Rename chat',
+                                          onPressed: () async {
+                                            final edit = TextEditingController(
+                                                text: d['title'] as String? ??
+                                                    '');
+                                            final title =
+                                                await showDialog<String>(
+                                                    context: context,
+                                                    builder: (context) =>
+                                                        AlertDialog(
+                                                            title: const Text(
+                                                                'Rename chat'),
+                                                            content: TextField(
+                                                                controller: edit,
+                                                                decoration: const InputDecoration(
+                                                                    labelText:
+                                                                        'Chat name'),
+                                                                maxLength: 200,
+                                                                autofocus: true),
+                                                            actions: [
+                                                              TextButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                          context),
+                                                                  child: const Text(
+                                                                      'Cancel')),
+                                                              FilledButton(
+                                                                  onPressed: () =>
+                                                                      Navigator.pop(
+                                                                          context,
+                                                                          edit.text.trim()),
+                                                                  child: const Text(
+                                                                      'Save'))
+                                                            ]));
+                                            edit.dispose();
+                                            if (title?.isNotEmpty == true) {
+                                              final renamed = await _conversation
+                                                  .renameChat(
+                                                      d['id'] as String? ?? '',
+                                                      title!);
+                                              if (!renamed &&
+                                                  context.mounted) {
+                                                notedToast(
+                                                    context, 'Couldn’t rename.');
+                                              }
+                                            }
+                                          },
+                                          icon: const ReferenceIcon('edit',
+                                              size: 16)),
+                                      IconButton(
+                                          tooltip: 'Delete chat',
+                                          onPressed: () async {
+                                            final confirmed = await notedConfirm(
+                                                context,
+                                                title: 'Delete this chat?',
+                                                message:
+                                                    'This permanently removes this conversation from your saved chat history.',
+                                                confirmLabel: 'Delete',
+                                                destructive: true);
+                                            if (!confirmed ||
+                                                !context.mounted) {
+                                              return;
+                                            }
+                                            final deleted = await _conversation
+                                                .deleteChat(
+                                                    d['id'] as String? ?? '');
+                                            if (!deleted &&
+                                                context.mounted) {
+                                              notedToast(context,
+                                                  'Couldn’t delete chat.');
+                                            }
+                                          },
+                                          icon:
+                                              const ReferenceIcon('trash', size: 16))
+                                    ]),
                                 onTap: () async {
                                   final route = ModalRoute.of(context);
                                   final result = await _conversation.openChat(

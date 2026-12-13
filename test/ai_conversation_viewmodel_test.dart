@@ -395,7 +395,7 @@ void main() {
   });
 
   group('AiConversationViewModel preference changes', () {
-    test('disabling aiHistory cancels active request and clears conversation',
+    test('disabling aiHistory keeps the conversation and stops new saves',
         () async {
       final repo = _ControllableAiRepository();
       final vm = AiConversationViewModel(repo)
@@ -404,26 +404,25 @@ void main() {
 
       final originalChatId = vm.chatId;
       final sendFuture = vm.send('Find action items');
-      final requestId = repo.asks.single.requestId;
 
       vm.syncPreferences(aiHistory: false, aiHistoryEpoch: 0);
 
       expect(vm.historyEnabled, isFalse);
-      expect(vm.isBusy, isFalse);
-      expect(vm.messages, isEmpty);
-      expect(vm.chatId, isNot(originalChatId));
-      expect(repo.stoppedRequestIds, [requestId]);
+      expect(vm.isBusy, isTrue);
+      expect(vm.messages, isNotEmpty);
+      expect(vm.chatId, originalChatId);
+      expect(repo.stoppedRequestIds, isEmpty);
       expect(await vm.watchHistory().first, isEmpty);
 
       repo.asks.single.completer.complete({
         'messageId': 'late-msg',
         'blocks': [
-          {'t': 'p', 'x': 'Should be ignored'},
+          {'t': 'p', 'x': 'Still shown, not saved'},
         ],
         'sources': <String>[],
       });
       await sendFuture;
-      expect(vm.messages, isEmpty);
+      expect(vm.messages.length, 2);
     });
 
     test('incrementing aiHistoryEpoch cancels active request and clears state',

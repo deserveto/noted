@@ -16,6 +16,7 @@ import '../repositories/workspace_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/collaboration_service.dart';
 import '../services/media_url_resolver.dart';
+import '../services/offline_note_store.dart';
 import '../services/room_draft_store.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_tokens.dart';
@@ -36,7 +37,7 @@ import '../widgets/note_card.dart' show LiveAvatarStack;
 import '../widgets/live_metadata.dart';
 import '../repositories/profile_repository.dart';
 import '../widgets/noted_ui.dart'
-    show notedSheet, notedToast, notedUndoSnackBar, relativeTime;
+    show notedConfirm, notedSheet, notedToast, notedUndoSnackBar, relativeTime;
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/inline_ai_popup.dart';
@@ -214,10 +215,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _presenceUserId = user?.uid ?? '';
     _loadText(_note!);
     if (_note!.noteId.isNotEmpty) _listen();
+    if (!_isRoom) unawaited(_refreshPendingStatus());
     if (_isRoom && !_checkedRecoveredDraft) {
       _checkedRecoveredDraft = true;
       unawaited(_checkRecoveredRoomDraft());
     }
+  }
+
+  Future<void> _refreshPendingStatus() async {
+    final uid = _uid;
+    if (uid.isEmpty) return;
+    await const OfflineNoteStore().loadOutbox(uid);
   }
 
   void _loadText(NoteModel note) {
@@ -1000,6 +1008,227 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     return styles;
   }
 
+  Widget _statusTitle(BuildContext context, NoteModel note, bool viewOnly) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final uid = _uid;
+    return ValueListenableBuilder<Map<String, Map<String, PendingNoteOpState>>>(
+        valueListenable: OfflineNoteStore.pendingNotes,
+        builder: (context, pendingByAccount, _) {
+          final pending = pendingByAccount[uid]?[note.noteId];
+          final rejected = pending == PendingNoteOpState.rejected;
+          final queued = pending == PendingNoteOpState.queued;
+          final error = _conflict != null;
+          final label = error
+              ? 'Conflict'
+              : _isRoom && _roomPollFailed
+                  ? (_dirty ? 'Offline draft' : 'Offline')
+                  : viewOnly
+                      ? (_isRoom ? 'Read-only' : 'View only')
+                      : _saving
+                          ? 'Saving…'
+                          : _dirty
+                              ? 'Unsaved'
+                              : rejected
+                                  ? 'Needs attention'
+                                  : queued
+                                      ? 'Waiting to sync'
+                                      : note.noteId.isEmpty
+                                          ? 'Draft'
+                                          : note.isLive
+                                              ? 'Synced'
+                                              : 'Saved';
+          final icon = error || _roomPollFailed || _saving || _dirty
+              ? 'clock'
+              : viewOnly
+                  ? 'eye'
+                  : rejected || queued
+                      ? 'clock'
+                      : note.noteId.isEmpty
+                          ? 'doc'
+                          : 'check';
+          return Semantics(
+              liveRegion: true,
+              button: rejected || queued,
+              label: rejected || queued
+                  ? '$label. Open pending changes.'
+                  : label,
+              child: InkWell(
+                  borderRadius: AppRadii.controlAll,
+                  onTap: rejected || queued ? () => _showPendingChanges() : null,
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 10),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        ReferenceIcon(icon,
+                            size: 14,
+                            color: error || rejected
+                                ? scheme.error
+                                : scheme.primary),
+                        const SizedBox(width: 5),
+                        Text(label,
+                            style: textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: error || rejected
+                                    ? scheme.error
+                                    : scheme.onSurfaceVariant))
+                      ]))));
+        });
+  }
+
+  Future<void> _showPendingChanges() async {
+    final uid = _uid;
+    final note = _note;
+    if (uid.isEmpty || note == null) return;
+    const store = OfflineNoteStore();
+    final ops = await store.opsForNote(uid, note.noteId);
+    if (!mounted || ops.isEmpty) return;
+    final rejected = ops.any((op) => op.rejected);
+    String? detail;
+    for (final op in ops) {
+      final text = op.lastError?.trim();
+      if (text != null && text.isNotEmpty) {
+        detail = text;
+        break;
+      }
+    }
+    final message = rejected
+        ? detail ??
+            'The server could not accept this change. Retry it, keep it as a copy, or discard it.'
+        : 'Saved on this device. It uploads as soon as your connection returns.';
+    await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Pending changes',
+                          style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 6),
+                      Text(message),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _retryPendingChanges(uid);
+                          },
+                          style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48)),
+                          child: const Text('Retry')),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _savePendingCopy(uid, note);
+                          },
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48)),
+                          child: const Text('Save as copy')),
+                      const SizedBox(height: 8),
+                      TextButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _discardPendingChanges(uid, note, ops);
+                          },
+                          style: TextButton.styleFrom(
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.error,
+                              minimumSize: const Size.fromHeight(48)),
+                          child: const Text('Discard'))
+                    ]))));
+  }
+
+  Future<void> _retryPendingChanges(String uid) async {
+    try {
+      await _repository.retryRejectedOutbox(uid);
+      if (!mounted) return;
+      final pending = OfflineNoteStore.statusFor(uid, _note?.noteId ?? '');
+      notedToast(
+          context,
+          pending == null
+              ? 'Changes uploaded'
+              : 'Still waiting to sync. Check your connection.');
+    } on OfflineSyncException {
+      if (mounted) {
+        notedToast(context,
+            'This change still needs attention. Keep it as a copy or discard it.');
+      }
+    } catch (_) {
+      if (mounted) {
+        notedToast(context, 'Couldn’t retry. Check your connection.');
+      }
+    }
+  }
+
+  Future<void> _savePendingCopy(String uid, NoteModel note) async {
+    final current = _note ?? note;
+    final baseTitle = current.title.trim();
+    final copyTitle = baseTitle.isEmpty
+        ? 'Untitled copy'
+        : '${baseTitle.length > 980 ? baseTitle.substring(0, 980) : baseTitle} (copy)';
+    final copy = current.copyWith(
+      noteId: '',
+      title: copyTitle,
+      isFavorite: false,
+      updatedAt: DateTime.now(),
+      clearDeletedAt: true,
+    );
+    try {
+      final newId = await _editorStore.createNote(copy);
+      await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
+      if (!mounted) return;
+      final saved = copy.copyWith(noteId: newId);
+      setState(() {
+        _note = saved;
+        _baseNote = saved;
+        _dirty = false;
+        _conflict = null;
+        _error = null;
+        _loadText(saved);
+      });
+      _listen();
+      notedToast(context, 'Saved as a copy');
+    } catch (_) {
+      if (mounted) notedToast(context, 'Couldn’t save a copy. Try again.');
+    }
+  }
+
+  Future<void> _discardPendingChanges(
+      String uid, NoteModel note, List<PendingNoteOperation> ops) async {
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Discard pending changes?',
+      message:
+          'The queued upload is removed. Text already on the server stays.',
+      confirmLabel: 'Discard',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final neverSaved = ops.any((op) => op.kind == PendingNoteOpKind.create);
+    await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
+    if (!mounted) return;
+    if (neverSaved) {
+      Navigator.pop(context);
+      return;
+    }
+    final base = _baseNote;
+    if (base != null) {
+      setState(() {
+        _note = base;
+        _dirty = false;
+        _conflict = null;
+        _error = null;
+        _loadText(base);
+      });
+    }
+    notedToast(context, 'Pending changes discarded');
+  }
+
   @override
   Widget build(BuildContext context) {
     final room = widget.roomNotes;
@@ -1043,42 +1272,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                 onPressed: _back,
                 icon: const ReferenceIcon('back')),
             titleSpacing: 0,
-            title: Semantics(
-                liveRegion: true,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  ReferenceIcon(
-                      _conflict != null || _roomPollFailed || _saving || _dirty
-                          ? 'clock'
-                          : viewOnly
-                              ? 'eye'
-                              : note.noteId.isEmpty
-                                  ? 'doc'
-                                  : 'check',
-                      size: 14,
-                      color: _conflict != null ? scheme.error : scheme.primary),
-                  const SizedBox(width: 5),
-                  Text(
-                      _isRoom && _conflict != null
-                          ? 'Conflict'
-                          : _isRoom && _roomPollFailed
-                              ? (_dirty ? 'Offline draft' : 'Offline')
-                              : viewOnly
-                                  ? (_isRoom ? 'Read-only' : 'View only')
-                                  : _saving
-                                      ? 'Saving…'
-                                      : _dirty
-                                          ? 'Unsaved'
-                                          : note.noteId.isEmpty
-                                              ? 'Draft'
-                                              : note.isLive
-                                                  ? 'Synced'
-                                                  : 'Saved',
-                      style: textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: _conflict != null
-                              ? scheme.error
-                              : scheme.onSurfaceVariant))
-                ])),
+            title: _statusTitle(context, note, viewOnly),
             // Keep the same set of actions whether or not the editor has
             // focus: swapping them for a single "Done" button made the
             // header jump in width every time the body gained focus (E-05).

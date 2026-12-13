@@ -67,4 +67,38 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     expect(draft.text, 'Unsaved private draft');
   });
+
+  testWidgets('a quick return from the gallery does not ask again',
+      (tester) async {
+    var calls = 0;
+    var authentication = Completer<bool>();
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>(create: (_) => LockAuth()),
+          ChangeNotifierProvider<SettingsViewModel>(
+              create: (_) => LockSettings())
+        ],
+        child: MaterialApp(
+            builder: (context, child) => AppLockGate(
+                authenticate: () {
+                  calls++;
+                  return authentication.future;
+                },
+                child: child!),
+            home: const Scaffold(body: Text('Home')))));
+    await tester.pump();
+    authentication.complete(true);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+
+    authentication = Completer<bool>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Your notes are locked'), findsNothing);
+    expect(calls, 1);
+  });
 }

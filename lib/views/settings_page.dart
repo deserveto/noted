@@ -4,6 +4,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/account_services.dart';
+import '../services/media_url_resolver.dart';
+import '../services/offline_note_store.dart';
+import '../services/workspace_cache_store.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_tokens.dart';
 import '../widgets/reference_icon.dart';
@@ -113,12 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
       }
     }
     if (key == 'aiHistory' && value == false) {
-      try {
-        await _clearAiHistory();
-      } catch (error) {
-        _toast('Couldn’t complete this action. Try again.');
-        return;
-      }
+      // Turning history off keeps existing chats; clearing is explicit.
     }
     if (!await vm.update({key: value})) {
       _toast(vm.errorMessage ?? 'Couldn’t save settings.');
@@ -677,6 +675,14 @@ class _SettingsPageState extends State<SettingsPage> {
                               desc: 'Restore or permanently delete notes')
                         ),
                         (
+                          'Remove downloaded data',
+                          _row(
+                              'Remove downloaded data',
+                              _removeDownloadedData,
+                              desc:
+                                  'Clear note copies, cached workspaces and room drafts from this device')
+                        ),
+                        (
                           'Reset settings',
                           _row(
                               'Reset settings',
@@ -684,6 +690,18 @@ class _SettingsPageState extends State<SettingsPage> {
                                       'Reset all settings?',
                                       'Appearance, writing, AI and notification preferences go back to defaults. Your notes aren’t affected.',
                                       'Reset', () async {
+                                    if (s.appLock) {
+                                      try {
+                                        if (!await AppLockService()
+                                            .authenticate()) {
+                                          return;
+                                        }
+                                      } catch (_) {
+                                        _toast(
+                                            'Authenticate to reset settings.');
+                                        return;
+                                      }
+                                    }
                                     if (await vm.reset()) {
                                       _toast('Settings reset');
                                     }
@@ -755,16 +773,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       if (_query.isEmpty) ...[
                         const SizedBox(height: 32),
                         OutlinedButton(
-                            onPressed: () => _confirm(
-                                    'Log out of Noted?',
-                                    'Your saved notes will be here when you sign in again.',
-                                    'Log out', () async {
-                                  await auth.signOut();
-                                  if (context.mounted) {
-                                    Navigator.popUntil(
-                                        context, (route) => route.isFirst);
-                                  }
-                                }),
+                            onPressed: _logOut,
                             style: OutlinedButton.styleFrom(
                                 minimumSize: const Size.fromHeight(56)),
                             child: const Text('Log out')),
@@ -781,6 +790,77 @@ class _SettingsPageState extends State<SettingsPage> {
                             style: Theme.of(context).textTheme.bodySmall)
                       ],
                     ]))));
+  }
+
+  Future<void> _removeDownloadedData() async {
+    final uid = context.read<AuthViewModel>().user?.uid ?? '';
+    if (uid.isEmpty) return;
+    if ((OfflineNoteStore.pendingWrites.value[uid] ?? 0) > 0) {
+      _toast('Changes are waiting to sync. Upload them before removing data.');
+      return;
+    }
+    final confirmed = await notedConfirm(
+        context,
+        title: 'Remove downloaded data?',
+        message:
+            'Downloaded note copies, cached workspaces and room drafts are removed from this device. Notes on the server are not deleted.',
+        confirmLabel: 'Remove',
+        destructive: true);
+    if (!confirmed) return;
+    await const OfflineNoteStore().clearUser(uid);
+    await const WorkspaceCacheStore().clearUser(uid);
+    MediaUrlResolver.clearCache();
+    if (mounted) _toast('Downloaded data removed');
+  }
+
+  Future<void> _logOut() async {
+    final auth = context.read<AuthViewModel>();
+    final uid = auth.user?.uid ?? '';
+    final pending = OfflineNoteStore.pendingWrites.value[uid] ?? 0;
+    final remove = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Log out of Noted?',
+                          style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 6),
+                      Text(pending > 0
+                          ? 'Notes stay in Noted. On this device, changes waiting to sync must upload before downloaded copies can be removed.'
+                          : 'Notes stay in Noted. Choose what happens to the copies on this device.'),
+                      const SizedBox(height: 16),
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const ReferenceIcon('download'),
+                          title: const Text('Keep a local copy'),
+                          subtitle: const Text(
+                              'Notes open offline until you remove them. Room drafts are cleared.'),
+                          onTap: () => Navigator.pop(sheetContext, false)),
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          enabled: pending == 0,
+                          leading: const ReferenceIcon('trash'),
+                          title: const Text('Remove downloaded notes'),
+                          subtitle: Text(pending > 0
+                              ? 'Unavailable while changes are waiting to sync.'
+                              : 'Clears downloaded note copies from this device.'),
+                          onTap: pending == 0
+                              ? () => Navigator.pop(sheetContext, true)
+                              : null)
+                    ]))));
+    if (remove == null || !mounted) return;
+    try {
+      await auth.signOut(removeDownloadedNotes: remove);
+      if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+    } catch (_) {
+      _toast('Couldn’t log out. Check your connection and try again.');
+    }
   }
 
   Future<void> _confirm(String title, String body, String cta,

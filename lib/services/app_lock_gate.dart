@@ -21,9 +21,11 @@ class AppLockGate extends StatefulWidget {
 }
 
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
+  static const _grace = Duration(seconds: 30);
   bool _locked = true, _authenticating = false, _wasEnabled = false;
   String? _error;
   bool? _reportedObscured;
+  DateTime? _obscuredAt;
   @override
   void initState() {
     super.initState();
@@ -42,15 +44,34 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      setState(() => _locked = true);
+      _obscuredAt ??= DateTime.now();
+      if (!_locked) setState(() => _locked = true);
     }
     if (state == AppLifecycleState.resumed && _locked) {
+      final leftAt = _obscuredAt;
+      _obscuredAt = null;
+      // A gallery pick or the notification shade returns in seconds; do not
+      // demand a fingerprint for that.
+      if (leftAt != null && DateTime.now().difference(leftAt) <= _grace) {
+        setState(() {
+          _locked = false;
+          _error = null;
+        });
+        return;
+      }
       _unlock();
     }
   }
 
   Future<void> _unlock() async {
     if (_authenticating) return;
+    if (widget.authenticate == null && AppLockService.recentlyAuthenticated) {
+      setState(() {
+        _locked = false;
+        _error = null;
+      });
+      return;
+    }
     setState(() {
       _authenticating = true;
       _error = null;
@@ -63,6 +84,23 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       if (mounted) setState(() => _error = 'Couldn’t unlock Noted. Try again.');
     }
     if (mounted) setState(() => _authenticating = false);
+  }
+
+  Future<void> _signOut() async {
+    final confirmed = await notedConfirm(context,
+        title: 'Sign out?',
+        message:
+            'Downloaded notes stay on this device for this account. You can sign back in to open them.',
+        confirmLabel: 'Sign out',
+        destructive: true);
+    if (!confirmed || !mounted) return;
+    try {
+      await context.read<AuthViewModel>().signOut();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Couldn’t sign out. Check your connection.');
+      }
+    }
   }
 
   @override
@@ -124,6 +162,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                       child: Text(_authenticating
                                           ? 'Unlocking…'
                                           : 'Unlock Noted')),
+                                  TextButton(
+                                      onPressed:
+                                          _authenticating ? null : _signOut,
+                                      child: const Text('Sign out')),
                                 ]))))),
     ]);
   }

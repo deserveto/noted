@@ -298,16 +298,28 @@ class AppLockService {
       : _auth = auth ?? LocalAuthentication();
   final LocalAuthentication _auth;
 
+  static DateTime? _lastSuccess;
+
+  /// A prompt that just succeeded, such as enabling the lock, should not be
+  /// shown twice in a row.
+  static bool get recentlyAuthenticated {
+    final at = _lastSuccess;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(seconds: 5);
+  }
+
   Future<bool> authenticate() async {
     if (!await _auth.isDeviceSupported()) {
       throw StateError(
         'Set up a fingerprint, face unlock or device PIN in your device settings first.',
       );
     }
-    return _auth.authenticate(
+    final unlocked = await _auth.authenticate(
       localizedReason: 'Unlock your Noted notes',
       persistAcrossBackgrounding: true,
     );
+    if (unlocked) _lastSuccess = DateTime.now();
+    return unlocked;
   }
 }
 

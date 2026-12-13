@@ -120,6 +120,22 @@ class NoteRepository implements NoteEditorStore {
     return pending;
   }
 
+  /// Manual recovery from a rejected write: requeue it, then attempt one flush.
+  Future<void> retryRejectedOutbox(String userId) async {
+    await _offlineStore.retryRejected(userId);
+    await flushOfflineOutbox(userId);
+  }
+
+  String _pendingMessage(Object error) {
+    if (error is NoteConflictException) {
+      return 'This note changed on another device. Retry, keep your version as a copy, or discard this change.';
+    }
+    if (error is StateError && error.message.isNotEmpty) {
+      return error.message;
+    }
+    return 'The server could not accept this change. Retry, keep it as a copy, or discard it.';
+  }
+
   Future<void> _replayOfflineOutbox(String userId) async {
     final client = _maybeClient;
     if (client == null ||
@@ -132,11 +148,13 @@ class NoteRepository implements NoteEditorStore {
     if (outbox.isEmpty) return;
 
     var applied = 0;
-    var rejected = 0;
+    var rejected = outbox.where((op) => op.rejected).length;
     Object? rejectionCause;
     try {
       for (final op in outbox) {
         if (client.auth.currentUser?.id != userId) break;
+        // A rejected change waits for a person to retry, copy or discard it.
+        if (op.rejected) continue;
         try {
           switch (op.kind) {
             case PendingNoteOpKind.create:
@@ -244,6 +262,11 @@ class NoteRepository implements NoteEditorStore {
           // failed recovery and media drafts that cannot be copied independently.
           rejectionCause = err;
           rejected++;
+          await _offlineStore.markRejected(
+            userId,
+            op.opId,
+            _pendingMessage(err),
+          );
         }
       }
     } finally {
