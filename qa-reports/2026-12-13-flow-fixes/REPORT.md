@@ -4,7 +4,7 @@ Worktree: `C:\Users\sangh\.local\share\opencode\worktree\9a0bb2\fix\flow-reconst
 Branch: `fix/flow-reconstruction`
 Base: `1a7aba3` (beta 2.0.8, build 11)
 Started: 2026-12-13
-Final code commit: `421c3c5`
+Final code commit: `70512d6` (test stabilization on top of feature code `421c3c5`)
 
 ## Preflight (before the first edit)
 
@@ -14,7 +14,7 @@ Final code commit: `421c3c5`
 | `flutter --version` | Flutter 3.41.6, Dart 3.11.4 |
 | `flutter pub get` | Passed |
 | `flutter analyze` | No issues found (307 s first run) |
-| `flutter test` | 380 passed, 1 failed: `library_refresh_sync_test.dart` "multi-page burst (>1000 notes) coalesces without dropping pages" (`Bad state: No element`, `test/library_refresh_sync_test.dart:811`). Re-run still fails in this environment. Not caused by this branch. |
+| `flutter test` | 380 passed, 1 failed: `library_refresh_sync_test.dart` "multi-page burst (>1000 notes) coalesces without dropping pages" (`Bad state: No element`, `test/library_refresh_sync_test.dart:811`). Re-run still failed at preflight; stabilized in `70512d6`, so the final suite is green. |
 | `Set-Location tools/migration; npm ci; npm test` | 169 passed, 0 failed |
 | Emulator | `emulator-5554` (Android 13 / API 33) already running |
 
@@ -90,6 +90,7 @@ The only `.env.supabase.json` used for local runs is the ignored copy from `C:\d
 | Notes | One visible note count; Favorites/Live empty states defer to the named-filter state when a category, date or search is active; workspace tap-through clears the search too. |
 | Navigation | Sign-out pops routes to the root; “Show new note” resolves the saved note by id after the editor returns; Home library jumps clear the search. |
 | Review fixtures | Copy-notification fixture uses a non-null source note so the changed branch is real; deletion/restore test expects the new single-count heading; goldens regenerated. |
+| Test stability (`70512d6`) | The 1,005-note burst test waits for the first stream emission after the HTTP idle check, making the default parallel suite deterministic. |
 
 ## Review rounds
 
@@ -152,8 +153,8 @@ Final stop condition: no open P0 or P1. The Round 5 evidence P2s were fixed; the
 | Command | Real result |
 |---|---|
 | `flutter analyze` | `No issues found!` (51.6 s final run) |
-| `flutter test` | `390 passed, 1 failed` in the default parallel run; the failure is the pre-existing `test/library_refresh_sync_test.dart:811` flake (`emissions.last` empty under parallel load), untouched by this branch. `flutter test --concurrency=1` then passed **391/391**. |
-| `flutter test --concurrency=1` | `391 passed, 0 failed` (4:15). The serial run is the final gate result. |
+| `flutter test` | **391 passed, 0 failed** in the default parallel run after the burst-test wait fix. |
+| `flutter test --concurrency=1` | **391 passed, 0 failed**; serial run also green. |
 | `flutter test test/library_calendar_layout_test.dart --update-goldens` | 11 passed; goldens regenerated for the one-count heading. |
 | `Set-Location tools/migration; npm test` | 171 passed, 0 failed (97 s) |
 | `flutter build apk --release --dart-define-from-file=.env.supabase.json` | `√ Built build\app\outputs\flutter-apk\app-release.apk (30.5MB)` |
@@ -168,7 +169,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 
 ## Residual risks
 
-- **Baseline test flake.** `test/library_refresh_sync_test.dart:811` fails under the default parallel test run and passes alone. It predates this branch; no code in it changed.
+- **Parallel timing.** The pre-existing burst test now waits for the first stream emission after the HTTP idle check; both parallel and serial suites pass. If a slower CI worker still races, increase the bounded wait rather than weakening the assertions.
 - **Session expiry.** An auth expiry (not the lock-screen Sign out) still triggers `popUntil` in `lib/app.dart`. An open editor is normally saved by the 650 ms autosave, but an unresolved conflict draft can be lost in that narrow path. The explicit lock-screen sign-out is blocked.
 - **Backend not deployed.** Migrations `20261213000003` to `20261213000005` are not applied to the linked project. My tasks, organization room tasks and archived room notes are covered by backend tests but not exercised live.
 - **No dedicated test account.** The linked project requires email confirmation, so the existing signed-in account was used. Name/avatar are redacted in Home and the 360 Home shot; no email is visible.
@@ -198,6 +199,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 - **Device:** real fingerprint enrollment for app lock, TalkBack pass, landscape/split-screen, and a physical 360 dp phone for the metadata row.
 - **Backend:** apply migrations `20261213000002`–`20261213000005` to staging, then capture My tasks/Activity with a second confirmed account, a live note and an organization room note.
 - **Product decision:** push provider, guest mode, room/channel cascade delete, settings split, minimum supported build, tablet two-pane, analytics opt-in and AI provider configuration.
+
 
 
 
