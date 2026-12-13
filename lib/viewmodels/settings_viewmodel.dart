@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/settings_model.dart';
 import '../repositories/settings_repository.dart';
+import '../utils/error_messages.dart';
 
 class SettingsViewModel extends ChangeNotifier {
   SettingsViewModel(this._repository);
@@ -55,7 +56,8 @@ class SettingsViewModel extends ChangeNotifier {
     }, onError: (Object error) {
       if (generation != _generation) return;
       _isLoading = false;
-      _errorMessage = error.toString();
+      _errorMessage =
+          friendlyError(error, fallback: 'Couldn’t load your settings.');
       notifyListeners();
     });
   }
@@ -74,7 +76,7 @@ class SettingsViewModel extends ChangeNotifier {
     } catch (error) {
       if (generation != _generation) return false;
       _errorMessage =
-          'Couldn’t save settings. Your preferences are kept on this device. $error';
+          'Couldn’t save settings. Your preferences are kept on this device.';
       notifyListeners();
       return false;
     }

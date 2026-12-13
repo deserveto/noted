@@ -84,15 +84,21 @@ class NotedAvatar extends StatelessWidget {
   final Color? color;
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final hash = uid.codeUnits.fold<int>(0, (a, b) => a * 31 + b).abs();
     final fill = color ??
         (uid.isEmpty
             ? AppColors.secondary
-            : AppColors.noteColors[[4, 0, 2, 5][hash % 4]]);
+            : AppColors.noteColorFor(brightness, [4, 0, 2, 5][hash % 4]));
+    // Yellow is identical in both themes, so its ink stays dark.
+    final ink = fill == AppColors.secondary || brightness == Brightness.light
+        ? AppColors.text
+        : AppColors.darkText;
     final rawPhoto = photoUrl?.trim() ?? '';
     Widget avatarChild;
+    Widget letters() => _letters(ink);
     if (rawPhoto.isEmpty) {
-      avatarChild = _letters();
+      avatarChild = letters();
     } else {
       final immediate = MediaUrlResolver.peekResolved(
         rawPhoto,
@@ -102,7 +108,7 @@ class NotedAvatar extends StatelessWidget {
         avatarChild = Image.network(
           immediate,
           fit: BoxFit.cover,
-          errorBuilder: (_, error, stack) => _letters(),
+          errorBuilder: (_, error, stack) => letters(),
         );
       } else {
         avatarChild = FutureBuilder<String?>(
@@ -112,11 +118,11 @@ class NotedAvatar extends StatelessWidget {
           ),
           builder: (context, snapshot) {
             final resolved = snapshot.data;
-            if (resolved == null || resolved.isEmpty) return _letters();
+            if (resolved == null || resolved.isEmpty) return letters();
             return Image.network(
               resolved,
               fit: BoxFit.cover,
-              errorBuilder: (_, error, stack) => _letters(),
+              errorBuilder: (_, error, stack) => letters(),
             );
           },
         );
@@ -133,12 +139,10 @@ class NotedAvatar extends StatelessWidget {
             child: avatarChild));
   }
 
-  Widget _letters() => Center(
+  Widget _letters(Color ink) => Center(
       child: Text(initials(name).isEmpty ? '?' : initials(name),
           style: TextStyle(
-              fontSize: size * .36,
-              fontWeight: FontWeight.w600,
-              color: AppColors.text)));
+              fontSize: size * .36, fontWeight: FontWeight.w600, color: ink)));
 }
 
 class PageHeading extends StatelessWidget {
@@ -312,6 +316,98 @@ Future<T?> notedSheet<T>(BuildContext context,
                             .clamp(0.0, double.infinity),
                         child: builder(context))
                     : builder(context))));
+
+/// Asks before an action that cannot be undone. Resolves to `true` only when
+/// the person confirms. Prefer [notedUndoSnackBar] for reversible actions.
+Future<bool> notedConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Cancel',
+  bool destructive = false,
+}) async {
+  final scheme = Theme.of(context).colorScheme;
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          style: destructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                )
+              : null,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
+/// The app's single navigation/settings row: leading icon, title, optional
+/// subtitle, and a chevron when tappable. Set [danger] for destructive rows.
+class NotedListTile extends StatelessWidget {
+  const NotedListTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.danger = false,
+    this.enabled = true,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool danger;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListTile(
+      enabled: enabled,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minVerticalPadding: 10,
+      leading: leading,
+      title: Text(
+        title,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: danger ? scheme.error : scheme.onSurface,
+        ),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+            ),
+      trailing: trailing ??
+          (onTap == null
+              ? null
+              : ReferenceIcon('next', size: 16, color: scheme.onSurfaceVariant)),
+      onTap: onTap,
+    );
+  }
+}
 
 void notedSnackBar(BuildContext context, SnackBar snackBar) {
   final messenger = ScaffoldMessenger.of(context);

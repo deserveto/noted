@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/media_url_resolver.dart';
+import '../utils/error_messages.dart';
 
 enum SignUpStatus { signedIn, verificationRequired, failed }
 
@@ -250,7 +251,7 @@ class AuthViewModel extends ChangeNotifier {
       _errorMessage = error.message;
     } catch (error) {
       if (_disposed || epoch != _sessionEpoch) return false;
-      _errorMessage = error.toString();
+      _errorMessage = friendlyError(error, fallback: "Couldn't sign you in.");
     }
 
     if (showLoading) _isLoading = false;
@@ -298,7 +299,8 @@ class AuthViewModel extends ChangeNotifier {
       if (_disposed || generation != _syncGeneration || _sessionUid != uid) {
         return;
       }
-      _errorMessage = error.toString();
+      _errorMessage =
+          friendlyError(error, fallback: "Couldn't load your account.");
     }
     _isInitializing = false;
     notifyListeners();
