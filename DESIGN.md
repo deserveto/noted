@@ -1,6 +1,10 @@
 # Noted design system
 
-The approved reference is `C:/dev/NotedUIRevised`, supplied on 2026-10-26. Its layout, typography and interaction direction replace the former Roboto/pin/circular-FAB design. Keep the original `docs/Logo.png`, the Noted name, and personal/business positioning.
+The approved reference is `C:/dev/NotedUIRevised`, supplied on 2026-10-26. Its layout, typography and interaction direction replace the former Roboto/pin/circular-FAB design. Keep the original `docs/Logo.png` and the Noted name.
+
+Noted is a professional tool for individuals and teams at work: meetings, projects, decisions, tasks and shared knowledge. Copy, examples and AI actions speak to that use; education framing (lectures, study decks, flashcards, exams) is out of scope.
+
+Dial: ENERGY 1 / RHYTHM 2 / MOTION 1. Calm and quiet, with one sage accent per screen.
 
 ## Tokens
 
@@ -10,37 +14,71 @@ The approved reference is `C:/dev/NotedUIRevised`, supplied on 2026-10-26. Its l
 | Surface | #FFFFFF | #242926 |
 | Text | #2F2F2F | #F1EEE4 |
 | Muted | #666662 | #A3A89F |
-| Border | #E4E0D7 | #343A36 |
+| Border (decorative) | #E4E0D7 | #343A36 |
+| Field outline | #8A867E | #767D76 |
+| Control outline | #7A766E | #7E8680 |
 | Sage | #497665 | #86B7A3 |
-| Sage action | #497665 | #86B7A3 |
 | Soft | #EFEDE5 | #2C322E |
 | Yellow | #FFD66B | #FFD66B |
 | Danger | #B83B3B | #E57373 |
 
-Color keys are `blue`, `pink`, `mint`, `yellow`, `peach`, `lav`. Light: #CFE6FF, #FFC5D7, #D6F8D4, #FFEDAD, #FFD5C8, #D9CCFF. Dark: #2F3C48, #47343B, #2F4232, #45402B, #48372F, #3A3549. Favorite stars use #9A6200 in light mode and #E8A93A in dark mode. Current-user fallback avatar uses yellow; collaborators derive stable pastel colors from their UID. Real photos take precedence.
+Border is decorative (cards, dividers). Anything a person types into or toggles uses Field outline or Control outline, which keep 3:1 against background, surface and soft in both themes.
 
-All colors live in `lib/utils/app_colors.dart`; both themes are composed in `app_theme.dart`. Use semantic ColorScheme roles in views. Persist a note's color; do not change it when sorting/filtering.
+Color keys are `blue`, `pink`, `mint`, `yellow`, `peach`, `lav`. Light: #CFE6FF, #FFC5D7, #D6F8D4, #FFEDAD, #FFD5C8, #D9CCFF. Dark: #2F3C48, #47343B, #2F4232, #45402B, #48372F, #3A3549. Note colours identify notes only; they are not decoration for icons or buttons. Favorite stars use `AppColors.starFor` (#9A6200 light, #E8A93A dark). Current-user fallback avatar uses yellow; collaborators derive stable note colours from their UID through `NotedAvatar`, per theme. Real photos take precedence.
+
+All colors live in `lib/utils/app_colors.dart`; both themes are composed in `app_theme.dart`. Use semantic ColorScheme roles in views; no hex literals in views. Persist a note's color; do not change it when sorting/filtering.
+
+Theme defaults to System. The last applied theme is stored on the device (`ThemePreferenceStore`) and read before the first frame; account settings replace it only after they load, so a cold start never flashes the other theme. Android 12+ receives the choice so the system splash matches. System bars are transparent and edge-to-edge in both themes.
 
 ## Type and shape
 
-DM Sans is the only typeface; headlines use one weight and one colour, with no serif or italic accent words. Font licenses are in `assets/fonts/`. Optical sizing follows the UI text role. Page headings: 32px/600/-0.8px; hero:34px/600; body:15px; metadata:12–13px. Editor body uses the user's 14–20px preference, line height1.7. H3:19px/600. Use Theme text styles.
+DM Sans is the only typeface, shipped as static 400/500/600/700 files built from the bundled variable font by `tools/fonts/build_dm_sans_static.py`; each keeps the `opsz` axis, which tracks the rendered size. Do not request other weights. Headlines use one weight and one colour, with no serif or italic accent words. Font licenses are in `assets/fonts/`.
 
-Main gutters24px; sheets20px. Note radii16px, surfaces18px, inputs/buttons16px, icon buttons12px, sheet top corners28px, pills fully rounded. Icon targets44px minimum. The shell FAB is56px with radius18px. Use the exact reference SVG paths in `widgets/reference_icon.dart`; Live always uses the broadcast path. New media play/pause/clock/numbering paths extend the reference set.
+Use Theme text roles, not raw sizes:
+
+| Role | Size / weight / tracking | Use |
+|---|---|---|
+| headlineLarge | 34 / 600 / -1 | Hero |
+| headlineMedium | 32 / 600 / -0.8 | Page titles |
+| headlineSmall | 24 / 600 / -0.5 | Intro lines, large sheets |
+| titleLarge | 20 / 600 / -0.3 | Section and dialog titles |
+| titleMedium / titleSmall | 16 / 600, 15 / 600 | Card titles, list headers |
+| bodyLarge / bodyMedium | 15 / 400, 14 / 400 | Reading text |
+| bodySmall | 12 / 400, muted | Metadata |
+| labelLarge | 15 / 500 | Buttons |
+| labelMedium | 12 / 600 / +0.6 | Short uppercase labels (category, settings groups) |
+| labelSmall | 12 / 500 | Navigation and chip labels |
+
+Functional text is never below 12px. Editor body uses the user's 14–20px preference with line height 1.7; H1 28, H2 23, H3 19, all 600; quotes keep 1.7.
+
+Use `lib/utils/app_tokens.dart`: `AppSpacing` (gutter 24, sheet gutter 20, `fabClearance`, `maxContentWidth` 700), `AppRadii` (icon button 12, control and note 16, surface 18, dialog 20, sheet top 28), `AppMotion`. Pills are fully rounded. Targets are 44px minimum. The shell FAB is 56px with radius 18px, and scrolling content under it ends with `AppSpacing.fabClearance`.
+
+Icons come from `widgets/reference_icon.dart`; Live always uses the broadcast path. `chevronDown` marks dropdowns; `up`/`down` are feedback thumbs only. The sparkle marks Noted AI entry points (tab, editor button) and nothing else. The back button icon is set once in the theme.
 
 ## Navigation and components
 
-Tabs: Home, Notes, AI, Connections, Profile. AI can be disabled in Settings. Favorites live inside Notes' All/Favorites/Live control. The FAB appears on Home/Notes. Main content is full width on phones, centered to700px on larger displays, without a fake device bezel. Editors/settings are routes; calendar/share/AI/recording/drawing/choice flows use sheets. Native shared-note links are `noted://app/notes/<id>` and remain member-only; auth recovery links use `noted://app/auth-callback`.
+Tabs: Home, Notes, AI, Connections, Profile. AI can be disabled in Settings. Favorites live inside Notes' All/Favorites/Live control. The FAB appears on Home/Notes. Main content is full width on phones, centered to 700px on larger displays, without a fake device bezel. Native shared-note links are `noted://app/notes/<id>` and remain member-only; auth recovery links use `noted://app/auth-callback`.
 
-Reuse `noted_ui.dart`, `NoteCard`, `NotesMasonry`, `CategoryChips`, `EmptyState` and `ReferenceIcon`. Cards show category, title, plain-text preview, relative edit time, favorite star and real collaborator avatars. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features. Onboarding card metadata starts with “Example”. The guided tour can demonstrate editing status with role labels.
+Where things live: editors and settings are routes; multi-field forms (task editor, note editor) are routes; calendar, share, AI, recording, drawing and pick-one flows are sheets through `notedSheet`; dialogs hold at most a title, one or two fields or a confirmation.
 
-Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips; counts/save status use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet200–240ms motion; skeleton pulses use1200ms and flashcards300ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
+One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `NotesMasonry`, `CategoryChips`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
+
+Cards show category, title, plain-text preview, relative edit time, favorite star and real collaborator avatars. The coloured edge on "Continue where you left off" is the note's own colour. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features, drawn from work (meetings, launches, reviews); card metadata starts with “Example”.
+
+Destructive actions: anything reversible (delete note, remove attachment or checklist item, apply an AI edit) completes immediately and offers Undo through `notedUndoSnackBar`; anything irreversible or affecting other people (permanent delete, stop live sharing, revoke access, delete organization, leave organization) asks first through `notedConfirm(destructive: true)` naming the consequence. Error text comes from `friendlyError`; raw exception text never reaches the UI.
+
+Organizations: the feature is "Organizations"; its levels are Organization › Channel › Room, and rooms hold Notes and Tasks. Personal "Workspaces" are a separate feature; never call organizations workspaces. People are Connections (personal) or Members (organization).
+
+Noted AI: always named "Noted AI". The screen has a plain title, history and new-chat actions, an intro line, and business actions (summary, action items, decisions, risks and open questions, status update, related notes). Answers are labelled as unsaved drafts, cite their source notes, and change nothing until the person saves, inserts or replaces.
+
+Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips; counts, save status, errors and streamed AI answers use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet 200–240ms motion; skeleton pulses use 1200ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
 
 ## Rich documents and persistence
 
-The editor is WYSIWYG using Quill, with a compact insert/formatting toolbar above the keyboard. Never show Markdown syntax as the writing UI. Existing Markdown remains readable and imports without a destructive bulk migration; actual edits save a versioned Delta envelope through DocumentCodec. Use codec methods for previews, search, word counts and HTML exports. Attachments upload to private Supabase Storage (`note-media` and `avatars` buckets) and resolve via short-lived signed URLs. Autosave serializes writes, queues offline edits per account, and preserves later typing; live edits use Delta operational transformation with atomic revision-checked RPCs (`commit_note_revision`). Competing metadata changes preserve both versions for review.
+The editor is WYSIWYG using Quill, with a compact insert/formatting toolbar above the keyboard whose every tool stays reachable at 360px, including undo and redo. Never show Markdown syntax as the writing UI. Existing Markdown remains readable and imports without a destructive bulk migration; actual edits save a versioned Delta envelope through DocumentCodec. Use codec methods for previews, search, word counts and HTML exports. Attachments upload to private Supabase Storage (`note-media` and `avatars` buckets) and resolve via short-lived signed URLs. Autosave serializes writes, queues offline edits per account, and preserves later typing; live edits use Delta operational transformation with atomic revision-checked RPCs (`commit_note_revision`). Competing metadata changes preserve both versions for review. View-only collaborators see a "View only" status.
 
 Theme, density, week start, calendar dots, editor text size and related preferences come from SettingsViewModel. Notes and connections remain in their existing repositories/viewmodels. AI and email credentials belong only to Supabase Edge Functions. App lock wraps the Navigator and preserves all routes/drafts while obscured.
 
 ## Verification
 
-Check light/dark at360,390,430px. Golden fixtures belong only to tests. Golden images are local Flutter render references, not proof of pixel equality against the React prototype. Inspect screenshots when updating them. Run pub get, analyze, tests, APK build and Supabase SQL/Edge Function/migration tests before reporting completion. Device-only audio, gallery, biometrics, external deep links and multi-device sync require device/staging acceptance checks.
+Check light/dark at 360, 390 and 430px. Golden fixtures belong only to tests and load fonts through `test/support/fonts.dart`. Golden images are local Flutter render references, not proof of pixel equality against the React prototype. Inspect screenshots when updating them. Run pub get, analyze, tests, APK build and Supabase SQL/Edge Function/migration tests before reporting completion. Device-only audio, gallery, biometrics, external deep links and multi-device sync require device/staging acceptance checks.
