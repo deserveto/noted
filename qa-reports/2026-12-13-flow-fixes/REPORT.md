@@ -157,6 +157,7 @@ Final stop condition: no open P0 or P1. The Round 5 evidence P2s were fixed; the
 | `flutter test --concurrency=1` | **391 passed, 0 failed**; serial run also green. |
 | `flutter test test/library_calendar_layout_test.dart --update-goldens` | 11 passed; goldens regenerated for the one-count heading. |
 | `Set-Location tools/migration; npm test` | 171 passed, 0 failed (97 s) |
+| `npx supabase db push --linked --yes` | Applied `20261213000002`–`20261213000005` to the linked project (`inlypsvlurpvjvyinbon`, production); migration list shows all four remote. Anon `POST /rpc/my_organization_tasks` returns `42501 permission denied` (authenticated-only), confirming the RPC exists. |
 | `flutter build apk --release --dart-define-from-file=.env.supabase.json` | `√ Built build\app\outputs\flutter-apk\app-release.apk (30.5MB)` |
 | `adb install -r build\app\outputs\flutter-apk\app-release.apk` | `Success`; app launched, signed-in session persisted |
 | `node --test supabase/tests/edge_functions.test.mjs` | 9 passed, 0 failed |
@@ -171,7 +172,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 
 - **Parallel timing.** The pre-existing burst test now waits for the first stream emission after the HTTP idle check; both parallel and serial suites pass. If a slower CI worker still races, increase the bounded wait rather than weakening the assertions.
 - **Session expiry.** An auth expiry (not the lock-screen Sign out) still triggers `popUntil` in `lib/app.dart`. An open editor is normally saved by the 650 ms autosave, but an unresolved conflict draft can be lost in that narrow path. The explicit lock-screen sign-out is blocked.
-- **Backend not deployed.** Migrations `20261213000003` to `20261213000005` are not applied to the linked project. My tasks, organization room tasks and archived room notes are covered by backend tests but not exercised live.
+- **Backend applied, content not seeded.** Migrations `20261213000002`–`20261213000005` are applied to the linked project. The authenticated RPCs exist; My tasks is empty and hidden because this account has no organization tasks. A real row, room-note restore and live share still need a second confirmed account and an organization role grant.
 - **No dedicated test account.** The linked project requires email confirmation, so the existing signed-in account was used. Name/avatar are redacted in Home and the 360 Home shot; no email is visible.
 - **Last-role removal** is verified by code inspection and the backend `audit_set_live_role` path, not a widget test.
 - **Screenshot gaps.** Light share sheet, light 360 pair, update center, AI streamed answer, six settings subpages and live/task content are not captured. Reasons are in the index.
@@ -197,7 +198,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 ## What still needs a device, a real backend, or a product decision
 
 - **Device:** real fingerprint enrollment for app lock, TalkBack pass, landscape/split-screen, and a physical 360 dp phone for the metadata row.
-- **Backend:** apply migrations `20261213000002`–`20261213000005` to staging, then capture My tasks/Activity with a second confirmed account, a live note and an organization room note.
+- **Backend:** migrations are applied. Still needed: a second confirmed account and an organization/channel/room grant to seed a task, a room note and a live share, then capture My tasks/Activity with real rows.
 - **Product decision:** push provider, guest mode, room/channel cascade delete, settings split, minimum supported build, tablet two-pane, analytics opt-in and AI provider configuration.
 
 
