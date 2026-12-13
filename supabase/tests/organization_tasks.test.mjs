@@ -36,6 +36,7 @@ test('room tasks enforce assignment, checklist, archive and room boundaries', as
   const fields = {title:'Ship',description:'Release notes',due_on:'2026-12-20',note_id:noteId};
   const task=await save(owner,null,{...fields,assignee_id:member});
   const memberFields={title:'Draft',description:'',due_on:'2026-12-20'};
+  await assert.rejects(save(member,task,{...memberFields,assignee_id:member}),{code:'42501'});
   const memberTask=await save(member,null,{...memberFields,assignee_id:member});
   await assert.rejects(save(member,memberTask,{...memberFields,assignee_id:owner}),{code:'42501'});
   await call(member,'select public.archive_organization_task($1)',[memberTask]);

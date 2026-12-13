@@ -42,7 +42,8 @@ class _OrganizationInvitationPageState
   void _openWithAccount({required bool createAccount}) {
     OrganizationInvitationPage.pendingToken = widget.token;
     Navigator.pushNamed(
-        context, createAccount ? AppRoutes.signUp : AppRoutes.signIn);
+        context, createAccount ? AppRoutes.signUp : AppRoutes.signIn,
+        arguments: 'pendingLink');
   }
 
   Future<void> _useAnotherAccount() async {

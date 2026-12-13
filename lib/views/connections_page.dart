@@ -496,7 +496,18 @@ class _EmailInvitationsState extends State<_EmailInvitations> {
                               await InvitationService().cancelInvitation(
                                   widget.uid, d['email_hash'] as String? ?? '');
                               if (context.mounted) {
-                                notedToast(context, 'Invitation cancelled');
+                                notedUndoSnackBar(context,
+                                    'Invitation cancelled', onUndo: () async {
+                                  try {
+                                    await ConnectionRepository().inviteByEmail(
+                                        d['email'] as String);
+                                  } catch (_) {
+                                    if (context.mounted) {
+                                      notedToast(context,
+                                          'Couldn’t resend the invitation.');
+                                    }
+                                  }
+                                });
                               }
                             } catch (error) {
                               if (context.mounted) {

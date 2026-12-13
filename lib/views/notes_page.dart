@@ -70,10 +70,12 @@ class _NotesPageState extends State<NotesPage> {
   }
 
   Future<void> _pickDateFilter() async {
-    final date = await showNotedCalendar(context, DateTime.now(),
+    final picked = await showNotedCalendar(context, DateTime.now(),
         allowFilter: true);
-    if (date == null || !mounted) return;
-    context.read<NoteViewModel>().updateDateFilter(date);
+    if (picked == null || !mounted) return;
+    context
+        .read<NoteViewModel>()
+        .updateDateFilter(picked.date, edited: picked.edited);
   }
 
   void _ask() {
@@ -81,7 +83,11 @@ class _NotesPageState extends State<NotesPage> {
     _debounce?.cancel();
     vm.updateSearch(q);
     final Map<String, dynamic> scope;
-    if (!vm.workspaceSelection.isAll) {
+    if (vm.filteredNotes.isEmpty) {
+      // Nothing matches the current filters. Search everything rather than
+      // sending an empty scope the model cannot use.
+      scope = {'kind': 'all'};
+    } else if (!vm.workspaceSelection.isAll) {
       scope = {
         'kind': 'notes',
         'ids': vm.filteredNotes.map((n) => n.noteId).toList()
@@ -95,10 +101,6 @@ class _NotesPageState extends State<NotesPage> {
       scope = {'kind': 'fav'};
     } else if (q.isEmpty && vm.libraryFilter == LibraryFilter.all) {
       scope = {'kind': 'cat', 'cat': vm.selectedCategory};
-    } else if (vm.filteredNotes.isEmpty) {
-      // Nothing matches the current filters. Search everything rather than
-      // sending an empty scope the model cannot use.
-      scope = {'kind': 'all'};
     } else {
       scope = {
         'kind': 'notes',
@@ -133,7 +135,7 @@ class _NotesPageState extends State<NotesPage> {
     final chips = _activeChips(vm);
     if (vm.dateFilter != null) {
       chips.add((
-        'Created ${DateFormat.MMMd().format(vm.dateFilter!)}',
+        '${vm.dateFilterByEdited ? 'Edited' : 'Created'} ${DateFormat.MMMd().format(vm.dateFilter!)}',
         () => vm.updateDateFilter(null)
       ));
     }
@@ -307,7 +309,7 @@ class _NotesPageState extends State<NotesPage> {
               ? 'No favorites yet'
               : 'No favorites in ${vm.workspaceSelectionLabel}',
           message: vm.workspaceSelection.isAll
-              ? 'Tap the star on any note to keep it here, one tap away.'
+              ? 'Clear the Favorites filter, then tap the star on any note to keep it here.'
               : 'Try another workspace, or reset the workspace filter.',
           actionLabel:
               vm.workspaceSelection.isAll ? null : 'Show all workspaces',
@@ -320,7 +322,7 @@ class _NotesPageState extends State<NotesPage> {
               ? 'No live notes'
               : 'No live notes in ${vm.workspaceSelectionLabel}',
           message: vm.workspaceSelection.isAll
-              ? 'Open a note, tap Share, then choose Edit together to work on it with others.'
+              ? 'Open a note, tap Share, and invite people to edit with you.'
               : 'Try another workspace, or reset the workspace filter.',
           actionLabel:
               vm.workspaceSelection.isAll ? null : 'Show all workspaces',

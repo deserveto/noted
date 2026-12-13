@@ -94,7 +94,6 @@ void main() {
 
     authentication = Completer<bool>();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
 
@@ -155,12 +154,9 @@ void main() {
     authentication.complete(false);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Sign out'));
-    await tester.pump();
-
-    expect(
-        find.text('Unlock Noted and close the open note before signing out.'),
-        findsOneWidget);
+    final button = tester.widget<TextButton>(find.byType(TextButton));
+    expect(button.onPressed, isNull);
+    expect(find.text('Sign out (close the note first)'), findsOneWidget);
     expect(find.textContaining('Sign out?'), findsNothing);
     expect(find.text('Your notes are locked'), findsOneWidget);
   });

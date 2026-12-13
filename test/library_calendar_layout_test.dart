@@ -172,7 +172,7 @@ class LayoutNotes extends ChangeNotifier implements NoteViewModel {
   DateTime? get dateFilter => date;
 
   @override
-  void updateDateFilter(DateTime? value) {
+  void updateDateFilter(DateTime? value, {bool edited = false}) {
     date = value;
     notifyListeners();
   }

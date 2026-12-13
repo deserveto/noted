@@ -119,7 +119,7 @@ class _NoNotes extends ChangeNotifier implements NoteViewModel {
   @override
   DateTime? get dateFilter => null;
   @override
-  void updateDateFilter(DateTime? value) {}
+  void updateDateFilter(DateTime? value, {bool edited = false}) {}
 
   @override
   int workspaceNoteCount(String workspaceId) => 0;

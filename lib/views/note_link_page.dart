@@ -29,7 +29,8 @@ class _NoteLinkPageState extends State<NoteLinkPage> {
   void _openWithAccount({required bool createAccount}) {
     NoteLinkPage.pendingNoteId = widget.noteId;
     Navigator.pushNamed(
-        context, createAccount ? AppRoutes.signUp : AppRoutes.signIn);
+        context, createAccount ? AppRoutes.signUp : AppRoutes.signIn,
+        arguments: 'pendingLink');
   }
 
   Future<void> _useAnotherAccount() async {

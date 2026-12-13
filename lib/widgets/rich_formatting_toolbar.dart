@@ -74,8 +74,12 @@ class RichFormattingToolbar extends StatelessWidget {
     final normalized = url.trim();
     if (normalized.isEmpty) {
       controller.formatSelection(const q.LinkAttribute(null));
-    } else if (Uri.tryParse(normalized)?.hasScheme == true) {
-      controller.formatSelection(q.LinkAttribute(normalized));
+    } else {
+      final parsed = Uri.tryParse(normalized);
+      final link = parsed != null && parsed.hasScheme
+          ? normalized
+          : 'https://$normalized';
+      controller.formatSelection(q.LinkAttribute(link));
     }
     focusNode.requestFocus();
   }

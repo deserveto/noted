@@ -370,6 +370,7 @@ test('connections enforces not-found, privacy (`nobody` vs `mutual`), and Resend
   const invitations = [];
   const sentEmails = [];
   const createdConnections = [];
+  const createdNotifications = [];
 
   const store = {
     async checkRateLimit() { return true; },
@@ -393,7 +394,10 @@ test('connections enforces not-found, privacy (`nobody` vs `mutual`), and Resend
     async upsertConnection(connection) { createdConnections.push(connection); },
     async touchConnection() {},
     async upsertInvitation(uid, hash, email) { invitations.push({ uid, hash, email }); },
-    async insertNotification() { return 'n1'; },
+    async insertNotification(notification) {
+      createdNotifications.push(notification);
+      return 'n1';
+    },
   };
 
   // Missing user -> 404 not-found (allows client to fall back to inviteByEmail)
@@ -452,6 +456,7 @@ test('connections enforces not-found, privacy (`nobody` vs `mutual`), and Resend
   // Inviting an existing account creates a connection request, not an email.
   targetPrivacy = 'everyone';
   createdConnections.length = 0;
+  createdNotifications.length = 0;
   const existingInvite = await handleConnectionsRequest(
     postReq({ action: 'inviteByEmail', email: BOB.email }),
     { verifyToken, store, env: {} },
@@ -460,6 +465,19 @@ test('connections enforces not-found, privacy (`nobody` vs `mutual`), and Resend
   assert.equal(createdConnections.length, 1);
   assert.equal(createdConnections[0].to_user_id, BOB.uid);
   assert.equal(sentEmails.length, 1);
+  assert.equal(createdNotifications.length, 1);
+
+  // The recipient's privacy setting still applies to existing accounts.
+  targetPrivacy = 'nobody';
+  createdConnections.length = 0;
+  createdNotifications.length = 0;
+  const deniedInvite = await handleConnectionsRequest(
+    postReq({ action: 'inviteByEmail', email: BOB.email }),
+    { verifyToken, store, env: {} },
+  );
+  assert.equal(deniedInvite.status, 200);
+  assert.equal(createdConnections.length, 0);
+  assert.equal(createdNotifications.length, 0);
 });
 
 test('account verifies password before full deletion and scheduled-maintenance runs recap & 30d purge', async () => {

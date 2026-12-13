@@ -65,7 +65,7 @@ The layouts adapt to different phone widths and include light, dark, and system 
 | Attachments | Add images, drawings, and voice memos. Attachments and avatars use private Storage; copied notes receive independent media paths. |
 | Offline work | A cache and pending-write outbox for each account. Edits replay on reconnect, and conflict handling preserves recovery drafts. |
 | Noted AI | Ask about selected notes, follow validated sources, work with structured answers, edit selected text, and save an answer as a note. Includes cancellation, feedback, and chat history. |
-| Account and preferences | App lock, writing preferences, profile photos, password recovery, JSON export, and account deletion. No analytics is collected. |
+| Account and preferences | App lock, writing preferences, profile photos, password recovery, JSON export, and account deletion. Optional analytics is off by default. |
 | Connections and activity | Email connection requests, an in-app activity feed, quiet hours, and scheduled recaps. Outbound email requires a configured provider. |
 
 AI answers are validated after generation and delivered as complete responses. AI and email providers run on the server and have their own availability and usage limits. JSON exports include available personal workspace data; attachment files and automatic restore are not included.

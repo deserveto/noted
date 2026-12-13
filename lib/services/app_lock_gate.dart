@@ -46,18 +46,23 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      // Only a previously unlocked app earns the short grace. A lock screen
-      // that was already up must authenticate again after any pause.
+      // Only a previously unlocked app can earn the short grace, and only for
+      // a transient interruption. Once the app is truly backgrounded the
+      // marker is dropped, so returning always asks for a fingerprint or PIN.
       if (!_locked) {
-        _obscuredAt = DateTime.now();
+        if (state == AppLifecycleState.inactive) {
+          _obscuredAt = DateTime.now();
+        } else {
+          _obscuredAt = null;
+        }
         setState(() => _locked = true);
       }
     }
     if (state == AppLifecycleState.resumed && _locked) {
       final leftAt = _obscuredAt;
       _obscuredAt = null;
-      // A gallery pick or the notification shade returns in seconds; do not
-      // demand a fingerprint for that.
+      // The notification shade or app switcher returns in seconds; do not
+      // demand a fingerprint for that. A pause or hide has cleared the marker.
       if (leftAt != null && DateTime.now().difference(leftAt) <= _grace) {
         setState(() {
           _locked = false;
@@ -71,13 +76,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   Future<void> _unlock() async {
     if (_authenticating) return;
-    if (widget.authenticate == null && AppLockService.recentlyAuthenticated) {
-      setState(() {
-        _locked = false;
-        _error = null;
-      });
-      return;
-    }
     setState(() {
       _authenticating = true;
       _error = null;
@@ -216,10 +214,12 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                     ])
                                   ] else
                                     TextButton(
-                                        onPressed: _authenticating
+                                        onPressed: _authenticating || EditorSession.active > 0
                                             ? null
                                             : _startSignOut,
-                                        child: const Text('Sign out'))
+                                        child: Text(EditorSession.active > 0
+                                            ? 'Sign out (close the note first)'
+                                            : 'Sign out'))
                                 ])))))
     ]);
   }

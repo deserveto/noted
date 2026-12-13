@@ -139,9 +139,8 @@ class NoteRepository implements NoteEditorStore {
     if (error is NoteConflictException) {
       return 'This note changed on another device. Retry, keep your version as a copy, or discard this change.';
     }
-    if (error is StateError && error.message.isNotEmpty) {
-      return error.message;
-    }
+    // StateError messages here are internal (e.g. "This note could not be
+    // deleted"); keep them out of user-facing UI rather than relaying text.
     return 'The server could not accept this change. Retry, keep it as a copy, or discard it.';
   }
 

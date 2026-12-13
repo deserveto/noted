@@ -213,7 +213,19 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                           trailing: TextButton(
                               onPressed: _busy
                                   ? null
-                                  : () => setState(() => _roles.remove(id)),
+                                  : () async {
+                                      final confirmed = await notedConfirm(
+                                        context,
+                                        title: 'Remove access?',
+                                        message:
+                                            'This person loses access to the note immediately.',
+                                        confirmLabel: 'Remove access',
+                                        destructive: true,
+                                      );
+                                      if (confirmed) {
+                                        setState(() => _roles.remove(id));
+                                      }
+                                    },
                               child: const Text('Remove'))),
                   if (_error != null)
                     Padding(
@@ -235,7 +247,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                        'Member links only work for people who already have access. Invite by email to add someone new.',
+                        'Member links only work for people who already have access. Invite a connection to add someone new.',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 8),
                     SizedBox(
@@ -244,7 +256,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                             onPressed:
                                 _busy ? null : () => _openTeams(context),
                             icon: const ReferenceIcon('mail', size: 18),
-                            label: const Text('Invite by email'))),
+                            label: const Text('Invite a connection'))),
                   ],
                   const SizedBox(height: 12),
                   SizedBox(

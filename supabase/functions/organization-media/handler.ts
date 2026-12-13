@@ -23,7 +23,7 @@ export async function handleOrganizationMediaRequest(req: Request, deps: MediaDe
     if (!await deps.canSign(user.uid, path)) {
       throw new AppError('permission-denied', 'This attachment is unavailable.');
     }
-    return jsonResponse({ url: await deps.sign(path, 3600) });
+    return jsonResponse({ url: await deps.sign(path, 300) });
   } catch (error) {
     return errorResponse(error);
   }

@@ -43,6 +43,7 @@ class NoteViewModel extends ChangeNotifier {
   Map<String, String> _workspaceAssignments = const {};
   WorkspaceSelection _workspaceSelection = WorkspaceSelection.all;
   DateTime? _dateFilter;
+  bool _dateFilterByEdited = false;
   WorkspaceSelection? _pendingWorkspaceSelection;
   WorkspaceLibraryStatus _workspaceStatus = WorkspaceLibraryStatus.loading;
   String? _workspaceErrorMessage;
@@ -73,6 +74,7 @@ class NoteViewModel extends ChangeNotifier {
   List<PersonalWorkspace> get workspaces => List.unmodifiable(_workspaces);
   WorkspaceSelection get workspaceSelection => _workspaceSelection;
   DateTime? get dateFilter => _dateFilter;
+  bool get dateFilterByEdited => _dateFilterByEdited;
   WorkspaceLibraryStatus get workspaceStatus => _workspaceStatus;
   String? get workspaceErrorMessage => _workspaceErrorMessage;
   bool get workspaceAssignmentsKnown => _workspaceAssignmentsKnown;
@@ -119,7 +121,10 @@ class NoteViewModel extends ChangeNotifier {
       return _workspaceMatches(note) &&
           _categoryMatches(note) &&
           _searchMatches(note) &&
-          (_dateFilter == null || _sameDay(note.createdAt, _dateFilter!)) &&
+          (_dateFilter == null ||
+              _sameDay(
+                  _dateFilterByEdited ? note.updatedAt : note.createdAt,
+                  _dateFilter!)) &&
           filterMatches;
     }).toList()
       ..sort((a, b) => switch (_sort) {
@@ -235,12 +240,14 @@ class NoteViewModel extends ChangeNotifier {
     _workspaceSelection = WorkspaceSelection.all;
     _pendingWorkspaceSelection = null;
     _dateFilter = null;
+    _dateFilterByEdited = false;
     _persistWorkspaceSelection();
     notifyListeners();
   }
 
-  void updateDateFilter(DateTime? date) {
+  void updateDateFilter(DateTime? date, {bool edited = false}) {
     _dateFilter = date;
+    _dateFilterByEdited = date == null ? false : edited;
     notifyListeners();
   }
 
@@ -270,6 +277,7 @@ class NoteViewModel extends ChangeNotifier {
     _selectedCategory = 'All';
     _libraryFilter = LibraryFilter.all;
     _dateFilter = null;
+    _dateFilterByEdited = false;
     _sort = NoteSort.lastEdited;
     _isLoading = false;
     _errorMessage = null;

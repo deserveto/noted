@@ -13,8 +13,20 @@ import 'reference_icon.dart';
 /// deletes whose note is no longer in the library. Reached from the sync
 /// banner, so recovery does not depend on opening the note first.
 class PendingChangesSheet extends StatefulWidget {
-  const PendingChangesSheet({super.key, required this.uid});
+  const PendingChangesSheet(
+      {super.key,
+      required this.uid,
+      this.noteId,
+      this.onCopied,
+      this.onDiscarded});
   final String uid;
+
+  /// Scopes the sheet to one note when opened from the editor status chip.
+  final String? noteId;
+
+  /// Lets the editor reconcile its open draft after a copy or discard.
+  final ValueChanged<String>? onCopied;
+  final VoidCallback? onDiscarded;
   @override
   State<PendingChangesSheet> createState() => _PendingChangesSheetState();
 }
@@ -36,6 +48,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
       final ops = await const OfflineNoteStore().loadOutbox(widget.uid);
       final groups = <String, List<PendingNoteOperation>>{};
       for (final op in ops) {
+        if (widget.noteId != null && op.noteId != widget.noteId) continue;
         groups.putIfAbsent(op.noteId, () => []).add(op);
       }
       if (!mounted) return;
@@ -54,8 +67,9 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
     }
   }
 
-  Future<void> _run(Future<void> Function() action, String failure) async {
-    if (_busy) return;
+  Future<bool> _run(Future<void> Function() action, String failure) async {
+    if (_busy) return false;
+    var succeeded = false;
     setState(() {
       _busy = true;
       _error = null;
@@ -63,6 +77,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
     try {
       await action();
       await _load();
+      succeeded = true;
     } catch (error) {
       if (mounted) {
         setState(() => _error = friendlyError(error, fallback: failure));
@@ -70,6 +85,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return succeeded;
   }
 
   String _kind(PendingNoteOperation op) => switch (op.kind) {
@@ -116,11 +132,13 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
       isFavorite: false,
       clearDeletedAt: true,
     );
-    await _run(() async {
-      await NoteRepository().createNote(copy);
+    String? newId;
+    final saved = await _run(() async {
+      newId = await NoteRepository().createNote(copy);
       await const OfflineNoteStore().removeOpsForNote(widget.uid, noteId);
     }, 'Couldn’t save a copy.');
-    if (mounted) notedToast(context, 'Saved as a copy');
+    if (saved && mounted) notedToast(context, 'Saved as a copy');
+    if (saved && newId != null) widget.onCopied?.call(newId!);
   }
 
   Future<void> _discard(String noteId) async {
@@ -134,11 +152,12 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
         confirmLabel: neverSaved ? 'Discard note' : 'Discard',
         destructive: true);
     if (!confirmed || !mounted) return;
-    await _run(
+    final discarded = await _run(
         () => const OfflineNoteStore()
             .removeOpsForNote(widget.uid, noteId),
         'Couldn’t discard these changes.');
-    if (mounted) notedToast(context, 'Pending changes discarded');
+    if (discarded && mounted) notedToast(context, 'Pending changes discarded');
+    if (discarded) widget.onDiscarded?.call();
   }
 
   @override
@@ -168,11 +187,13 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
                   child: CircularProgressIndicator(
                       semanticsLabel: 'Loading pending changes'))
               : _groups.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(AppSpacing.gutter),
-                      child: EmptyState(
-                          title: 'Nothing waiting',
-                          message: 'Every change has reached the server.'))
+                  ? Padding(
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      child: _error != null
+                          ? InlineError(_error!, onRetry: _load)
+                          : const EmptyState(
+                              title: 'Nothing waiting',
+                              message: 'Every change has reached the server.'))
                   : ListView(padding: const EdgeInsets.all(AppSpacing.gutter), children: [
                       for (final entry in _groups.entries)
                         Padding(

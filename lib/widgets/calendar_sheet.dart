@@ -10,9 +10,10 @@ import '../utils/note_navigation.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
-Future<DateTime?> showNotedCalendar(BuildContext context, DateTime initial,
+Future<({DateTime date, bool edited})?> showNotedCalendar(
+        BuildContext context, DateTime initial,
         {bool allowFilter = false}) =>
-    notedSheet<DateTime>(context,
+    notedSheet<({DateTime date, bool edited})>(context,
         label: 'Calendar',
         tall: true,
         builder: (_) =>
@@ -283,7 +284,8 @@ class _CalendarSheetState extends State<CalendarSheet> {
                     ])),
                 if (widget.allowFilter)
                   TextButton(
-                      onPressed: () => Navigator.pop(context, _selected),
+                      onPressed: () => Navigator.pop(
+                          context, (date: _selected, edited: _edited)),
                       child: const Text('Filter notes')),
                 IconButton.filled(
                     tooltip: 'New note on this day',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleOrganizationMediaRequest } from '../functions/organization-media/handler.ts';
 
-test('room media signs for authorized users with a one hour lifetime', async () => {
+test('room media signs for authorized users with a five minute lifetime', async () => {
   const room = 'b0000000-0000-4000-8000-000000000001';
   const note = 'b0000000-0000-4000-8000-000000000002';
   const path = room + '/' + note + '/image.png';
@@ -18,7 +18,7 @@ test('room media signs for authorized users with a one hour lifetime', async () 
     sign: async (object, ttl) => {
       attempts++;
       assert.equal(object, path);
-      assert.equal(ttl, 3600);
+      assert.equal(ttl, 300);
       return 'https://example.invalid/signed';
     },
   };

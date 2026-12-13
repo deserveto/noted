@@ -35,6 +35,7 @@ import '../widgets/rich_note_embed.dart';
 import '../widgets/note_attachments.dart';
 import '../widgets/note_share_sheet.dart';
 import '../widgets/note_card.dart' show LiveAvatarStack;
+import '../widgets/pending_changes_sheet.dart';
 import '../widgets/live_metadata.dart';
 import '../repositories/profile_repository.dart';
 import '../widgets/noted_ui.dart'
@@ -817,8 +818,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     });
     try {
       NoteModel saved;
-      if (snapshot.noteId.isEmpty) {
-        final id = await _editorStore.createNote(snapshot);
+      if (snapshot.noteId.isEmpty || snapshot.noteId.startsWith('local-')) {
+        // A note parked after a rejected create has a synthetic id; a later
+        // edit must retry creation, not a collaborative save against no row.
+        final id = await _editorStore.createNote(
+            snapshot.copyWith(noteId: ''));
+        if (snapshot.noteId.startsWith('local-')) {
+          await const OfflineNoteStore().removeOpsForNote(
+              _uid, snapshot.noteId);
+        }
         saved = snapshot.copyWith(noteId: id, updatedAt: DateTime.now());
       } else {
         saved = await _editorStore.saveCollaborative(snapshot, _baseNote!);
@@ -903,6 +911,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             _saving = false;
             _dirty = false;
             _note = local;
+            if (snapshot.noteId.isEmpty) _baseNote = local;
             _error = null;
           });
           return false;
@@ -969,7 +978,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   @override
   void dispose() {
-    EditorSession.active--;
+    EditorSession.leave();
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _roomDraftTimer?.cancel();
@@ -1143,168 +1152,50 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final uid = _uid;
     final note = _note;
     if (uid.isEmpty || note == null) return;
-    const store = OfflineNoteStore();
-    final ops = await store.opsForNote(uid, note.noteId);
-    if (!mounted || ops.isEmpty) return;
-    final rejected = ops.any((op) => op.rejected);
-    String? detail;
-    for (final op in ops) {
-      final text = op.lastError?.trim();
-      if (text != null && text.isNotEmpty) {
-        detail = text;
-        break;
-      }
-    }
-    final message = rejected
-        ? detail ??
-            'The server could not accept this change. Retry it, keep it as a copy, or discard it.'
-        : 'Saved on this device. It uploads as soon as your connection returns.';
+    final noteId = note.noteId;
     await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
-        builder: (sheetContext) => SafeArea(
-            child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                          header: true,
-                          child: Text('Pending changes',
-                              style: Theme.of(context).textTheme.titleLarge)),
-                      const SizedBox(height: 6),
-                      Text(message),
-                      const SizedBox(height: 20),
-                      FilledButton(
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            _retryPendingChanges(uid);
-                          },
-                          style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48)),
-                          child: const Text('Retry')),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            _savePendingCopy(uid, note);
-                          },
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48)),
-                          child: const Text('Save as copy')),
-                      const SizedBox(height: 8),
-                      TextButton(
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            _discardPendingChanges(uid, note, ops);
-                          },
-                          style: TextButton.styleFrom(
-                              foregroundColor:
-                                  Theme.of(context).colorScheme.error,
-                              minimumSize: const Size.fromHeight(48)),
-                          child: const Text('Discard'))
-                    ]))));
-  }
-
-  Future<void> _retryPendingChanges(String uid) async {
-    try {
-      await _repository.retryRejectedOutbox(uid, noteId: _note?.noteId);
-      if (!mounted) return;
-      final pending = OfflineNoteStore.statusFor(uid, _note?.noteId ?? '');
-      notedToast(
-          context,
-          pending == null
-              ? 'Changes uploaded'
-              : 'Still waiting to sync. Check your connection.');
-    } on OfflineSyncException {
-      if (mounted) {
-        notedToast(context,
-            'This change still needs attention. Keep it as a copy or discard it.');
-      }
-    } catch (_) {
-      if (mounted) {
-        notedToast(context, 'Couldn’t retry. Check your connection.');
-      }
-    }
-  }
-
-  Future<void> _savePendingCopy(String uid, NoteModel note) async {
-    final current = (_note ?? note).copyWith(
-      title: _title.text,
-      content: _body.text,
-    );
-    final baseTitle = current.title.trim();
-    final copyTitle = baseTitle.isEmpty
-        ? 'Untitled copy'
-        : '${baseTitle.length > 980 ? baseTitle.substring(0, 980) : baseTitle} (copy)';
-    final copy = current.copyWith(
-      noteId: '',
-      userId: uid,
-      title: copyTitle,
-      isFavorite: false,
-      updatedAt: DateTime.now(),
-      clearDeletedAt: true,
-    );
-    try {
-      final newId = await _editorStore.createNote(copy);
-      await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
-      if (!mounted) return;
-      final saved = copy.copyWith(noteId: newId);
-      setState(() {
-        _note = saved;
-        _baseNote = saved;
-        _dirty = false;
-        _conflict = null;
-        _error = null;
-        _loadText(saved);
-      });
-      _listen();
-      notedToast(context, 'Saved as a copy');
-    } catch (_) {
-      if (mounted) notedToast(context, 'Couldn’t save a copy. Try again.');
-    }
-  }
-
-  Future<void> _discardPendingChanges(
-      String uid, NoteModel note, List<PendingNoteOperation> ops) async {
-    final neverSaved = ops.any((op) => op.kind == PendingNoteOpKind.create);
-    final confirmed = await notedConfirm(
-      context,
-      title: neverSaved ? 'Discard this new note?' : 'Discard pending changes?',
-      message: neverSaved
-          ? 'This note was never uploaded. Discarding removes it from this device.'
-          : _dirty
-              ? 'The queued upload and text you typed after it are discarded. Text already on the server stays.'
-              : 'The queued upload is removed. Text already on the server stays.',
-      confirmLabel: neverSaved ? 'Discard note' : 'Discard',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    try {
-      await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
-    } catch (_) {
-      if (mounted) notedToast(context, 'Couldn’t discard these changes.');
-      return;
-    }
-    if (!mounted) return;
-    if (neverSaved) {
-      Navigator.pop(context);
-      return;
-    }
-    final base = _baseNote;
-    if (base != null) {
-      setState(() {
-        _note = base;
-        _dirty = false;
-        _conflict = null;
-        _error = null;
-        _loadText(base);
-      });
-    }
-    notedToast(context, 'Pending changes discarded');
+        builder: (_) => SafeArea(
+            child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.7,
+                child: PendingChangesSheet(
+                    uid: uid,
+                    noteId: noteId,
+                    onCopied: (newId) {
+                      if (!mounted) return;
+                      final saved = note.copyWith(
+                          noteId: newId,
+                          title: _title.text,
+                          content: _body.text);
+                      setState(() {
+                        _note = saved;
+                        _baseNote = saved;
+                        _dirty = false;
+                        _conflict = null;
+                        _error = null;
+                        _loadText(saved);
+                      });
+                      _listen();
+                    },
+                    onDiscarded: () {
+                      if (!mounted) return;
+                      if (noteId.startsWith('local-')) {
+                        Navigator.pop(context);
+                        return;
+                      }
+                      final base = _baseNote;
+                      if (base != null) {
+                        setState(() {
+                          _note = base;
+                          _dirty = false;
+                          _conflict = null;
+                          _error = null;
+                          _loadText(base);
+                        });
+                      }
+                    }))));
   }
 
   @override
@@ -1563,6 +1454,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               // assigns one (E-05).
                                               if (!_isRoom)
                                                 ActionChip(
+                                                    tooltip: note.noteId.isEmpty
+                                                        ? 'Save the note to choose a workspace'
+                                                        : null,
                                                     label: Text(
                                                         _workspaceLabel ??
                                                             context
@@ -2515,6 +2409,22 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
     if (!_editable) return;
     if (action == 'remove') {
+      final note = _note;
+      if (note != null) {
+        final target = NoteImageDocument.canonicalReference(reference);
+        final at = note.attachments.indexWhere((attachment) {
+          final attached = NoteImageDocument.attachmentReference(attachment);
+          return attached != null &&
+              NoteImageDocument.canonicalReference(attached) == target;
+        });
+        if (at != -1) {
+          final removed = note.attachments[at];
+          final items = [...note.attachments]..removeAt(at);
+          _changeNote(note.copyWith(attachments: items));
+          final path = NoteImageDocument.attachmentReference(removed);
+          if (path != null) unawaited(_discardUpload(path));
+        }
+      }
       _rich.replaceText(index, 1, '', null);
       return;
     }

@@ -189,11 +189,10 @@ class _MainShellState extends State<MainShell>
                             (MediaQuery.textScalerOf(context).scale(11) - 11)
                                 .clamp(0, 22)
                                 .toDouble(),
+                        // Keep every label visible at large text sizes; the
+                        // bar height above already grows to accommodate them.
                         labelBehavior:
-                            MediaQuery.textScalerOf(context).scale(11) > 15
-                                ? NavigationDestinationLabelBehavior
-                                    .onlyShowSelected
-                                : NavigationDestinationLabelBehavior.alwaysShow,
+                            NavigationDestinationLabelBehavior.alwaysShow,
                         destinations: [
                           for (final d in destinations)
                             NavigationDestination(

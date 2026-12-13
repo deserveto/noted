@@ -16,7 +16,7 @@ Account: the signed-in account already present on the AVD. Its display name, ava
 | `04b-pending-dark.png` | Pending changes sheet | Dark | 411 dp | The same sheet captured on its own (full-screen duplicate of `04-offline-dark`). |
 | `05-teams-light.png` | Teams | Light | 411 dp | Organizations first with New organization, People, Your connections, Activity. |
 | `05-teams-dark.png` | Teams | Dark | 411 dp | Same ordering in dark. |
-| `06-share-dark.png` | Share sheet | Dark | 411 dp | One primary external path (Invite by email), copy-as-secondary (“Copy member link”), member-only helper, “Go to Teams”, Choose people disabled with no connections. The sheet itself predates the final route fix; the pushed Teams page is not pictured. |
+| `06-share-dark.png` | Share sheet | Dark | 411 dp | External path “Invite a connection”, copy-as-secondary (“Copy member link”), member-only helper, “Go to Teams”, Choose people disabled with no connections. The sheet predates the final route fix; the pushed Teams page is not pictured. |
 | `07-settings-light.png` | Settings, Privacy & Data | Light | 411 dp | App lock, Export all notes, Recently deleted, Remove downloaded data, Reset settings, Version 2.0.8 (11). No account header in frame. |
 | `07-settings-dark.png` | Settings, Privacy & Data | Dark | 411 dp | Same section in dark. |
 | `09-ai-light.png` | Noted AI | Light | 411 dp | Prompt catalog, scope chip “All notes · 3”, composer, cited-notes disclaimer. |
@@ -24,7 +24,7 @@ Account: the signed-in account already present on the AVD. Its display name, ava
 | `10-filters-light.png` | Filters sheet | Light | 411 dp | Favorites selected, Categories, Workspaces (Default, Apala), Manage workspaces, `Clear filters`, Done. |
 | `12-calendar-dark.png` | Calendar sheet | Dark | 411 dp | Created/Edited toggle, five week rows, day counts, “2 notes created”. |
 | `13-home-360-dark.png` | Home | Dark | 360 dp | Home at 360 x 800 dp; no horizontal overflow. Greeting name and avatar redacted. |
-| `14-editor-360-dark.png` | Editor | Dark | 360 dp | Editor at 360 x 800 dp with full `0 words` metadata, Saved state and all toolbar tools. |
+| `14-editor-360-dark.png` | Editor | Dark | 360 dp | Editor at 360 x 800 dp with full `0 words` metadata, Saved state and the insert bar (mic, image, attach, checklist, `Aa`, AI). The expanded formatting toolbar is not pictured. |
 
 ## Capture notes
 

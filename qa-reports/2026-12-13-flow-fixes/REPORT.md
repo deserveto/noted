@@ -26,7 +26,7 @@ The only `.env.supabase.json` used for local runs is the ignored copy from `C:\d
 |---|---|---|
 | Push notifications | Deferred | No push provider is configured. The in-app inbox, unread state and email queue are fixed instead. |
 | Study decks | Claims removed from README | No deck UI remains in `lib/`; DESIGN marks education framing out of scope. |
-| Analytics | README claim removed; field left unused | Removing the model field and service touches settings sync and tests; a real opt-in is a product decision. |
+| Analytics | README corrected to "off by default"; stored field still honored | No Settings toggle; a real opt-in is a product decision. |
 | Camera | Claim removed from README | No camera capture was added in this scope. |
 | Guest mode | Not added | First-run copy, Skip, OTP and existing-email paths were kept; a guest account needs a product decision. |
 | Room/channel deletion | Left archive-first with the existing typed confirmation | A cascade purge is a backend product decision; the Delete action is hidden when content makes it impossible. |
@@ -171,7 +171,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 ## Residual risks
 
 - **Parallel timing.** The pre-existing burst test now waits for the first stream emission after the HTTP idle check; both parallel and serial suites pass. If a slower CI worker still races, increase the bounded wait rather than weakening the assertions.
-- **Session expiry.** An auth expiry (not the lock-screen Sign out) still triggers `popUntil` in `lib/app.dart`. An open editor is normally saved by the 650 ms autosave, but an unresolved conflict draft can be lost in that narrow path. The explicit lock-screen sign-out is blocked.
+- **Session expiry.** Auth expiry still triggers `popUntil` in `lib/app.dart`, but the post-frame callback now returns when `EditorSession.active > 0`, so an open editor (and its conflict draft) is no longer discarded. The explicit lock-screen sign-out is blocked too.
 - **Backend applied, content not seeded.** Migrations `20261213000002`–`20261213000005` are applied to the linked project. The authenticated RPCs exist; My tasks is empty and hidden because this account has no organization tasks. A real row, room-note restore and live share still need a second confirmed account and an organization role grant.
 - **No dedicated test account.** The linked project requires email confirmation, so the existing signed-in account was used. Name/avatar are redacted in Home and the 360 Home shot; no email is visible.
 - **Last-role removal** is verified by code inspection and the backend `audit_set_live_role` path, not a widget test.
@@ -185,7 +185,7 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 |---|---|
 | Fix 5 tokenized email invites, preview/accept UI, push | Needs a new invitation token schema, RPCs, an Edge Function endpoint and email delivery changes; not safe to land without staging delivery. Existing-account invites and the email read filter are fixed. |
 | Fix 6 HTTPS App Link for `/org-invite` and `/notes` | Needs the production host, a Digital Asset Links file and a hosted redirect; the native `noted://` link and the auth-callback route are in place. |
-| Fix 9 Created/Edited date-filter mode | The calendar toggle works for browsing, but the Notes date chip always filters by creation date. Passing the mode through the sheet is a small follow-up; the chip says “Created” so the behavior is not hidden. |
+| Fix 9 Created/Edited date-filter mode | Implemented in the follow-up pass: the calendar result carries the mode, the view model filters `updatedAt` when Edited is chosen, and the chip label follows the mode. |
 | Fix 15 upload timeout, true background survival, mic “Open settings” | Supabase Storage has no progress or cross-route upload queue. Leaving gives an explicit choice, but the bytes are not resumed and the OS settings deep link is not wired. |
 | Fix 16 editor back label by origin | The label distinguishes room vs notes, but not the exact origin screen. Needs an origin argument threaded through `openNote`. |
 | Fix 17 one New sheet with org/channel/room pickers | The Teams tab and ordering are in; the single creation sheet is a new flow. Both tiles currently open the Organizations page, where creation is one tap away. |
@@ -201,8 +201,12 @@ The index is `qa-reports/2026-12-13-flow-fixes/SCREENSHOTS.md`. It lists 19 file
 - **Backend:** migrations are applied. Still needed: a second confirmed account and an organization/channel/room grant to seed a task, a room note and a live share, then capture My tasks/Activity with real rows.
 - **Product decision:** push provider, guest mode, room/channel cascade delete, settings split, minimum supported build, tablet two-pane, analytics opt-in and AI provider configuration.
 
+## Follow-up review pass (post-review fixes)
 
+The lead-review findings were addressed in the worktree after the original report:
 
-
-
-
+- **P1:** auth-driven `popUntil` now skips while `EditorSession.active > 0` (`lib/app.dart`); app-lock grace is limited to a transient `inactive → resumed` interval, and a real `paused`/`hidden` transition always re-authenticates (`lib/services/app_lock_gate.dart`). The `recentlyAuthenticated` bypass was removed. Lock-screen Sign out is disabled with a visible reason while an editor is open.
+- **Data integrity:** a rejected new note retries creation instead of stacking invalid collaborative saves; coalesced edits take the new op's state so a fresh edit is no longer parked under a stale rejection; editor and banner now use one `PendingChangesSheet`; its success toasts only fire after a successful action, and a load error no longer shows a “Nothing waiting” empty state; inline image removal also removes the attachment and discards the upload; pending invite/note links are cleared when the sign-in route is abandoned and when either link is consumed.
+- **Correctness/UX:** zero-match AI scopes fall back to all before other branches; the “Show new note” flow has a regression test (`test/show_new_note_test.dart`); empty-state copy no longer points at filtered-out stars or a nonexistent “Edit together” action; scheme-less link input gets `https://` prepended; revoke access confirms; nav labels stay visible at 2× text; workspace chip explains why it is disabled; invitation cancel offers undo; README and this report now say analytics is "off by default" rather than "not collected"/"unused".
+- **Backend:** private room-media signed URLs return to a 5-minute lifetime; new tests cover recipient privacy denial on `inviteByEmail`, member-vs-other-task rejection, and cross-org isolation of archived notes. The applied `20261213000002` comment still implies the unread filter is enforced at send time; it is selection-time only, and the file is left untouched to avoid drift with production.
+- **Migrations:** `supabase/migrations/20261214000001_rpc_hardening.sql` tightens `my_organization_tasks()` to `search_path = pg_catalog` and removes newly granted `service_role` EXECUTE from the user-scoped archived-list RPCs. It is **not applied**; the four 2026-12-13 migration files are left byte-for-byte as deployed so local and remote history still match. Applying the hardening requires a separate migration/deploy decision.

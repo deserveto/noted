@@ -53,10 +53,26 @@ test('cross-team tasks and archived room notes are scoped to the caller', async 
   await call(owner, 'select public.set_organization_room_note_archived($1,$2,true)', [room, ownerNoteId]);
   await call(member, 'select public.set_organization_room_note_archived($1,$2,true)', [room, memberNoteId]);
 
-  const archivedNotes = async (uid) => call(uid,
-    'select title from public.list_archived_organization_room_notes($1)', [room]);
+  const archivedNotes = async (uid, targetRoom = room) => call(uid,
+    'select title from public.list_archived_organization_room_notes($1)', [targetRoom]);
   assert.equal((await archivedNotes(owner)).rows.length, 2);
   assert.deepEqual((await archivedNotes(member)).rows.map((r) => r.title), ['Member note']);
   assert.equal((await archivedNotes(viewer)).rows.length, 0);
   assert.equal((await archivedNotes(outsider)).rows.length, 0);
+
+  // A member of one organization cannot read another organization's notes by
+  // passing that room id directly to the RPC.
+  const otherOrg = await value(outsider, "select public.create_organization('Other', '') as value");
+  const otherChannel = await value(outsider,
+    "select public.manage_organization_scope($1,null,null,'channel','save','Other') as value", [otherOrg]);
+  const otherRoom = await value(outsider,
+    "select public.manage_organization_scope($1,$2,null,'room','save','Other room') as value", [otherOrg, otherChannel]);
+  const otherNoteId = 'c0000000-0000-4000-8000-000000000014';
+  await call(outsider,
+    `select public.commit_organization_room_note($1,$2,null,'{"title":"Other note","category":"Docs","content":"","color":"blue"}')`,
+    [otherRoom, otherNoteId]);
+  await call(outsider, 'select public.set_organization_room_note_archived($1,$2,true)',
+    [otherRoom, otherNoteId]);
+  assert.equal((await archivedNotes(owner, otherRoom)).rows.length, 0);
+  assert.equal((await archivedNotes(member, otherRoom)).rows.length, 0);
 });
