@@ -75,6 +75,16 @@ class DelayedStopAi extends TestAi {
 
 class AiNotes extends ChangeNotifier implements NoteViewModel {
   @override
+  bool get hasActiveFilters => false;
+  @override
+  void clearFilters() {}
+  @override
+  bool matchesActiveFilters(NoteModel note) => true;
+  @override
+  String? workspaceNameFor(String noteId) => null;
+  @override
+  int workspaceNoteCount(String workspaceId) => 0;
+  @override
   List<NoteModel> get notes =>
       [NoteModel.empty('user').copyWith(noteId: 'one', title: 'Project ideas')];
   @override

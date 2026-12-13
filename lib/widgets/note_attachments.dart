@@ -232,7 +232,11 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
         return;
       }
       final directory = await getTemporaryDirectory();
-      await _recorder.start(const RecordConfig(),
+      await _recorder.start(
+          const RecordConfig(
+              encoder: AudioEncoder.aacLc,
+              bitRate: 64000,
+              sampleRate: 44100),
           path:
               '${directory.path}/noted_${DateTime.now().microsecondsSinceEpoch}.m4a');
       _watch.start();
@@ -242,7 +246,13 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
       }
       setState(() => _recording = true);
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        if (_watch.elapsed.inSeconds >= 300) {
+          _timer?.cancel();
+          _stop();
+          return;
+        }
+        setState(() {});
       });
     } catch (e) {
       if (mounted) {
@@ -290,7 +300,10 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(_recording ? 'Recording' : 'Record audio',
                   style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
+              Text('Up to 5 minutes',
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 8),
               Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
                   style: Theme.of(context).textTheme.displayLarge?.copyWith(
                       fontWeight: FontWeight.w400,

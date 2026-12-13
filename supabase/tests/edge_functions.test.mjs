@@ -449,6 +449,7 @@ test('connections enforces not-found, privacy (`nobody` vs `mutual`), and Resend
 
   // Inviting an existing account creates a connection request, not an email.
   targetPrivacy = 'everyone';
+  createdConnections.length = 0;
   const existingInvite = await handleConnectionsRequest(
     postReq({ action: 'inviteByEmail', email: BOB.email }),
     { verifyToken, store, env: {} },

@@ -223,9 +223,7 @@ class MediaUrlResolver {
             identical(scope, _signingScope(currentSigner, currentClient))) {
           scope.cached[key] = _CachedSignedUrl(
             url: trimmed,
-            expiresAt: _clock().add(parsed.bucket == roomMediaBucket
-                ? const Duration(minutes: 4)
-                : _cacheValidDuration),
+            expiresAt: _clock().add(_cacheValidDuration),
           );
           result = trimmed;
         }

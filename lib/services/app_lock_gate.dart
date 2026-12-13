@@ -23,6 +23,7 @@ class AppLockGate extends StatefulWidget {
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   static const _grace = Duration(seconds: 30);
   bool _locked = true, _authenticating = false, _wasEnabled = false;
+  bool _confirmSignOut = false;
   String? _error;
   bool? _reportedObscured;
   DateTime? _obscuredAt;
@@ -44,8 +45,12 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _obscuredAt ??= DateTime.now();
-      if (!_locked) setState(() => _locked = true);
+      // Only a previously unlocked app earns the short grace. A lock screen
+      // that was already up must authenticate again after any pause.
+      if (!_locked) {
+        _obscuredAt = DateTime.now();
+        setState(() => _locked = true);
+      }
     }
     if (state == AppLifecycleState.resumed && _locked) {
       final leftAt = _obscuredAt;
@@ -81,24 +86,26 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
           AppLockService().authenticate());
       if (mounted) setState(() => _locked = !unlocked);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Couldn’t unlock Noted. Try again.');
+      if (mounted) {
+        setState(() {
+          _error = error is StateError && error.message.isNotEmpty
+              ? error.message
+              : 'Couldn’t unlock Noted. Try again.';
+        });
+      }
     }
     if (mounted) setState(() => _authenticating = false);
   }
 
   Future<void> _signOut() async {
-    final confirmed = await notedConfirm(context,
-        title: 'Sign out?',
-        message:
-            'Downloaded notes stay on this device for this account. You can sign back in to open them.',
-        confirmLabel: 'Sign out',
-        destructive: true);
-    if (!confirmed || !mounted) return;
     try {
       await context.read<AuthViewModel>().signOut();
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Couldn’t sign out. Check your connection.');
+        setState(() {
+          _confirmSignOut = false;
+          _error = 'Couldn’t sign out. Check your connection.';
+        });
       }
     }
   }
@@ -122,9 +129,11 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       widget.onObscuredChanged?.call(obscured);
     }
     return Stack(fit: StackFit.expand, children: [
-      Offstage(
-          offstage: obscured,
-          child: TickerMode(enabled: !obscured, child: widget.child)),
+      ExcludeFocus(
+          excluding: obscured,
+          child: Offstage(
+              offstage: obscured,
+              child: TickerMode(enabled: !obscured, child: widget.child))),
       if (obscured)
         Scaffold(
             body: loading
@@ -133,7 +142,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                         semanticsLabel: 'Checking app lock'))
                 : SafeArea(
                     child: Center(
-                        child: Padding(
+                        child: SingleChildScrollView(
                             padding: const EdgeInsets.all(24),
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -162,11 +171,36 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                       child: Text(_authenticating
                                           ? 'Unlocking…'
                                           : 'Unlock Noted')),
-                                  TextButton(
-                                      onPressed:
-                                          _authenticating ? null : _signOut,
-                                      child: const Text('Sign out')),
-                                ]))))),
+                                  if (_confirmSignOut) ...[
+                                    const SizedBox(height: 12),
+                                    Text(
+                                        'Sign out? Downloaded notes stay on this device for this account.',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                    const SizedBox(height: 8),
+                                    Row(children: [
+                                      Expanded(
+                                          child: OutlinedButton(
+                                              onPressed: () => setState(
+                                                  () => _confirmSignOut = false),
+                                              child: const Text('Cancel'))),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                          child: FilledButton(
+                                              onPressed: _signOut,
+                                              child:
+                                                  const Text('Sign out')))
+                                    ])
+                                  ] else
+                                    TextButton(
+                                        onPressed: _authenticating
+                                            ? null
+                                            : () => setState(
+                                                () => _confirmSignOut = true),
+                                        child: const Text('Sign out'))
+                                ])))))
     ]);
   }
 }

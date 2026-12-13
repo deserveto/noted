@@ -236,7 +236,12 @@ class AuthRepository {
     // Sign out before touching local data: a failed sign-out must not wipe
     // drafts or the outbox for an account that is still signed in.
     if (client != null) {
-      await client.auth.signOut();
+      try {
+        await client.auth.signOut();
+      } catch (_) {
+        // gotrue clears the local session before its network call. If the
+        // session is gone, treat sign-out as successful on this device.
+      }
       if (client.auth.currentUser != null) {
         throw const AuthException(
             'Could not sign out. Check your connection and try again.');

@@ -218,7 +218,7 @@ class _AiPageState extends State<AiPage> {
       final confirmed = await notedConfirm(context,
           title: 'Start a new chat?',
           message:
-              'Chat history is off, so this conversation is only on this screen and will close.',
+              'Chat history is off. New messages are not saved, and this conversation closes.',
           confirmLabel: 'Start new chat',
           destructive: true);
       if (!confirmed || !mounted) return;
@@ -425,7 +425,7 @@ class _AiPageState extends State<AiPage> {
                   Text(_conversation.scopeLabel(notes, compact: true),
                       style: theme.textTheme.bodySmall)
               ])),
-          if (_conversation.historyEnabled && !widget.compact)
+          if (!widget.compact)
             IconButton(
                 tooltip: 'Chat history',
                 onPressed: _conversation.isBusy ? null : _history,
@@ -552,22 +552,30 @@ class _AiPageState extends State<AiPage> {
                               ),
                               if (!_conversation.historyEnabled) ...[
                                 const SizedBox(width: 6),
-                                Tooltip(
-                                    message:
-                                        'Chat history is off. This chat is not saved.',
-                                    child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 5),
-                                        decoration: BoxDecoration(
-                                            color: theme.colorScheme
-                                                .surfaceContainerHighest,
-                                            borderRadius: BorderRadius.circular(
-                                                AppRadii.pill)),
-                                        child: Text('Not saving',
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant)))),
+                                Semantics(
+                                    liveRegion: true,
+                                    label:
+                                        'Chat history is off. New messages are not saved.',
+                                    excludeSemantics: true,
+                                    child: Tooltip(
+                                        message:
+                                            'Chat history is off. New messages are not saved.',
+                                        child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 5),
+                                            decoration: BoxDecoration(
+                                                color: theme.colorScheme
+                                                    .surfaceContainerHighest,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                        AppRadii.pill)),
+                                            child: Text('Not saving',
+                                                style: theme
+                                                    .textTheme.labelSmall
+                                                    ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme
+                                                            .onSurfaceVariant))))),
                               ],
                             ]),
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../utils/note_navigation.dart';
 import '../utils/app_colors.dart';
@@ -6,6 +7,7 @@ import '../utils/app_tokens.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
+import '../widgets/noted_ui.dart' show notedToast;
 import '../widgets/reference_icon.dart';
 import '../widgets/sync_status_banner.dart';
 import 'ai_page.dart';
@@ -16,6 +18,10 @@ import 'profile_page.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
+  /// Other screens ask the shell to show a tab (for example, a workspace).
+  static final tabRequests = ValueNotifier<int?>(null);
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
@@ -23,10 +29,25 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell>
     with SingleTickerProviderStateMixin {
   int _index = 0, _aiPrefill = 0;
+  final _visited = <int>{0};
   late final AnimationController _transition = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 200), value: 1);
   String? _aiPrompt;
   Map<String, dynamic>? _aiScope;
+  DateTime? _lastBack;
+
+  @override
+  void initState() {
+    super.initState();
+    MainShell.tabRequests.addListener(_onTabRequest);
+  }
+
+  void _onTabRequest() {
+    final requested = MainShell.tabRequests.value;
+    if (requested == null || !mounted) return;
+    MainShell.tabRequests.value = null;
+    _navigate(requested);
+  }
 
   void _navigate(int index) {
     if (index == _index) return;
@@ -37,19 +58,23 @@ class _MainShellState extends State<MainShell>
     } else {
       _transition.forward(from: 0);
     }
-    setState(() => _index = index);
+    setState(() {
+      _index = index;
+      _visited.add(index);
+    });
   }
 
   @override
   void dispose() {
+    MainShell.tabRequests.removeListener(_onTabRequest);
     _transition.dispose();
     super.dispose();
   }
 
   void _library(String filter) {
     final vm = context.read<NoteViewModel>();
-    vm.updateSearch('');
-    vm.updateCategory('All');
+    vm.clearFilters();
+    vm.updateSort(NoteSort.lastEdited);
     vm.updateLibraryFilter(filter == 'Favorites'
         ? LibraryFilter.favorites
         : filter == 'Live'
@@ -75,7 +100,7 @@ class _MainShellState extends State<MainShell>
       (index: 0, label: 'Home', icon: 'home'),
       (index: 1, label: 'Notes', icon: 'notes'),
       if (ai) (index: 2, label: 'AI', icon: 'spark'),
-      (index: 3, label: 'Connections', icon: 'people'),
+      (index: 3, label: 'Teams', icon: 'people'),
       (index: 4, label: 'Profile', icon: 'user')
     ];
     final visibleIndex = destinations.indexWhere((d) => d.index == _index);
@@ -84,28 +109,61 @@ class _MainShellState extends State<MainShell>
         if (mounted) setState(() => _index = 0);
       });
     }
-    return Center(
-        child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: Scaffold(
-              body: FadeTransition(
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_index != 0) {
+            _navigate(0);
+            return;
+          }
+          final now = DateTime.now();
+          if (_lastBack != null &&
+              now.difference(_lastBack!) < const Duration(seconds: 2)) {
+            SystemNavigator.pop();
+            return;
+          }
+          _lastBack = now;
+          notedToast(context, 'Press back again to exit');
+        },
+        child: Scaffold(
+              body: Center(
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 700),
+                      child: FadeTransition(
                   opacity: _transition.drive(Tween(begin: .94, end: 1.0)),
                   child: IndexedStack(
                       index: visibleIndex < 0 ? 0 : _index,
                       children: [
-                        HomePage(
-                            onConnections: () => _navigate(3),
-                            onNavigate: _library,
-                            onProfile: () => _navigate(4)),
-                        NotesPage(onAsk: _ask),
-                        AiPage(
-                            embedded: true,
-                            initialScope: _aiScope,
-                            initialPrompt: _aiPrompt,
-                            prefillToken: _aiPrefill),
-                        ConnectionsPage(active: _index == 3),
-                        ProfilePage(onConnections: () => _navigate(3))
-                      ])),
+                        if (_visited.contains(0))
+                          HomePage(
+                              onConnections: () => _navigate(3),
+                              onTeams: () => _navigate(3),
+                              onNavigate: _library,
+                              onProfile: () => _navigate(4))
+                        else
+                          const SizedBox.shrink(),
+                        if (_visited.contains(1))
+                          NotesPage(onAsk: _ask)
+                        else
+                          const SizedBox.shrink(),
+                        if (_visited.contains(2))
+                          AiPage(
+                              embedded: true,
+                              initialScope: _aiScope,
+                              initialPrompt: _aiPrompt,
+                              prefillToken: _aiPrefill)
+                        else
+                          const SizedBox.shrink(),
+                        if (_visited.contains(3))
+                          ConnectionsPage(active: _index == 3)
+                        else
+                          const SizedBox.shrink(),
+                        if (_visited.contains(4))
+                          ProfilePage(onConnections: () => _navigate(3))
+                        else
+                          const SizedBox.shrink()
+                      ])))),
               floatingActionButton: _index == 0 || _index == 1
                   ? FloatingActionButton(
                       tooltip: 'New note',
@@ -154,14 +212,9 @@ class _MainShellState extends State<MainShell>
                                                 ? theme.colorScheme.onSurface
                                                 : theme.colorScheme.primary)),
                                 tooltip: d.label,
-                                label: d.label == 'Connections' &&
-                                        MediaQuery.textScalerOf(context)
-                                                .scale(11) >
-                                            15
-                                    ? 'People'
-                                    : d.label)
+                                label: d.label)
                         ])),
               ]),
-            )));
+            ));
   }
 }

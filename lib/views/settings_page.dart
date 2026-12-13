@@ -237,10 +237,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 size: 16,
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 8),
-            Text(title.toUpperCase(),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    letterSpacing: 1,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant))
+            Semantics(
+                header: true,
+                child: Text(title.toUpperCase(),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        letterSpacing: 1,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant)))
           ])),
       Container(
           clipBehavior: Clip.antiAlias,
@@ -822,8 +825,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final remove = await showModalBottomSheet<bool>(
         context: context,
         showDragHandle: true,
+        isScrollControlled: true,
         builder: (sheetContext) => SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
                     AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
                 child: Column(
@@ -840,21 +844,33 @@ class _SettingsPageState extends State<SettingsPage> {
                       ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const ReferenceIcon('download'),
-                          title: const Text('Keep a local copy'),
+                          title: const Text('Log out and keep a local copy'),
                           subtitle: const Text(
-                              'Notes open offline until you remove them. Room drafts are cleared.'),
+                              'Downloaded notes stay for this account; sign back in to open them. Room drafts are cleared.'),
                           onTap: () => Navigator.pop(sheetContext, false)),
                       ListTile(
                           contentPadding: EdgeInsets.zero,
                           enabled: pending == 0,
                           leading: const ReferenceIcon('trash'),
-                          title: const Text('Remove downloaded notes'),
-                          subtitle: Text(pending > 0
-                              ? 'Unavailable while changes are waiting to sync.'
-                              : 'Clears downloaded note copies from this device.'),
+                          title: const Text('Log out and remove notes'),
+                          subtitle: Text(
+                              pending > 0
+                                  ? 'Unavailable while changes are waiting to sync.'
+                                  : 'Clears downloaded note copies from this device.',
+                              style: TextStyle(
+                                  color: pending > 0
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant
+                                      : null)),
                           onTap: pending == 0
                               ? () => Navigator.pop(sheetContext, true)
-                              : null)
+                              : null),
+                      const SizedBox(height: 8),
+                      ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Cancel'),
+                          onTap: () => Navigator.pop(sheetContext, null))
                     ]))));
     if (remove == null || !mounted) return;
     try {

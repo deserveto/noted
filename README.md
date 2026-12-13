@@ -22,7 +22,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Noted is a Flutter app for everyday notes and work you share with others. Keep meeting notes beside a sketch or voice memo, organize research into personal workspaces, and invite someone to edit with you. Noted AI can answer questions about selected notes or turn them into flashcards you can save for later.
+Noted is a Flutter app for everyday notes and work you share with others. Keep meeting notes beside a sketch or voice memo, organize research into personal workspaces, and invite someone to edit with you. Noted AI can answer questions about selected notes or turn them into a summary, action list or draft note.
 
 The interface uses warm paper colors, sage accents, and bundled DM Sans. Supabase handles authentication, live updates, and private media. Android is the verified build target; see [release readiness](#release-readiness) for the remaining deployment and device checks.
 
@@ -64,11 +64,11 @@ The layouts adapt to different phone widths and include light, dark, and system 
 | Collaboration | Live editing with edit or view roles, collaborator presence, revision-checked saves, and access revocation. Send independent note copies to accepted connections. |
 | Attachments | Add images, drawings, and voice memos. Attachments and avatars use private Storage; copied notes receive independent media paths. |
 | Offline work | A cache and pending-write outbox for each account. Edits replay on reconnect, and conflict handling preserves recovery drafts. |
-| Noted AI | Ask about selected notes, follow validated sources, work with structured answers, edit selected text, and save flashcards as study decks. Includes cancellation, feedback, and chat history. |
-| Account and preferences | App lock, writing preferences, profile photos, password recovery, JSON export, and account deletion. Optional analytics is off by default. |
+| Noted AI | Ask about selected notes, follow validated sources, work with structured answers, edit selected text, and save an answer as a note. Includes cancellation, feedback, and chat history. |
+| Account and preferences | App lock, writing preferences, profile photos, password recovery, JSON export, and account deletion. No analytics is collected. |
 | Connections and activity | Email connection requests, an in-app activity feed, quiet hours, and scheduled recaps. Outbound email requires a configured provider. |
 
-AI answers are validated after generation and delivered as complete responses. AI and email providers run on the server and have their own availability and usage limits. JSON exports include available workspace and study-deck data; attachment files and automatic restore are not included.
+AI answers are validated after generation and delivered as complete responses. AI and email providers run on the server and have their own availability and usage limits. JSON exports include available personal workspace data; attachment files and automatic restore are not included.
 
 ## Run it locally
 
@@ -159,7 +159,7 @@ lib/
 └── utils/           Theme, document codec, links, validation, OT
 supabase/
 ├── migrations/      Versioned schema, RLS, RPCs, storage, schedules
-├── functions/       Five Deno Edge Functions
+├── functions/       Eight Deno Edge Functions
 └── tests/           SQL/RLS, handler, and migration regression suites
 test/                Flutter unit/widget/golden and integration-style tests
 tools/migration/     Optional legacy data export/import/validation
@@ -200,16 +200,16 @@ Golden fixtures cover light and dark layouts at 360, 390, and 430 px. Backend te
 
 ## Release readiness
 
-The open-enrollment Android beta updater is available in version `2.0.1` (build `4`). [Download the public beta bootstrap APK](https://github.com/deserveto/noted/releases/tag/v2.0.1-beta.4), install it, then create a Noted account or sign in. Later in-app downloads are authorized for every signed-in account and use short-lived links to private storage. See the [beta release runbook](docs/beta-releases.md) and [release verification record](docs/releases/2026-11-05-beta-2.0.1-build-4.md). Android requires users to finish installation; do not uninstall as a routine update step.
+The open-enrollment Android beta updater is available in version `2.0.8` (build `11`). Download a release from the [releases page](https://github.com/deserveto/noted/releases), install it, then create a Noted account or sign in. Later in-app downloads are authorized for every signed-in account and use short-lived links to private storage. See the [beta release runbook](docs/beta-releases.md). Android requires users to finish installation; do not uninstall as a routine update step.
 
 The November 1, 2026 release notes record the following outstanding checks. Use the [setup and cutover guide](docs/SUPABASE_SETUP_AND_CUTOVER.md) when preparing a public rollout.
 
 | Area | Remaining checks |
 |---|---|
-| Backend | All 13 local migrations matched the linked project's history. The `noted-ai`, `note-sharing`, and `account` handlers were deployed and verified against this candidate. Complete authenticated end-to-end acceptance in the target environment. |
+| Backend | Apply the local migrations in order and deploy the Edge Functions before accepting a release. Complete authenticated end-to-end acceptance in the target environment. |
 | Auth email | Verify actual Gmail SMTP delivery and enable email confirmation before public rollout. Saved settings alone do not confirm delivery. |
 | Activity email | Verify the separate Resend sender used for invitations and recaps. |
-| Devices | Check two-device editing, offline reconnect, access revocation, microphone and camera, biometrics, and external auth and note links from a cold start. |
+| Devices | Check two-device editing, offline reconnect, access revocation, microphone, biometrics, and external auth and note links from a cold start. |
 | Recovery | Confirm recoverable database and media backups and test restoration. The last recorded physical-backup listing contained no backup records. |
 
 The [combined review](docs/FULL_CHANGE_REVIEW.md) records the fixes and verification limits behind PR #50.
@@ -237,3 +237,5 @@ For bugs, include the steps to reproduce, expected and actual behavior, app vers
 Start from `main`, keep changes focused, and include verification results in your pull request. Follow the MVVM and Provider boundaries and the [repository instructions](AGENTS.md). For UI changes, read [DESIGN.md](DESIGN.md), inspect light and dark layouts, and review golden changes as images. For backend changes, add a versioned migration and test access control and concurrency behavior.
 
 This repository does not currently include a root software license. The bundled [DM Sans font retains its own license](assets/fonts/DMSans-LICENSE.txt).
+
+

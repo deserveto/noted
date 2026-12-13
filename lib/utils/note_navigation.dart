@@ -20,9 +20,9 @@ void openNote(BuildContext context, NoteModel note) {
           : AddEditNotePage(note: note)));
 }
 
-void createNote(BuildContext context, {DateTime? date}) {
+Future<String?> createNote(BuildContext context, {DateTime? date}) {
   final user = context.read<AuthViewModel>().user;
-  if (user == null) return;
+  if (user == null) return Future<String?>.value(null);
   final s = context.read<SettingsViewModel>().settings;
   final now = DateTime.now();
   final created = date == null ||
@@ -40,7 +40,7 @@ void createNote(BuildContext context, {DateTime? date}) {
                       .colorKeys[context.read<NoteViewModel>().totalNotes % 6]
                   : s.defaultColor,
               createdAt: created);
-  Navigator.of(context).push(MaterialPageRoute<void>(
+  return Navigator.of(context).push<String>(MaterialPageRoute<String>(
       settings: const RouteSettings(name: '/notes/new'),
       builder: (_) => AddEditNotePage(note: note)));
 }

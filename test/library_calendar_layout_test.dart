@@ -144,6 +144,33 @@ class LayoutNotes extends ChangeNotifier implements NoteViewModel {
   void retryWorkspaces() {}
 
   @override
+  bool get hasActiveFilters =>
+      filter != LibraryFilter.all ||
+      category != 'All' ||
+      !workspace.isAll;
+
+  @override
+  void clearFilters() {
+    filter = LibraryFilter.all;
+    category = 'All';
+    workspace = WorkspaceSelection.all;
+    notifyListeners();
+  }
+
+  @override
+  bool matchesActiveFilters(NoteModel note) =>
+      (filter != LibraryFilter.favorites || note.isFavorite) &&
+      (filter != LibraryFilter.live || note.isLive) &&
+      (category == 'All' || note.category == category) &&
+      note.matches(query);
+
+  @override
+  String? workspaceNameFor(String noteId) => null;
+
+  @override
+  int workspaceNoteCount(String workspaceId) => 0;
+
+  @override
   Future<void> toggleFavorite(NoteModel n) async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -186,7 +213,11 @@ void main() {
         textScaler: const TextScaler.linear(2)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.tap(find.textContaining('Filters').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Favorites'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(vm.filter, LibraryFilter.favorites);
     await tester.pumpWidget(harness(
@@ -256,10 +287,18 @@ void main() {
               matchesGoldenFile(
                   'goldens/library_390_${dark ? 'dark' : 'light'}.png'));
         }
+        await tester.tap(find.textContaining('Filters').first);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Favorites'));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
         expect(vm.filteredNotes.length, 1);
+        await tester.tap(find.textContaining('Filters').first);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('All').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'quiet');
         await tester.pump(const Duration(milliseconds: 221));

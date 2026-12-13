@@ -412,7 +412,7 @@ void main() {
       expect(vm.messages, isNotEmpty);
       expect(vm.chatId, originalChatId);
       expect(repo.stoppedRequestIds, isEmpty);
-      expect(await vm.watchHistory().first, isEmpty);
+      expect(await vm.watchHistory().first, isNotEmpty);
 
       repo.asks.single.completer.complete({
         'messageId': 'late-msg',

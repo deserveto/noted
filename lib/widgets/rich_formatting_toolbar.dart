@@ -37,6 +37,49 @@ class RichFormattingToolbar extends StatelessWidget {
     focusNode.requestFocus();
   }
 
+  Future<void> _link(BuildContext context) async {
+    final selection = controller.selection;
+    if (!selection.isValid || selection.isCollapsed) return;
+    final current = controller
+        .getSelectionStyle()
+        .attributes['link']
+        ?.value
+        ?.toString();
+    final edit = TextEditingController(text: current ?? '');
+    final url = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+                title: const Text('Add link'),
+                content: TextField(
+                    controller: edit,
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                        labelText: 'Link address',
+                        hintText: 'https://example.com')),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, ''),
+                      child: const Text('Remove link')),
+                  FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(context, edit.text.trim()),
+                      child: const Text('Apply'))
+                ]));
+    edit.dispose();
+    if (url == null) return;
+    final normalized = url.trim();
+    if (normalized.isEmpty) {
+      controller.formatSelection(const q.LinkAttribute(null));
+    } else if (Uri.tryParse(normalized)?.hasScheme == true) {
+      controller.formatSelection(q.LinkAttribute(normalized));
+    }
+    focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: controller,
@@ -133,6 +176,35 @@ class RichFormattingToolbar extends StatelessWidget {
                             decoration: TextDecoration.underline)),
                     () => _toggle(q.Attribute.underline),
                     selected: attrs['underline']?.value == true),
+                PopupMenuButton<String>(
+                    tooltip: 'Text style',
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'heading':
+                          _toggle(const q.HeaderAttribute(level: 2));
+                        case 'quote':
+                          _toggle(q.Attribute.blockQuote);
+                        case 'link':
+                          _link(context);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                          PopupMenuItem(
+                              value: 'heading',
+                              child: Text(attrs['header']?.value == 2
+                                  ? 'Remove heading'
+                                  : 'Heading')),
+                          PopupMenuItem(
+                              value: 'quote',
+                              child: Text(attrs['blockquote']?.value == true
+                                  ? 'Remove quote'
+                                  : 'Quote')),
+                          PopupMenuItem(
+                              value: 'link',
+                              enabled: !controller.selection.isCollapsed,
+                              child: const Text('Link…'))
+                        ],
+                    icon: const ReferenceIcon('type', size: 19)),
               ]),
               group([
                 tool('Bullets', const ReferenceIcon('bullets', size: 19),

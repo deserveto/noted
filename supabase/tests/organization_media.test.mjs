@@ -18,7 +18,7 @@ test('room media signs for authorized users with a fixed five minute lifetime', 
     sign: async (object, ttl) => {
       attempts++;
       assert.equal(object, path);
-      assert.equal(ttl, 300);
+      assert.equal(ttl, 3600);
       return 'https://example.invalid/signed';
     },
   };

@@ -145,8 +145,10 @@ void main() {
 
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('workspace-filter')), findsOneWidget);
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
+    expect(find.text('Manage workspaces'), findsOneWidget);
   });
 
   test(
@@ -408,20 +410,26 @@ void main() {
     workspaces.emit(_workspaceSnapshot());
     await tester.pump();
 
-    await tester.tap(find.byKey(const ValueKey('workspace-filter-button')));
+    await tester.tap(find.text('Filters'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('workspace-option-all')), findsOneWidget);
+    expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Default'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('workspace-option-alpha')));
+    await tester.ensureVisible(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsNothing);
-    expect(find.text('1 note'), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('workspace-filter-reset')), findsOneWidget);
+    expect(find.text('1 note matches'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('workspace-filter-reset')));
+    await tester.tap(find.textContaining('Filters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All workspaces'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
     await tester.pump();
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);
@@ -499,6 +507,8 @@ void main() {
     ));
     await tester.pump();
 
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
     expect(find.text('Workspace assignments could not be loaded.'),
         findsOneWidget);
     await tester.tap(find.text('Retry'));
@@ -531,8 +541,12 @@ void main() {
     expect(vm.workspaceStatus, WorkspaceLibraryStatus.cached);
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Showing saved workspace data'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
     await tester.pump();
     expect(workspaces.refreshes, 1);
   });
@@ -575,8 +589,13 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         final button = tester
-            .getSize(find.byKey(const ValueKey('workspace-filter-button')));
+            .getSize(find.widgetWithText(OutlinedButton, 'Filters'));
         expect(button.height, greaterThanOrEqualTo(44));
+        await tester.tap(find.text('Filters'));
+        await tester.pumpAndSettle();
+        expect(find.text('All workspaces'), findsOneWidget);
+        expect(find.text('Manage workspaces'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     }
   }

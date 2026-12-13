@@ -264,7 +264,7 @@ class AiConversationViewModel extends ChangeNotifier {
 
   Stream<List<Map<String, dynamic>>> watchHistory() {
     final uid = _boundUserId;
-    if (_isDisposed || uid == null || !_historyEnabled) {
+    if (_isDisposed || uid == null) {
       return Stream<List<Map<String, dynamic>>>.value(const []);
     }
     return _repository.history(uid);

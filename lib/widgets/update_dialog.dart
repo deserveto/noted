@@ -68,6 +68,15 @@ class UpdateDialog extends StatelessWidget {
                 onPressed: vm.downloading ? null : () => Navigator.pop(context),
                 child: Text(whatsNew ? 'Done' : 'Later')),
             if (!whatsNew)
+              TextButton(
+                  onPressed: vm.downloading
+                      ? null
+                      : () async {
+                          await vm.skipBuild();
+                          if (context.mounted) Navigator.pop(context);
+                        },
+                  child: const Text('Skip this build')),
+            if (!whatsNew)
               FilledButton(
                   onPressed: vm.downloading
                       ? null

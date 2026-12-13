@@ -4,16 +4,118 @@ import 'package:provider/provider.dart';
 import '../models/note_model.dart';
 import '../repositories/note_repository.dart';
 import '../utils/app_routes.dart';
+import '../utils/app_tokens.dart';
 import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 
-class RecentlyDeletedPage extends StatelessWidget {
+/// The Recently deleted entry in the Notes header, with a live count.
+class RecentlyDeletedButton extends StatefulWidget {
+  const RecentlyDeletedButton({super.key});
+  @override
+  State<RecentlyDeletedButton> createState() => _RecentlyDeletedButtonState();
+}
+
+class _RecentlyDeletedButtonState extends State<RecentlyDeletedButton> {
+  Stream<int>? _count;
+  String? _uid;
+
+  @override
+  Widget build(BuildContext context) {
+    AuthViewModel? auth;
+    try {
+      auth = Provider.of<AuthViewModel?>(context);
+    } catch (_) {
+      auth = null;
+    }
+    final uid = auth?.user?.uid ?? '';
+    if (_uid != uid) {
+      _uid = uid;
+      _count = uid.isEmpty
+          ? Stream<int>.value(0)
+          : NoteRepository()
+              .watchDeletedNotes(uid)
+              .map((notes) => notes.length);
+    }
+    return StreamBuilder<int>(
+        stream: _count,
+        builder: (context, snapshot) {
+          final count = snapshot.data ?? 0;
+          return IconButton(
+              tooltip: count == 0
+                  ? 'Recently deleted'
+                  : 'Recently deleted, ${count == 1 ? '1 note' : '$count notes'}',
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => const RecentlyDeletedPage())),
+              icon: Badge.count(
+                  count: count,
+                  isLabelVisible: count > 0,
+                  child: const ReferenceIcon('trash')));
+        });
+  }
+}
+
+class RecentlyDeletedPage extends StatefulWidget {
   const RecentlyDeletedPage({super.key, this.repository});
 
   final NoteRepository? repository;
+
+  @override
+  State<RecentlyDeletedPage> createState() => _RecentlyDeletedPageState();
+}
+
+class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
+  final _search = TextEditingController();
+  String _query = '';
+  bool _emptying = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  int _daysLeft(DateTime? deletedAt) {
+    if (deletedAt == null) return 30;
+    final elapsed = DateTime.now().difference(deletedAt).inDays;
+    return (30 - elapsed).clamp(0, 30);
+  }
+
+  Future<void> _emptyTrash(
+      NoteRepository repo, List<NoteModel> notes) async {
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Empty Recently deleted?',
+      message:
+          '${notes.length == 1 ? '1 note' : '${notes.length} notes'} and their live collaboration data are removed permanently. This cannot be undone.',
+      confirmLabel: 'Empty trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _emptying = true);
+    var removed = 0;
+    try {
+      for (final note in notes) {
+        await repo.permanentlyDeleteNote(note.noteId);
+        removed++;
+      }
+      if (mounted) notedToast(context, 'Recently deleted emptied');
+    } catch (error) {
+      if (mounted) {
+        notedToast(
+            context,
+            removed == 0
+                ? friendlyError(error, fallback: 'Couldn’t empty trash.')
+                : 'Removed $removed. Couldn’t remove the rest.');
+      }
+    } finally {
+      if (mounted) setState(() => _emptying = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +143,7 @@ class RecentlyDeletedPage extends StatelessWidget {
       );
     }
 
-    final repo = repository ?? NoteRepository();
+    final repo = widget.repository ?? NoteRepository();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Recently deleted')),
@@ -54,12 +156,7 @@ class RecentlyDeletedPage extends StatelessWidget {
               child: InlineError(
                 friendlyError(snapshot.error!,
                     fallback: "Couldn't load recently deleted notes."),
-                onRetry: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => RecentlyDeletedPage(repository: repo),
-                  ),
-                ),
+                onRetry: () => setState(() {}),
               ),
             );
           }
@@ -69,9 +166,18 @@ class RecentlyDeletedPage extends StatelessWidget {
                     semanticsLabel: 'Loading deleted notes'));
           }
           final notes = snapshot.data!;
+          final query = _query.trim().toLowerCase();
+          final filtered = query.isEmpty
+              ? notes
+              : notes
+                  .where((n) =>
+                      n.title.toLowerCase().contains(query) ||
+                      n.plainText.toLowerCase().contains(query) ||
+                      n.category.toLowerCase().contains(query))
+                  .toList();
           return Column(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
               child: Text(
                 'Deleted notes stay here for 30 days, then they are '
                 'permanently deleted.',
@@ -79,6 +185,42 @@ class RecentlyDeletedPage extends StatelessWidget {
                     color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ),
+            if (notes.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (value) => setState(() => _query = value),
+                      decoration: InputDecoration(
+                        labelText: 'Search recently deleted',
+                        isDense: true,
+                        prefixIcon: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: ReferenceIcon('search', size: 18)),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const ReferenceIcon('x', size: 16)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed:
+                        _emptying ? null : () => _emptyTrash(repo, notes),
+                    style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error),
+                    child: Text(_emptying ? 'Emptying…' : 'Empty trash'),
+                  ),
+                ]),
+              ),
             Expanded(
               child: notes.isEmpty
                   ? const Center(
@@ -92,36 +234,57 @@ class RecentlyDeletedPage extends StatelessWidget {
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: notes.length,
-                      separatorBuilder: (_, index) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final note = notes[index];
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                              note.title.isEmpty ? 'Untitled note' : note.title),
-                          subtitle: Text(
-                            '${note.category} · Deleted ${relativeTime(note.deletedAt!)}',
+                  : filtered.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.gutter),
+                            child: EmptyState(
+                              title: 'No deleted notes match',
+                              message: _query.trim().isEmpty
+                                  ? 'Try a different search.'
+                                  : 'Nothing matches “${_query.trim()}”.',
+                              actionLabel: 'Clear search',
+                              onAction: () {
+                                _search.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
                           ),
-                          trailing: PopupMenuButton<String>(
-                            tooltip: 'Deleted note actions',
-                            icon: const ReferenceIcon('more'),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                  value: 'restore', child: Text('Restore')),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Delete permanently'),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(20),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, index) =>
+                              const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final note = filtered[index];
+                            final days = _daysLeft(note.deletedAt);
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(note.title.isEmpty
+                                  ? 'Untitled note'
+                                  : note.title),
+                              subtitle: Text(
+                                '${note.category} · ${days == 0 ? 'Deletes today' : '$days ${days == 1 ? 'day' : 'days'} left'}',
                               ),
-                            ],
-                            onSelected: (action) =>
-                                _handleAction(context, repo, note, action),
-                          ),
-                        );
-                      },
-                    ),
+                              trailing: PopupMenuButton<String>(
+                                tooltip: 'Deleted note actions',
+                                icon: const ReferenceIcon('more'),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                      value: 'restore',
+                                      child: Text('Restore')),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Delete permanently'),
+                                  ),
+                                ],
+                                onSelected: (action) =>
+                                    _handleAction(context, repo, note, action),
+                              ),
+                            );
+                          },
+                        ),
             ),
           ]);
         },
@@ -141,8 +304,8 @@ class RecentlyDeletedPage extends StatelessWidget {
         if (context.mounted) notedToast(context, 'Note restored');
       } catch (error) {
         if (context.mounted) {
-          notedToast(
-              context, friendlyError(error, fallback: "Couldn't restore note."));
+          notedToast(context,
+              friendlyError(error, fallback: "Couldn't restore note."));
         }
       }
       return;

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/offline_note_store.dart';
 import '../utils/app_tokens.dart';
-import '../utils/pluralize.dart';
+import 'noted_ui.dart';
+import 'pending_changes_sheet.dart';
 import 'reference_icon.dart';
 
 /// Tells the signed-in person when edits are saved on this device but not
@@ -27,32 +28,45 @@ class SyncStatusBanner extends StatelessWidget {
           final needsAttention = rejected > 0;
           return Semantics(
               liveRegion: true,
-              child: Container(
-                  width: double.infinity,
+              button: true,
+              child: Material(
                   color: needsAttention
                       ? theme.colorScheme.errorContainer
                       : theme.colorScheme.surfaceContainerHighest,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.gutter, vertical: 10),
-                  child: Row(children: [
-                    ReferenceIcon('clock',
-                        size: 16,
-                        color: needsAttention
-                            ? theme.colorScheme.onErrorContainer
-                            : theme.colorScheme.onSurfaceVariant),
-                    const SizedBox(width: 10),
-                    Expanded(
-                        child: Text(
-                            needsAttention
-                                ? rejected == 1
-                                    ? '1 change needs attention. Open the note to retry or keep a copy.'
-                                    : '$rejected changes need attention. Open a note to retry or keep a copy.'
-                                : '${pluralize(count, 'change')} waiting to sync. Saved on this device and uploaded when you’re back online.',
-                            style: theme.textTheme.bodySmall?.copyWith(
+                  child: InkWell(
+                      onTap: () => notedSheet<void>(context,
+                          label: 'Pending changes',
+                          tall: true,
+                          builder: (_) => PendingChangesSheet(uid: id)),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.gutter, vertical: 10),
+                          child: Row(children: [
+                            ReferenceIcon('clock',
+                                size: 16,
                                 color: needsAttention
                                     ? theme.colorScheme.onErrorContainer
-                                    : theme.colorScheme.onSurface))),
-                  ])));
+                                    : theme.colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 10),
+                            Expanded(
+                                child: Text(
+                                    needsAttention
+                                        ? rejected == 1
+                                            ? '1 change needs attention. Tap to retry or keep a copy.'
+                                            : '$rejected changes need attention. Tap to review them.'
+                                        : '${pluralize(count, 'change')} waiting to sync. Saved on this device and uploaded when you’re back online.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                        color: needsAttention
+                                            ? theme
+                                                .colorScheme.onErrorContainer
+                                            : theme.colorScheme.onSurface))),
+                            const SizedBox(width: 8),
+                            ReferenceIcon('next',
+                                size: 16,
+                                color: needsAttention
+                                    ? theme.colorScheme.onErrorContainer
+                                    : theme.colorScheme.onSurfaceVariant)
+                          ])))));
         });
   }
 }

@@ -11,10 +11,12 @@ import '../utils/validators.dart';
 import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../widgets/note_card.dart';
+import '../widgets/my_tasks_section.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/activity_sheet.dart';
 import 'organization_workspaces_page.dart';
 
 class ConnectionsPage extends StatefulWidget {
@@ -176,10 +178,34 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                       Semantics(
                           liveRegion: true,
                           child: PageHeading(
-                              title: 'Connections',
-                              metadata: pluralize(vm.acceptedConnections.length,
-                                  'connection'))),
+                              title: 'Teams',
+                              metadata:
+                                  '${pluralize(vm.acceptedConnections.length, 'connection')} · organizations first')),
                       const SizedBox(height: 20),
+                      const SectionHeader('Organizations'),
+                      OrgSectionCard(children: [
+                        OrgNavTile(
+                          leading: const ReferenceIcon('people'),
+                          title: 'Organizations',
+                          subtitle: 'Team channels, rooms, notes and tasks',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const OrganizationWorkspacesPage(),
+                            ),
+                          ),
+                        ),
+                        OrgNavTile(
+                          leading: const ReferenceIcon('plus'),
+                          title: 'New organization',
+                          subtitle: 'Name it, then add a channel and room',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const OrganizationWorkspacesPage(),
+                            ),
+                          ),
+                        ),
+                      ]),
+                      const SectionHeader('People'),
                       Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -378,22 +404,19 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                   ])))
                       ],
                       if (uid.isNotEmpty) _EmailInvitations(uid: uid),
-                      const SectionHeader('Teams'),
-                      OrgSectionCard(
-                        children: [
-                          OrgNavTile(
-                            leading: const ReferenceIcon('people'),
-                            title: 'Organizations',
-                            subtitle: 'Team channels, rooms, notes and tasks',
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    const OrganizationWorkspacesPage(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      const MyTasksSection(limit: 20),
+                      const SectionHeader('Activity'),
+                      OrgSectionCard(children: [
+                        OrgNavTile(
+                          leading: const ReferenceIcon('bell'),
+                          title: 'Activity',
+                          subtitle: 'Requests, copies and team updates',
+                          onTap: () => notedSheet<void>(context,
+                              label: 'Activity',
+                              tall: true,
+                              builder: (_) => ActivitySheet(uid: uid)),
+                        ),
+                      ]),
                     ]))));
   }
 }

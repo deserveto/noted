@@ -145,6 +145,90 @@ class NoteViewModel extends ChangeNotifier {
   int get totalNotes => _notes.length;
   int get totalFavorites => favoriteNotes.length;
 
+  bool matchesActiveFilters(NoteModel note) {
+    final filterMatches = switch (_libraryFilter) {
+      LibraryFilter.all => true,
+      LibraryFilter.favorites => note.isFavorite,
+      LibraryFilter.live => note.isLive,
+    };
+    return _workspaceMatches(note) &&
+        _categoryMatches(note) &&
+        _searchMatches(note) &&
+        filterMatches;
+  }
+
+  bool get hasActiveFilters =>
+      _libraryFilter != LibraryFilter.all ||
+      _selectedCategory != 'All' ||
+      !_workspaceSelection.isAll;
+
+  /// The workspace name shown on a card, or null for Default.
+  String? workspaceNameFor(String noteId) {
+    if (!_workspaceAssignmentsKnown) return null;
+    final id = _workspaceAssignments[noteId] ??
+        WorkspaceSelection.defaultWorkspaceId;
+    if (id == WorkspaceSelection.defaultWorkspaceId) return null;
+    for (final workspace in _workspaces) {
+      if (workspace.id == id) return workspace.name;
+    }
+    return null;
+  }
+
+  int workspaceNoteCount(String workspaceId) => _notes.where((note) {
+        final assigned = _workspaceAssignments[note.noteId] ??
+            WorkspaceSelection.defaultWorkspaceId;
+        return assigned == workspaceId;
+      }).length;
+
+  static String normalizeCategory(String raw) {
+    final collapsed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (collapsed.isEmpty) return '';
+    return collapsed[0].toUpperCase() + collapsed.substring(1);
+  }
+
+  String canonicalCategory(String raw) {
+    final normalized = normalizeCategory(raw);
+    if (normalized.isEmpty) return '';
+    for (final existing in categories) {
+      if (existing.toLowerCase() == normalized.toLowerCase()) return existing;
+    }
+    return normalized;
+  }
+
+  Future<void> renameCategory(String from, String to) async {
+    final target = canonicalCategory(to);
+    if (from == target || target.isEmpty) return;
+    final affected =
+        _notes.where((note) => note.category == from).toList(growable: false);
+    if (affected.isEmpty) return;
+    final updated = {
+      for (final note in affected) note.noteId: note.copyWith(category: target)
+    };
+    _notes = [
+      for (final note in _notes) updated[note.noteId] ?? note,
+    ];
+    notifyListeners();
+    for (final note in affected) {
+      try {
+        await _repository.updateNote(note.copyWith(category: target));
+      } catch (_) {
+        // The stream reports the real state; one failed row keeps its category.
+      }
+    }
+  }
+
+  Future<void> deleteCategory(String name, {String fallback = 'Personal'}) =>
+      renameCategory(name, fallback);
+
+  void clearFilters() {
+    _libraryFilter = LibraryFilter.all;
+    _selectedCategory = 'All';
+    _workspaceSelection = WorkspaceSelection.all;
+    _pendingWorkspaceSelection = null;
+    _persistWorkspaceSelection();
+    notifyListeners();
+  }
+
   void bindUser(String? userId) {
     if (_boundUserId == userId && userId != null) {
       return;
@@ -365,7 +449,25 @@ class NoteViewModel extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(NoteModel note) async {
-    await _runAction(() => _repository.toggleFavorite(note));
+    final index = _notes.indexWhere((n) => n.noteId == note.noteId);
+    final previous = index < 0 ? null : _notes[index];
+    if (previous != null) {
+      _notes = List<NoteModel>.of(_notes)
+        ..[index] = previous.copyWith(isFavorite: !previous.isFavorite);
+      notifyListeners();
+    }
+    try {
+      await _runAction(() => _repository.toggleFavorite(note));
+    } catch (error) {
+      if (previous != null) {
+        final current = _notes.indexWhere((n) => n.noteId == note.noteId);
+        if (current >= 0) {
+          _notes = List<NoteModel>.of(_notes)..[current] = previous;
+          notifyListeners();
+        }
+      }
+      rethrow;
+    }
   }
 
   Future<void> shareNote(
