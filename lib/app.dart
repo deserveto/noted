@@ -22,6 +22,7 @@ import 'views/settings_page.dart';
 import 'views/sign_in_page.dart';
 import 'views/sign_up_page.dart';
 import 'views/welcome_page.dart';
+import 'widgets/organization_ui.dart' show OrgRouteTracker;
 
 class NotedApp extends StatefulWidget {
   const NotedApp({super.key});
@@ -89,7 +90,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'Noted',
       navigatorKey: _navigator,
-      navigatorObservers: [_updateNavigation],
+      navigatorObservers: [_updateNavigation, OrgRouteTracker.instance],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,

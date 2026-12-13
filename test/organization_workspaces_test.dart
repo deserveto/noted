@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,17 +6,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noted/models/note_model.dart';
+import 'package:noted/models/organization_model.dart';
 import 'package:noted/models/organization_task.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/repositories/organization_task_repository.dart';
 import 'package:noted/services/supabase_service.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
+import 'package:noted/views/organization_members_page.dart';
 import 'package:noted/views/room_tasks_page.dart';
 import 'package:noted/views/organization_channel_progress_page.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/widgets/organization_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
@@ -255,7 +259,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Publish'), findsOneWidget);
     expect(find.text('New task'), findsNothing);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Completed'));
+    await tester.tap(find.widgetWithText(OrgFilterChip, 'Completed'));
     await tester.pumpAndSettle();
     expect(filter, 'eq.completed');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -356,8 +360,6 @@ void main() {
     expect(find.text('Invite member'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Channels'));
-    await tester.pumpAndSettle();
     expect(find.text('New channel'), findsNothing);
     await tester.tap(find.text('Design'));
     await tester.pumpAndSettle();
@@ -372,9 +374,113 @@ void main() {
     }
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    // Back on the organization list: the app bar and the page heading both
+    // use the one canonical name, "Organizations".
+    expect(find.text('Organizations'), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a member can leave an organization and returns to where they came from',
+      (tester) async {
+    var left = 0;
+    final client = _client(MockClient((request) async {
+      if (request.url.path == '/rest/v1/rpc/leave_organization') {
+        expect(jsonDecode(request.body), {'p_organization_id': _workspace});
+        left++;
+        return _json(true, request);
+      }
+      return switch (request.url.path) {
+        '/rest/v1/organizations' => _json([_row(owner: _owner)], request),
+        '/rest/v1/rpc/organization_role' => _json('member', request),
+        '/rest/v1/rpc/list_organization_members' => _json([
+            {'user_id': _owner, 'display_name': 'Owner', 'role': 'owner'},
+            {'user_id': _actor, 'display_name': 'Me', 'role': 'member'},
+          ], request),
+        _ => throw StateError('Unexpected request path: ${request.url.path}'),
+      };
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    final repo = OrganizationRepository(client: client);
+    await tester.pumpWidget(MaterialApp(
+      navigatorObservers: [OrgRouteTracker.instance],
+      home: const Scaffold(body: Text('Home')),
+    ));
     await tester.pumpAndSettle();
-    expect(find.text('Organizations'), findsOneWidget);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(navigator.push(MaterialPageRoute(
+      builder: (_) => OrganizationMembersPage(
+        organization: Organization.fromMap(_row(owner: _owner)),
+        repository: repo,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leave organization'), findsOneWidget);
+    await tester.tap(find.text('Leave organization'));
+    await tester.pumpAndSettle();
+    // The confirm dialog spells out the consequence before leaving.
+    expect(find.textContaining('lose access'), findsOneWidget);
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+
+    expect(left, 1);
+    expect(find.text('Home'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a room manager can view and restore an archived task',
+      (tester) async {
+    var restores = 0;
+    var archivedRows = [
+      {
+        'id': _owner,
+        'room_id': _workspace,
+        'title': 'Old task',
+        'description': '',
+        'status': 'todo',
+        'revision': 0,
+      },
+    ];
+    final client = _client(MockClient((request) async {
+      if (request.url.path == '/rest/v1/rpc/restore_organization_task') {
+        expect(jsonDecode(request.body), {'p_task_id': _owner});
+        restores++;
+        archivedRows = [];
+        return _json(true, request);
+      }
+      return switch (request.url.path) {
+        '/rest/v1/rpc/organization_room_content_role' =>
+          _json('manager', request),
+        '/rest/v1/organization_tasks' => _json([], request),
+        '/rest/v1/rpc/list_archived_organization_tasks' =>
+          _json(archivedRows, request),
+        _ => throw StateError('Unexpected request path: ${request.url.path}'),
+      };
+    }));
+    addTearDown(client.dispose);
+    await _signIn(client, _actor);
+    SupabaseService.setTestClient(client);
+    addTearDown(() => SupabaseService.setTestClient(null));
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AuthRepository()),
+      child: const MaterialApp(
+          home: RoomTasksPage(roomId: _workspace, organizationId: _owner)),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Archived'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old task'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Restore'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+
+    expect(restores, 1);
+    expect(find.text('No archived tasks.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

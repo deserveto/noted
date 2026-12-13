@@ -5,6 +5,7 @@ import '../models/organization_membership.dart';
 import '../models/organization_model.dart';
 import '../repositories/organization_repository.dart';
 import '../services/supabase_service.dart';
+import '../utils/error_messages.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
@@ -137,14 +138,15 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
   }
 
   Future<void> _revoke(OrganizationInvitation invitation) async {
-    if (!await _confirm(
-          'Revoke invitation?',
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Revoke invitation?',
+      message:
           '${invitation.email} will no longer be able to accept this invitation.',
-          'Revoke',
-        ) ||
-        !mounted) {
-      return;
-    }
+      confirmLabel: 'Revoke',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     await _run(
       () => _repo.revokeInvitation(_id, invitation.id),
       'Invitation revoked.',
@@ -154,26 +156,26 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
   Future<void> _manage(OrganizationMember member, _MemberAction action) async {
     switch (action) {
       case _MemberAction.remove:
-        if (!await _confirm(
-              'Remove ${member.name}?',
+        final confirmed = await notedConfirm(
+          context,
+          title: 'Remove ${member.name}?',
+          message:
               'They will lose access to this organization, its channels, rooms, notes and tasks immediately.',
-              'Remove',
-              danger: true,
-            ) ||
-            !mounted) {
-          return;
-        }
+          confirmLabel: 'Remove',
+          destructive: true,
+        );
+        if (!confirmed || !mounted) return;
         await _run(() => _repo.setMemberRole(_id, member.userId, null),
             'Member removed.');
       case _MemberAction.transfer:
-        if (!await _confirm(
-              'Transfer ownership to ${member.name}?',
+        final confirmed = await notedConfirm(
+          context,
+          title: 'Transfer ownership to ${member.name}?',
+          message:
               '${member.name} will become the sole owner and your role will change to Admin. Only the new owner can transfer ownership back or delete the organization.',
-              'Transfer ownership',
-            ) ||
-            !mounted) {
-          return;
-        }
+          confirmLabel: 'Transfer ownership',
+        );
+        if (!confirmed || !mounted) return;
         await _run(() => _repo.transferOwnership(_id, member.userId),
             'Ownership transferred.');
       case _MemberAction.admin:
@@ -189,48 +191,46 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
             '${member.name} will become read-only across the organization and lose write access in all rooms.',
           OrganizationRole.owner => '',
         };
-        if (!await _confirm(
-              'Change ${member.name} to ${role.label}?',
-              consequence,
-              'Update role',
-            ) ||
-            !mounted) {
-          return;
-        }
+        final confirmed = await notedConfirm(
+          context,
+          title: 'Change ${member.name} to ${role.label}?',
+          message: consequence,
+          confirmLabel: 'Update role',
+        );
+        if (!confirmed || !mounted) return;
         await _run(() => _repo.setMemberRole(_id, member.userId, role),
             'Member role updated.');
     }
   }
 
-  Future<bool> _confirm(
-    String title,
-    String explanation,
-    String action, {
-    bool danger = false,
-  }) async {
-    final scheme = Theme.of(context).colorScheme;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(title),
-            content: Text(explanation),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: danger
-                      ? FilledButton.styleFrom(
-                          backgroundColor: scheme.error,
-                          foregroundColor: scheme.onError,
-                        )
-                      : null,
-                  child: Text(action)),
-            ],
-          ),
-        ) ==
-        true;
+  /// Removes the caller's own membership. The backend rejects this for the
+  /// owner (they must transfer ownership or delete the organization), so
+  /// this is only offered to other members (see the `role != owner` guard
+  /// around the "Leave organization" row below).
+  Future<void> _leave() async {
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Leave ${widget.organization.name}?',
+      message:
+          'You will lose access to its channels, rooms, notes and tasks immediately. A manager can invite you back later.',
+      confirmLabel: 'Leave',
+      destructive: true,
+    );
+    if (!confirmed || !mounted || _busy || !_sameAccount) return;
+    setState(() => _busy = true);
+    try {
+      await _repo.leaveOrganization(_id);
+      if (mounted) {
+        notedToast(context, 'You left ${widget.organization.name}.');
+        popOutOfOrganizationFlow(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        notedToast(context,
+            friendlyError(error, fallback: "Couldn't leave this organization."));
+        setState(() => _busy = false);
+      }
+    }
   }
 
   @override
@@ -296,6 +296,27 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                       'This organization is archived. Invitations are paused until it is restored.',
                                 ),
                               ],
+                              if (role == OrganizationRole.owner) ...[
+                                const SizedBox(height: 14),
+                                Text(
+                                  "As the owner, you can't leave this organization. "
+                                  'Transfer ownership to another member below, or '
+                                  'delete it from the organization menu once archived.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(fontSize: 13),
+                                ),
+                              ] else if (!role.managesMembers) ...[
+                                const SizedBox(height: 14),
+                                Text(
+                                  'Only owners and admins can invite members or change roles.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(fontSize: 13),
+                                ),
+                              ],
                               const SizedBox(height: 18),
                               OrgSectionCard(
                                 children: [
@@ -303,6 +324,24 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                     _memberTile(member, role),
                                 ],
                               ),
+                              if (role != OrganizationRole.owner) ...[
+                                const SizedBox(height: 12),
+                                OrgSectionCard(
+                                  children: [
+                                    OrgNavTile(
+                                      leading: ReferenceIcon('x',
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error),
+                                      title: 'Leave organization',
+                                      subtitle:
+                                          'Remove your own membership',
+                                      danger: true,
+                                      onTap: _busy ? null : _leave,
+                                    ),
+                                  ],
+                                ),
+                              ],
                               if (role.managesMembers) ...[
                                 SectionHeader(
                                   'Invitations',
@@ -353,7 +392,8 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                                 OrgRolePill(
                                                     invitation.role.label),
                                                 Text(
-                                                  invitation.status,
+                                                  invitationStatusLabel(
+                                                      invitation.status),
                                                   style: Theme.of(context)
                                                       .textTheme
                                                       .bodySmall,

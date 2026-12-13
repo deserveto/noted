@@ -176,6 +176,13 @@ class OrganizationRepository {
     });
   }
 
+  /// Removes the caller's own membership. The owner must transfer
+  /// ownership or delete the organization instead; the backend rejects an
+  /// owner's own call with a permission error.
+  Future<void> leaveOrganization(String id) async {
+    await _call('leave_organization', {'p_organization_id': id});
+  }
+
   Future<List<OrganizationScope>> scopes(String id, {String? channelId}) async {
     final uid = _requireUser();
     final rows = await fetchAllPages<Map<String, dynamic>>((start, end) {

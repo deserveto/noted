@@ -147,6 +147,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     if (!_sameAccount) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
+        settings: RouteSettings(name: orgOrganizationRouteName(id)),
         builder: (_) => OrganizationWorkspacesPage(
           repository: _repository,
           organizationId: id,
@@ -170,6 +171,11 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     if (recent.channelId != null) {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
+          settings: RouteSettings(
+            name: recent.roomId != null
+                ? orgRoomRouteName(recent.roomId!)
+                : orgChannelRouteName(recent.channelId!),
+          ),
           builder: (_) => OrganizationHierarchyPage(
             repository: _repository,
             organizationId: recent.organizationId,
@@ -219,37 +225,45 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   Future<void> _createChannel(Organization organization) async {
     if (!_sameAccount) return;
     final form = GlobalKey<FormState>();
-    var name = '';
+    final controller = TextEditingController();
+    var valid = false;
     final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New channel'),
-        content: Form(
-          key: form,
-          child: TextFormField(
-            autofocus: true,
-            maxLength: 100,
-            decoration: const InputDecoration(labelText: 'Channel name'),
-            onChanged: (v) => name = v,
-            validator: (_) => name.trim().isEmpty ? 'Enter a name.' : null,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('New channel'),
+          content: Form(
+            key: form,
+            child: OrgField(
+              controller: controller,
+              label: 'Channel name',
+              autofocus: true,
+              maxLength: 100,
+              onChanged: (v) => setState(() => valid = v.trim().isNotEmpty),
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: !valid
+                  ? null
+                  : () {
+                      if (form.currentState!.validate()) {
+                        Navigator.pop(context, controller.text.trim());
+                      }
+                    },
+              child: const Text('Create'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, name.trim());
-              }
-            },
-            child: const Text('Create'),
-          ),
-        ],
       ),
     );
+    controller.dispose();
     if (value == null || !mounted) return;
     await _run(() async {
       await _repository.manageScope(
@@ -286,10 +300,11 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   Future<void> _archive(Organization organization) async {
     final archive = !organization.isArchived;
     if (archive &&
-        !await _confirm(
-          'Archive organization?',
-          'Members will lose access until you restore it.',
-          'Archive',
+        !await notedConfirm(
+          context,
+          title: 'Archive organization?',
+          message: 'Members will lose access until you restore it.',
+          confirmLabel: 'Archive',
         )) {
       return;
     }
@@ -304,16 +319,15 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   }
 
   Future<void> _delete(Organization organization) async {
-    if (!await _confirm(
-          'Permanently delete organization?',
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Permanently delete organization?',
+      message:
           'This permanently removes ${organization.name}, including all channels, rooms, notes, attachments, tasks and invitations. Only the sole remaining owner can do this.',
-          'Delete',
-          danger: true,
-        ) ||
-        !mounted ||
-        !_sameAccount) {
-      return;
-    }
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (!confirmed || !mounted || !_sameAccount) return;
     await _run(() async {
       await _repository.deleteArchived(organization.id);
       OrgRecentContext.clearUser(_userId);
@@ -322,37 +336,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         Navigator.of(context).pop();
       }
     });
-  }
-
-  Future<bool> _confirm(
-    String title,
-    String message,
-    String action, {
-    bool danger = false,
-  }) async {
-    final scheme = Theme.of(context).colorScheme;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(title),
-            content: Text(message),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: danger
-                      ? FilledButton.styleFrom(
-                          backgroundColor: scheme.error,
-                          foregroundColor: scheme.onError,
-                        )
-                      : null,
-                  child: Text(action)),
-            ],
-          ),
-        ) ==
-        true;
   }
 
   Future<void> _run(
@@ -471,9 +454,9 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
 
     return [
       PageHeading(
-        title: 'Team workspaces',
+        title: 'Organizations',
         metadata: items.isEmpty
-            ? 'Shared team workspaces'
+            ? null
             : '${pluralize(active.length, 'active organization')}${archived.isEmpty ? '' : ' · ${archived.length} archived'}',
       ),
       const SizedBox(height: 18),
@@ -599,28 +582,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                             uid: _userId!, organizationId: organization.id),
                       ),
             ),
-          if (!organization.isArchived)
-            OrgNavTile(
-              leading: const ReferenceIcon('layers'),
-              title: 'Channels',
-              subtitle: activeChannels.isEmpty
-                  ? 'Browse channels and rooms'
-                  : pluralize(activeChannels.length, 'active channel'),
-              onTap: _busy
-                  ? null
-                  : () => Navigator.of(context)
-                          .push<void>(
-                        MaterialPageRoute(
-                            builder: (_) => OrganizationHierarchyPage(
-                                  repository: _repository,
-                                  organizationId: organization.id,
-                                  organizationName: organization.name,
-                                )),
-                      )
-                          .then((_) {
-                        if (mounted) setState(_refresh);
-                      }),
-            ),
           OrgNavTile(
             leading: const ReferenceIcon('people'),
             title: 'Members',
@@ -633,7 +594,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       ),
       if (!organization.isArchived) ...[
         SectionHeader(
-          'Workspace channels',
+          'Channels',
           action: mayCreateChannel ? 'New channel' : null,
           onAction: _busy ? null : () => _createChannel(organization),
         ),
@@ -659,6 +620,9 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                         : () => Navigator.of(context)
                                 .push<void>(
                               MaterialPageRoute(
+                                settings: RouteSettings(
+                                  name: orgChannelRouteName(channel.id),
+                                ),
                                 builder: (_) => OrganizationHierarchyPage(
                                   repository: _repository,
                                   organizationId: organization.id,
@@ -688,6 +652,9 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                         : () => Navigator.of(context)
                                 .push<void>(
                               MaterialPageRoute(
+                                settings: RouteSettings(
+                                  name: orgChannelRouteName(channel.id),
+                                ),
                                 builder: (_) => OrganizationHierarchyPage(
                                   repository: _repository,
                                   organizationId: organization.id,
@@ -761,6 +728,7 @@ class _OrganizationProfileDialogState
   late final _name = TextEditingController(text: widget.organization?.name);
   late final _description =
       TextEditingController(text: widget.organization?.description);
+  late bool _valid = _name.text.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -780,20 +748,21 @@ class _OrganizationProfileDialogState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextFormField(
-                autofocus: true,
+              OrgField(
                 controller: _name,
-                decoration:
-                    const InputDecoration(labelText: 'Organization name'),
+                label: 'Organization name',
+                autofocus: true,
                 maxLength: 100,
-                validator: (value) => value == null || value.trim().isEmpty
+                onChanged: (value) =>
+                    setState(() => _valid = value.trim().isNotEmpty),
+                validator: (value) => (value ?? '').trim().isEmpty
                     ? 'Enter an organization name.'
                     : null,
               ),
               const SizedBox(height: 12),
-              TextFormField(
+              OrgField(
                 controller: _description,
-                decoration: const InputDecoration(labelText: 'Description'),
+                label: 'Description',
                 minLines: 2,
                 maxLines: 4,
                 maxLength: 1000,
@@ -806,11 +775,13 @@ class _OrganizationProfileDialogState
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-            onPressed: () {
-              if (!_form.currentState!.validate()) return;
-              Navigator.pop(
-                  context, (name: _name.text, description: _description.text));
-            },
+            onPressed: !_valid
+                ? null
+                : () {
+                    if (!_form.currentState!.validate()) return;
+                    Navigator.pop(context,
+                        (name: _name.text, description: _description.text));
+                  },
             child: Text(widget.organization == null ? 'Create' : 'Save'),
           ),
         ],

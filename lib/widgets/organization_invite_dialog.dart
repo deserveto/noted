@@ -39,7 +39,7 @@ Future<({String email, T role})?> showOrganizationInviteDialog<T extends Enum>(
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<T>(
-                  icon: const ReferenceIcon('downArrow', size: 16),
+                  icon: const ReferenceIcon('chevronDown', size: 16),
                   decoration: const InputDecoration(labelText: 'Role'),
                   initialValue: selected,
                   items: [

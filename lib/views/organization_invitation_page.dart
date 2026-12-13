@@ -56,6 +56,7 @@ class _OrganizationInvitationPageState
       );
       if (accept && preview != null) {
         final Widget destination;
+        final String routeName;
         if (preview.channelId != null) {
           destination = OrganizationHierarchyPage(
             repository: _repository,
@@ -65,14 +66,21 @@ class _OrganizationInvitationPageState
             channelName: preview.channelName,
             roomId: preview.roomId,
           );
+          routeName = preview.roomId != null
+              ? orgRoomRouteName(preview.roomId!)
+              : orgChannelRouteName(preview.channelId!);
         } else {
           destination = OrganizationWorkspacesPage(
             repository: _repository,
             organizationId: preview.organizationId,
           );
+          routeName = orgOrganizationRouteName(preview.organizationId);
         }
         await Navigator.of(context).pushReplacement<void, void>(
-          MaterialPageRoute(builder: (_) => destination),
+          MaterialPageRoute(
+            settings: RouteSettings(name: routeName),
+            builder: (_) => destination,
+          ),
         );
         return;
       }

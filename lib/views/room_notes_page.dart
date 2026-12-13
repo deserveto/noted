@@ -30,12 +30,18 @@ class RoomNotesPage extends StatefulWidget {
     this.organizationId,
     this.roomName,
     this.roomLabel,
+    this.breadcrumb,
   });
 
   final String roomId;
   final String? organizationId;
   final String? roomName;
   final String? roomLabel;
+
+  /// Ancestor breadcrumb segments (organization, channel) shown above the
+  /// heading, each able to navigate back to that level. Falls back to a
+  /// plain, non-interactive [roomLabel] when not provided.
+  final List<OrgBreadcrumbSegment>? breadcrumb;
 
   @override
   State<RoomNotesPage> createState() => _RoomNotesPageState();
@@ -249,9 +255,13 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(24),
                         children: [
-                          if (widget.roomLabel != null &&
+                          if (widget.breadcrumb != null &&
+                              widget.breadcrumb!.isNotEmpty)
+                            OrgBreadcrumb(widget.breadcrumb!)
+                          else if (widget.roomLabel != null &&
                               widget.roomLabel!.trim().isNotEmpty)
-                            OrgBreadcrumb([widget.roomLabel!]),
+                            OrgBreadcrumb(
+                                [(label: widget.roomLabel!, onTap: null)]),
                           PageHeading(
                             title: widget.roomName ?? 'Room notes',
                             metadata: pluralize(notes.length, 'note'),
