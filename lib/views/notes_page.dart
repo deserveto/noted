@@ -127,7 +127,8 @@ class _NotesPageState extends State<NotesPage> {
     return SafeArea(
         bottom: false,
         child: ListView(
-            padding: EdgeInsets.fromLTRB(24, 24, 24, bottomPadding),
+            padding: EdgeInsets.fromLTRB(
+                AppSpacing.gutter, 24, AppSpacing.gutter, bottomPadding),
             children: [
               PageHeading(
                   title: 'Your notes',
@@ -166,17 +167,17 @@ class _NotesPageState extends State<NotesPage> {
                                       style: TextButton.styleFrom(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8),
-                                          minimumSize: const Size(0, 44)),
+                                          minimumSize: const Size(0, 44),
+                                          textStyle: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                  fontWeight:
+                                                      FontWeight.w600)),
                                       child: const Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             ReferenceIcon('spark', size: 13),
                                             SizedBox(width: 4),
-                                            Text('Ask AI',
-                                                style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w600))
+                                            Text('Ask AI')
                                           ])))
                               : null)),
               if (ai && _search.text.trim().isNotEmpty)
@@ -192,9 +193,8 @@ class _NotesPageState extends State<NotesPage> {
                           child: Text('Ask AI about “${_search.text.trim()}”',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  color: theme.colorScheme.onSurface))),
+                              style: theme.textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500))),
                       Text(
                           results.isEmpty
                               ? 'Search all'
@@ -203,10 +203,11 @@ class _NotesPageState extends State<NotesPage> {
                     ])),
               const SizedBox(height: 12),
               Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(AppSpacing.xs),
                   decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius:
+                          BorderRadius.circular(AppRadii.iconButton)),
                   child: Builder(builder: (context) {
                     final reducedMotion =
                         MediaQuery.disableAnimationsOf(context) ||
@@ -253,6 +254,8 @@ class _NotesPageState extends State<NotesPage> {
                                           minimumSize: const Size(0, 44),
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 4),
+                                          textStyle:
+                                              theme.textTheme.labelSmall,
                                           shape: RoundedRectangleBorder(
                                               borderRadius:
                                                   BorderRadius.circular(9))),
@@ -278,10 +281,6 @@ class _NotesPageState extends State<NotesPage> {
                                         Flexible(
                                             child: Text(
                                                 ['All', 'Favorites', 'Live'][i],
-                                                style: const TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w500),
                                                 maxLines: 1,
                                                 overflow:
                                                     TextOverflow.ellipsis)),
@@ -292,10 +291,10 @@ class _NotesPageState extends State<NotesPage> {
                                               vm.visibleFavoriteCount,
                                               vm.visibleLiveCount
                                             ][i]}',
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant))
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant))
                                       ]))))
                       ])
                     ]);
@@ -421,7 +420,8 @@ class _NotesPageState extends State<NotesPage> {
   void _sort(BuildContext context) => notedSheet<void>(context,
       label: 'Sort notes',
       builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,7 +471,7 @@ class _PendingCopy extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SurfacePanel(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(note.title.isEmpty ? 'Untitled' : note.title,

@@ -205,17 +205,11 @@ class AppTheme {
             side: BorderSide(color: border),
             shape: const StadiumBorder(),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            labelStyle: TextStyle(
-                fontFamily: 'DM Sans',
+            labelStyle: tt.labelSmall?.copyWith(
                 color: WidgetStateColor.resolveWith((states) =>
-                    states.contains(WidgetState.selected) ? bg : text),
-                fontSize: 13,
-                fontWeight: FontWeight.w500),
-            secondaryLabelStyle: TextStyle(
-                fontFamily: 'DM Sans',
-                color: bg,
-                fontSize: 13,
-                fontWeight: FontWeight.w600)),
+                    states.contains(WidgetState.selected) ? bg : text)),
+            secondaryLabelStyle: tt.labelSmall
+                ?.copyWith(color: bg, fontWeight: FontWeight.w600)),
         navigationBarTheme: NavigationBarThemeData(
             height: 72,
             backgroundColor: bg,
@@ -233,7 +227,7 @@ class AppTheme {
         cardTheme: CardThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 0, margin: EdgeInsets.zero, shape: roundedSurface),
         popupMenuTheme: PopupMenuThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 3, shadowColor: Colors.black.withValues(alpha: dark ? .5 : .12), textStyle: tt.bodyMedium, labelTextStyle: WidgetStatePropertyAll(tt.bodyMedium), shape: RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))),
         menuTheme: MenuThemeData(style: MenuStyle(backgroundColor: WidgetStatePropertyAll(surface), surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent), shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))))),
-        listTileTheme: ListTileThemeData(iconColor: muted, textColor: text, titleTextStyle: tt.bodyLarge, subtitleTextStyle: tt.bodySmall?.copyWith(fontSize: 13), contentPadding: const EdgeInsets.symmetric(horizontal: 16), minLeadingWidth: 24),
+        listTileTheme: ListTileThemeData(iconColor: muted, textColor: text, titleTextStyle: tt.bodyLarge, subtitleTextStyle: tt.bodySmall, contentPadding: const EdgeInsets.symmetric(horizontal: 16), minLeadingWidth: 24),
         tooltipTheme: TooltipThemeData(decoration: BoxDecoration(color: text, borderRadius: BorderRadius.circular(8)), textStyle: tt.bodySmall?.copyWith(color: bg), waitDuration: const Duration(milliseconds: 400)),
         datePickerTheme: DatePickerThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, headerBackgroundColor: surface, headerForegroundColor: text, dividerColor: border, todayBorder: BorderSide(color: sage), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
         timePickerTheme: TimePickerThemeData(backgroundColor: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),

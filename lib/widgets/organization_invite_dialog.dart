@@ -59,8 +59,7 @@ Future<({String email, T role})?> showOrganizationInviteDialog<T extends Enum>(
                     note,
                     style: Theme.of(context)
                         .textTheme
-                        .bodySmall
-                        ?.copyWith(fontSize: 12),
+                        .bodySmall,
                   ),
                 ],
               ],

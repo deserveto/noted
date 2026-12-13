@@ -50,8 +50,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ExcludeSemantics(
           child: Text(widget.label,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.onSurface))),
       const SizedBox(height: 6),
       Semantics(
           label: widget.label,
@@ -67,7 +67,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
               autofillHints: widget.autofillHints,
               textInputAction: widget.textInputAction,
               onFieldSubmitted: widget.onFieldSubmitted,
-              style: const TextStyle(fontSize: 15),
+              style: theme.textTheme.bodyLarge,
               decoration: InputDecoration(
                   hintText: widget.hint,
                   prefixIcon: widget.icon == null

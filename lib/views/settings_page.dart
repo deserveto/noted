@@ -130,10 +130,11 @@ class _SettingsPageState extends State<SettingsPage> {
         context.watch<SettingsViewModel>().settings.toMap()[key] == true;
     return SwitchListTile.adaptive(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-        title: Text(label, style: const TextStyle(fontSize: 15)),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
         subtitle: desc == null
             ? null
-            : Text(desc, style: const TextStyle(fontSize: 12)),
+            : Text(desc,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
         value: value,
         onChanged: (v) => _set(key, v));
   }
@@ -144,17 +145,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final selectedText = options[value] ?? '$value';
     return ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        title: Text(label, style: const TextStyle(fontSize: 15)),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
         subtitle: valueAsSubtitle
             ? Text(
                 desc == null ? selectedText : '$selectedText · $desc',
-                style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall,
               )
             : (desc == null
                 ? null
-                : Text(desc, style: const TextStyle(fontSize: 12))),
+                : Text(desc,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))),
         trailing: valueAsSubtitle
             ? const ReferenceIcon('next', size: 16)
             : ConstrainedBox(
@@ -163,11 +163,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Flexible(
                       child: Text(selectedText,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant))),
+                          style: Theme.of(context).textTheme.bodySmall)),
                   const ReferenceIcon('next', size: 16)
                 ])),
         onTap: () => showModalBottomSheet<void>(
@@ -176,14 +172,14 @@ class _SettingsPageState extends State<SettingsPage> {
             isScrollControlled: true,
             builder: (sheetContext) => SafeArea(
                 child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
                     child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(label,
-                              style: const TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w600)),
+                              style: Theme.of(context).textTheme.titleLarge),
                           if (desc != null) Text(desc),
                           const SizedBox(height: 12),
                           ...options.entries.map((option) => ListTile(
@@ -216,11 +212,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Flexible(
                         child: Text(value,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant))),
+                            style: Theme.of(context).textTheme.bodySmall)),
                     if (action != null) ...[
                       const SizedBox(width: 4),
                       ReferenceIcon('next',
@@ -247,9 +239,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 8),
             Text(title.toUpperCase(),
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     letterSpacing: 1,
                     color: Theme.of(context).colorScheme.onSurfaceVariant))
           ])),
@@ -257,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppRadii.noteAll,
               border: Border.all(color: Theme.of(context).dividerColor)),
           child: Column(children: [
             for (var i = 0; i < selected.length; i++) ...[
@@ -268,10 +258,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (note != null && _query.isEmpty)
         Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(note,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)))
+            child: Text(note, style: Theme.of(context).textTheme.bodySmall))
     ]);
   }
 
@@ -288,14 +275,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 tooltip: 'Back',
                 onPressed: () => Navigator.maybePop(context),
                 icon: const ReferenceIcon('back')),
-            title: const Text('Settings',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+            title: Text('Settings', style: Theme.of(context).textTheme.titleMedium)),
         body: Center(
             child: ConstrainedBox(
                 constraints:
                     const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
                 child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 40),
                     children: [
                       TextField(
                           controller: _search,
@@ -342,7 +329,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         (
                           'Theme',
                           Padding(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(AppSpacing.lg),
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -372,8 +359,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                                         '${mode[0].toUpperCase()}${mode.substring(1)} theme',
                                                     child: InkWell(
                                                         borderRadius:
-                                                            BorderRadius
-                                                                .circular(16),
+                                                            AppRadii.controlAll,
                                                         onTap: () =>
                                                             _set('theme', mode),
                                                         child: Container(
@@ -382,8 +368,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                                                     6),
                                                             decoration: BoxDecoration(
                                                                 borderRadius:
-                                                                    BorderRadius.circular(
-                                                                        16),
+                                                                    AppRadii
+                                                                        .controlAll,
                                                                 border: Border.all(
                                                                     width: 2,
                                                                     color: s.theme ==
@@ -440,7 +426,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                                                         Text(
                                                                             '${mode[0].toUpperCase()}${mode.substring(1)}',
                                                                             style:
-                                                                                const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))
+                                                                                Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))
                                                                       ]),
                                                                 ]))))))
                                     ]),
@@ -449,17 +435,18 @@ class _SettingsPageState extends State<SettingsPage> {
                         (
                           'Editor text size',
                           Padding(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(AppSpacing.lg),
                               child: Column(children: [
                                 Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Expanded(
+                                      Expanded(
                                           child: Text('Editor text size',
-                                              style: TextStyle(fontSize: 15))),
+                                              style: Theme.of(context).textTheme.bodyLarge)),
                                       Text('${s.textSize.round()}px',
-                                          style: const TextStyle(fontSize: 13))
+                                          style: Theme.of(context).textTheme.bodySmall
+                                              ?.copyWith(color: Theme.of(context).colorScheme.onSurface))
                                     ]),
                                 Slider(
                                     value: s.textSize.clamp(14, 20),
@@ -470,13 +457,13 @@ class _SettingsPageState extends State<SettingsPage> {
                                     onChanged: (v) => _set('textSize', v)),
                                 Container(
                                     width: double.infinity,
-                                    padding: const EdgeInsets.all(12),
+                                    padding: const EdgeInsets.all(AppSpacing.md),
                                     decoration: BoxDecoration(
                                         color: Theme.of(context)
                                             .colorScheme
                                             .surfaceContainerHighest,
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadii.iconButton)),
                                     child: Text(
                                         'Send the revised project brief before Friday.',
                                         style: TextStyle(
@@ -761,8 +748,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             padding: const EdgeInsets.only(top: 40),
                             child: Text('No settings match “$_query”.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 14,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant))),
@@ -792,11 +778,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Text(
                             'Settings apply instantly and sync across your devices.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant))
+                            style: Theme.of(context).textTheme.bodySmall)
                       ],
                     ]))));
   }
@@ -808,14 +790,14 @@ class _SettingsPageState extends State<SettingsPage> {
         showDragHandle: true,
         builder: (c) => SafeArea(
             child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title,
-                          style: const TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w600)),
+                          style: Theme.of(context).textTheme.titleLarge),
                       const SizedBox(height: 6),
                       Text(body),
                       const SizedBox(height: 20),
@@ -940,7 +922,10 @@ class _AccountFormState extends State<_AccountForm> {
     return SafeArea(
         child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-                20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+                AppSpacing.sheetGutter,
+                0,
+                AppSpacing.sheetGutter,
+                24 + MediaQuery.viewInsetsOf(context).bottom),
             child: Form(
                 key: _form,
                 child: Column(
@@ -948,9 +933,7 @@ class _AccountFormState extends State<_AccountForm> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title,
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               color: deleting
                                   ? Theme.of(context).colorScheme.error
                                   : null)),
@@ -1034,8 +1017,8 @@ class _AccountFormState extends State<_AccountForm> {
                                                     'Okay',
                                                     'Strong'
                                                   ][strength],
-                                            style:
-                                                const TextStyle(fontSize: 12))
+                                            style: Theme.of(context).textTheme.bodySmall
+                                                ?.copyWith(color: Theme.of(context).colorScheme.onSurface))
                                       ]));
                             }),
                         field('Confirm new password', _c,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../repositories/ai_repository.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import 'ai_blocks.dart';
 import 'noted_ui.dart';
@@ -215,7 +216,8 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12))),
+                          borderRadius:
+                              BorderRadius.circular(AppRadii.iconButton))),
                   icon: const ReferenceIcon('check', size: 17),
                   label: const Text('Replace', textAlign: TextAlign.center))),
           SizedBox(
@@ -260,7 +262,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
       color: scheme.surface,
       elevation: 8,
       shadowColor: Colors.black.withValues(alpha: dark ? .42 : .16),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadii.dialog),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -288,8 +290,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                           hasResult
                               ? 'Review suggestion'
                               : (_choosingTone ? 'Choose a tone' : 'Noted AI'),
-                          style: theme.textTheme.titleMedium
-                              ?.copyWith(fontSize: 16)),
+                          style: theme.textTheme.titleMedium),
                       Text(
                           hasResult
                               ? (_tone == null
@@ -298,8 +299,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                               : (_choosingTone
                                   ? 'How should it sound?'
                                   : 'Choose an edit for your selection'),
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontSize: 11)),
+                          style: theme.textTheme.bodySmall),
                     ])),
                 if (_choosingTone)
                   IconButton(
@@ -391,11 +391,6 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                                                     style: theme.textTheme.labelSmall?.copyWith(
                                                                         color: scheme
                                                                             .onSurface,
-                                                                        fontSize:
-                                                                            11,
-                                                                        fontWeight:
-                                                                            FontWeight
-                                                                                .w500,
                                                                         height:
                                                                             1.2)),
                                                               ])),
@@ -412,7 +407,8 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                     Material(
                                       color: Colors.transparent,
                                       child: InkWell(
-                                        borderRadius: BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadii.iconButton),
                                         onTap: () =>
                                             _run('Tone', tone: tone.$1),
                                         child: Padding(
@@ -427,9 +423,11 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                                     children: [
                                                   Text(tone.$1,
                                                       style: theme
-                                                          .textTheme.labelLarge
+                                                          .textTheme.bodyMedium
                                                           ?.copyWith(
-                                                              fontSize: 14)),
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w500)),
                                                   Text(tone.$2,
                                                       style: theme
                                                           .textTheme.bodySmall),

@@ -9,6 +9,7 @@ import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_hierarchy_page.dart';
 import 'organization_workspaces_page.dart';
 
@@ -158,7 +159,7 @@ class _OrganizationInvitationPageState
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 700),
               child: ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.gutter),
                 children: [
                   const PageHeading(
                     title: 'Organization invitation',
@@ -176,10 +177,7 @@ class _OrganizationInvitationPageState
                         const SizedBox(height: 8),
                         Text(
                           'Organization details stay hidden until your verified account is signed in.',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontSize: 13,
-                                  ),
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 20),
                         SizedBox(
@@ -246,7 +244,7 @@ class _OrganizationInvitationPageState
   Widget _buildUnavailable(BuildContext context, Object? error, String uid) {
     final isPermission = error is PostgrestException && error.code == '42501';
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.gutter),
       children: [
         const PageHeading(title: 'Invitation unavailable'),
         const SizedBox(height: 16),
@@ -310,7 +308,7 @@ class _OrganizationInvitationPageState
         : 'Expires ${MaterialLocalizations.of(context).formatMediumDate(preview.expiresAt!)}';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -331,7 +329,7 @@ class _OrganizationInvitationPageState
                       child: Text(
                         scopeLabel,
                         style:
-                            theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                            theme.textTheme.bodySmall,
                       ),
                     ),
                   ],
@@ -370,7 +368,7 @@ class _OrganizationInvitationPageState
                       child: Text(
                         expiresText,
                         style:
-                            theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                            theme.textTheme.bodySmall,
                       ),
                     ),
                   ],
@@ -385,7 +383,7 @@ class _OrganizationInvitationPageState
                         child: Text(
                           'Signed in as $accountEmail',
                           style:
-                              theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+                              theme.textTheme.bodySmall,
                         ),
                       ),
                     ],

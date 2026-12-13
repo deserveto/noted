@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/media_url_resolver.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import 'reference_icon.dart';
 export '../utils/pluralize.dart';
@@ -66,7 +67,7 @@ class NotedBrand extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(fontSize: 17, letterSpacing: -.3)),
+                ?.copyWith(letterSpacing: -.3)),
       ]);
 }
 
@@ -156,8 +157,7 @@ class PageHeading extends StatelessWidget {
           Text(metadata!,
               style: Theme.of(context)
                   .textTheme
-                  .bodySmall
-                  ?.copyWith(fontSize: 13)),
+                  .bodySmall),
           const SizedBox(height: 4)
         ],
         Text(title, style: Theme.of(context).textTheme.headlineMedium),
@@ -174,8 +174,8 @@ class SectionHeader extends StatelessWidget {
     final titleWidget = Text(title,
         style: Theme.of(context)
             .textTheme
-            .titleMedium
-            ?.copyWith(fontSize: 18, letterSpacing: -.2));
+            .titleLarge
+            ?.copyWith(letterSpacing: -.2));
     return Padding(
         padding: const EdgeInsets.only(top: 28, bottom: 12),
         child: action == null
@@ -185,7 +185,7 @@ class SectionHeader extends StatelessWidget {
                     MediaQuery.textScalerOf(context).scale(1) > 1.3;
                 final button = TextButton(
                     onPressed: onAction,
-                    child: Text(action!, style: const TextStyle(fontSize: 13)));
+                    child: Text(action!));
                 if (narrow) {
                   return SizedBox(
                       width: double.infinity,
@@ -211,7 +211,7 @@ class SurfacePanel extends StatelessWidget {
   const SurfacePanel(
       {super.key,
       required this.child,
-      this.padding = const EdgeInsets.all(16),
+      this.padding = const EdgeInsets.all(AppSpacing.lg),
       this.color});
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -221,7 +221,7 @@ class SurfacePanel extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
           color: color ?? Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: AppRadii.surfaceAll,
           border: Border.all(color: Theme.of(context).dividerColor)),
       child: child);
 }
@@ -236,10 +236,10 @@ class LiveBadge extends StatelessWidget {
             size: 13, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 4),
         Text(label,
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context).colorScheme.primary))
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: Theme.of(context).colorScheme.primary))
       ]);
 }
 
@@ -278,16 +278,17 @@ class InlineError extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
       liveRegion: true,
       child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.error.withValues(alpha: .04),
-              borderRadius: BorderRadius.circular(12)),
+              borderRadius: BorderRadius.circular(AppRadii.iconButton)),
           child: Row(children: [
             Expanded(
                 child: Text(message,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 13))),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: Theme.of(context).colorScheme.error))),
             if (onRetry != null)
               TextButton(onPressed: onRetry, child: const Text('Retry'))
           ])));
@@ -398,7 +399,7 @@ class NotedListTile extends StatelessWidget {
               subtitle!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+              style: theme.textTheme.bodySmall,
             ),
       trailing: trailing ??
           (onTap == null
@@ -471,8 +472,8 @@ class _SkeletonShapes extends StatelessWidget {
                               color: Theme.of(context)
                                   .colorScheme
                                   .surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(16)),
-                          padding: const EdgeInsets.all(16),
+                              borderRadius: AppRadii.noteAll),
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

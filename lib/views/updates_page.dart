@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/app_release.dart';
 import '../viewmodels/update_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/update_dialog.dart';
 
@@ -53,7 +54,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                   child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 700),
                       child: ListView(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppSpacing.gutter),
                           children: [
                             Text(
                                 app == null

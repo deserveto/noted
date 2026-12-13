@@ -1,3 +1,4 @@
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -55,9 +56,10 @@ class _NoteAttachmentState extends State<NoteAttachment> {
         loadingBuilder: (_, child, progress) => progress == null
             ? child
             : const Padding(
-                padding: EdgeInsets.all(24), child: LinearProgressIndicator()),
+                padding: EdgeInsets.all(AppSpacing.gutter),
+                child: LinearProgressIndicator()),
         errorBuilder: (context, error, stack) => const Padding(
-            padding: EdgeInsets.all(20),
+            padding: EdgeInsets.all(AppSpacing.sheetGutter),
             child: Text(
                 'Image unavailable. Check your connection and reopen the note.')),
       );
@@ -76,14 +78,14 @@ class _NoteAttachmentState extends State<NoteAttachment> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
-            padding: EdgeInsets.all(24),
+            padding: EdgeInsets.all(AppSpacing.gutter),
             child: LinearProgressIndicator(),
           );
         }
         final resolved = snapshot.data;
         if (resolved == null || resolved.isEmpty) {
           return const Padding(
-            padding: EdgeInsets.all(20),
+            padding: EdgeInsets.all(AppSpacing.sheetGutter),
             child: Text(
                 'Image unavailable. Check your connection and reopen the note.'),
           );
@@ -108,10 +110,10 @@ class _NoteAttachmentState extends State<NoteAttachment> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (audio)
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(16)),
+                borderRadius: AppRadii.controlAll),
             child: Row(children: [
               IconButton(
                   tooltip: _playing ? 'Pause voice memo' : 'Play voice memo',
@@ -283,18 +285,19 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
     final sec = _watch.elapsed.inSeconds;
     return SafeArea(
         child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sheetGutter, 4, AppSpacing.sheetGutter, 24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(_recording ? 'Recording' : 'Record audio',
                   style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 12),
               Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
-                  style: const TextStyle(
-                      fontSize: 40,
-                      fontFeatures: [ui.FontFeature.tabularFigures()])),
+                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                      fontWeight: FontWeight.w400,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()])),
               if (_error != null)
                 Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     child: Text(_error!,
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.error))),
@@ -339,13 +342,13 @@ class _DoodleSheetState extends State<DoodleSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
       child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              const Expanded(
+              Expanded(
                   child: Text('Doodle',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w600))),
+                      style: Theme.of(context).textTheme.titleMedium)),
               IconButton(
                   tooltip: 'Close doodle',
                   onPressed: () async {

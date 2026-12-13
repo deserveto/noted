@@ -13,6 +13,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_hierarchy_page.dart';
 import 'organization_invitation_page.dart';
 import 'organization_members_page.dart';
@@ -401,7 +402,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                       }
                       if (snapshot.hasError) {
                         return Padding(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppSpacing.gutter),
                           child: InlineError(
                             'Couldn’t load organization information.',
                             onRetry: () => setState(_refresh),
@@ -421,7 +422,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                         },
                         child: ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppSpacing.gutter),
                           children: _isList
                               ? _directory(items)
                               : items.isEmpty
@@ -438,7 +439,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                     },
                   )
                 : const Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: EdgeInsets.all(AppSpacing.gutter),
                     child: Text('Sign in to open organization workspaces.'),
                   ),
           ),

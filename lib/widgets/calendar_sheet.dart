@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
@@ -91,7 +92,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
         onKeyEvent: _key,
         child: Column(children: [
           Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, 12, 12),
               child: Row(children: [
                 Expanded(
                     child: Semantics(
@@ -111,8 +112,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                                 color: theme.colorScheme
                                                     .onSurfaceVariant))
                                       ]),
-                                  style: theme.textTheme.titleLarge
-                                      ?.copyWith(fontSize: 22)),
+                                  style: theme.textTheme.titleLarge),
                               Text(
                                   '${pluralize(monthNotes.length, 'note')} · ${pluralize(active, 'active day')}',
                                   style: theme.textTheme.bodySmall)
@@ -142,8 +142,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                           child: Text(
                               DateFormat.E().format(day).characters.first,
                               semanticsLabel: DateFormat.EEEE().format(day),
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(fontSize: 11))))
+                              style: theme.textTheme.bodySmall)))
               ])),
           const SizedBox(height: 6),
           Padding(
@@ -182,9 +181,15 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                         style: TextButton.styleFrom(
                                             padding: EdgeInsets.zero,
                                             minimumSize: const Size(44, 48),
+                                            textStyle: theme.textTheme.bodyLarge
+                                                ?.copyWith(
+                                                    fontWeight: selected || today
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400),
                                             shape: RoundedRectangleBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(
+                                                        AppRadii.iconButton),
                                                 side: today && !selected
                                                     ? BorderSide(
                                                         color: theme.colorScheme
@@ -197,8 +202,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                                 ? theme.scaffoldBackgroundColor
                                                 : today
                                                     ? theme.colorScheme.primary
-                                                    : theme
-                                                        .colorScheme.onSurface
+                                                    : theme.colorScheme.onSurface
                                                         .withValues(
                                                             alpha: d.month ==
                                                                     _month.month
@@ -209,13 +213,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                             mainAxisAlignment:
                                                 MainAxisAlignment.center,
                                             children: [
-                                              Text('${d.day}',
-                                                  style: TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight: selected ||
-                                                              today
-                                                          ? FontWeight.w600
-                                                          : FontWeight.w400)),
+                                              Text('${d.day}'),
                                               const SizedBox(height: 4),
                                               ActivityDots(n,
                                                   selected: selected)
@@ -224,21 +222,21 @@ class _CalendarSheetState extends State<CalendarSheet> {
                   ])
               ])),
           Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter, 10, AppSpacing.gutter, 16),
               child: Row(children: [
                 const ActivityDots(1),
                 const SizedBox(width: 6),
-                Text('1 note',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
+                Text('1 note', style: theme.textTheme.bodySmall),
                 const SizedBox(width: 16),
                 const ActivityDots(3),
                 const SizedBox(width: 6),
-                Text('3+ notes',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11))
+                Text('3+ notes', style: theme.textTheme.bodySmall)
               ])),
           const Divider(),
           Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter, 16, AppSpacing.gutter, 8),
               child: Row(children: [
                 Expanded(
                     child: Column(
@@ -246,8 +244,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                         children: [
                       Text(
                           '${sameDay(_selected, now) ? 'Today' : DateFormat.EEEE().format(_selected)}, ${DateFormat.MMMd().format(_selected)}',
-                          style: theme.textTheme.titleMedium
-                              ?.copyWith(fontSize: 15)),
+                          style: theme.textTheme.titleSmall),
                       Text(
                           dayNotes.isEmpty
                               ? 'Nothing written'
@@ -269,7 +266,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
           Expanded(
               child: dayNotes.isEmpty
                   ? Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       child: Align(
                           alignment: Alignment.topLeft,
                           child: Text(
@@ -294,8 +291,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                             title: Text(n.title.isEmpty ? 'Untitled' : n.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 15, fontWeight: FontWeight.w500)),
+                                style: theme.textTheme.labelLarge),
                             subtitle: Text(
                                 '${n.category} · ${DateFormat.jm().format(n.createdAt)}',
                                 style: theme.textTheme.bodySmall),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_routes.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../utils/validators.dart';
@@ -56,15 +57,11 @@ class _SignInPageState extends State<SignInPage> {
                                       onPressed: () => Navigator.pop(context),
                                       icon: const ReferenceIcon('back'))),
                               const SizedBox(height: 24),
-                              const Text('Welcome back',
-                                  style: TextStyle(
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -.75)),
+                              Text('Welcome back',
+                                  style: Theme.of(context).textTheme.headlineMedium),
                               const SizedBox(height: 4),
                               Text('Sign in to pick up where you left off.',
-                                  style: TextStyle(
-                                      fontSize: 15,
+                                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant)),
@@ -153,8 +150,9 @@ class _SignInPageState extends State<SignInPage> {
                                   alignment: Alignment.centerRight,
                                   child: TextButton(
                                       onPressed: _resetPassword,
-                                      child: const Text('Forgot password?',
-                                          style: TextStyle(fontSize: 13)))),
+                                      style: TextButton.styleFrom(
+                                          textStyle: Theme.of(context).textTheme.labelSmall),
+                                      child: const Text('Forgot password?'))),
                               Center(
                                   child: TextButton(
                                       onPressed: () {
@@ -165,7 +163,6 @@ class _SignInPageState extends State<SignInPage> {
                                       child: Text(
                                           'New to Noted? Create an account',
                                           style: TextStyle(
-                                              fontSize: 14,
                                               color: Theme.of(context)
                                                   .colorScheme
                                                   .onSurfaceVariant)))),
@@ -200,7 +197,10 @@ class _SignInPageState extends State<SignInPage> {
           return StatefulBuilder(
               builder: (context, setSheetState) => SafeArea(
                   child: Padding(
-                      padding: EdgeInsets.fromLTRB(20, 0, 20,
+                      padding: EdgeInsets.fromLTRB(
+                          AppSpacing.sheetGutter,
+                          0,
+                          AppSpacing.sheetGutter,
                           24 + MediaQuery.viewInsetsOf(context).bottom),
                       child: Form(
                           key: form,
@@ -208,10 +208,8 @@ class _SignInPageState extends State<SignInPage> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('Reset your password',
-                                    style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w600)),
+                                Text('Reset your password',
+                                    style: Theme.of(context).textTheme.titleLarge),
                                 const SizedBox(height: 8),
                                 const Text(
                                     'We’ll send a password reset link to your email.'),

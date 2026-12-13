@@ -123,7 +123,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
     final yes = await notedSheet<bool>(context,
         label: 'Remove connection',
         builder: (context) => Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter, 0, AppSpacing.gutter, 24),
             child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,7 +170,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                 constraints:
                     const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
                 child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.gutter, 24, AppSpacing.gutter, 100),
                     children: [
                       Semantics(
                           liveRegion: true,
@@ -224,15 +226,12 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                               child: Material(
                                   color: AppColors.noteColor(
                                       theme.brightness, n.color),
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: AppRadii.noteAll,
                                   child: ListTile(
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(16)),
+                                      shape: const RoundedRectangleBorder(
+                                          borderRadius: AppRadii.noteAll),
                                       title: Text(n.title.isEmpty ? 'Untitled' : n.title,
-                                          style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600)),
+                                          style: theme.textTheme.titleSmall),
                                       subtitle: Text(
                                           '${n.liveMemberIds.toSet().union({
                                                 n.userId
@@ -253,7 +252,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                           Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: SurfacePanel(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.all(AppSpacing.md),
                                   child: Row(children: [
                                     NotedAvatar(
                                         name: c.otherName(uid),
@@ -268,9 +267,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                           Text(c.otherName(uid),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w500)),
+                                              style:
+                                                  theme.textTheme.labelLarge),
                                           Text(c.otherEmail(uid),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -297,11 +295,13 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 12),
                                             minimumSize: const Size(0, 44),
+                                            textStyle:
+                                                theme.textTheme.labelSmall,
                                             shape: RoundedRectangleBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12))),
-                                        child: const Text('Accept',
-                                            style: TextStyle(fontSize: 13)))
+                                                    BorderRadius.circular(
+                                                        AppRadii.iconButton))),
+                                        child: const Text('Accept'))
                                   ])))
                       ],
                       const SectionHeader('Your connections'),
@@ -332,9 +332,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                           uid: c.otherUserId(uid),
                                           size: 40),
                                       title: Text(c.otherName(uid),
-                                          style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w500)),
+                                          style: theme.textTheme.labelLarge),
                                       subtitle: Text(c.otherEmail(uid),
                                           style: theme.textTheme.bodySmall),
                                       trailing: IconButton(
@@ -351,7 +349,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                           Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: SurfacePanel(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.all(AppSpacing.md),
                                   child: Row(children: [
                                     const ReferenceIcon('mail', size: 18),
                                     const SizedBox(width: 12),
@@ -360,14 +358,16 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style:
-                                                const TextStyle(fontSize: 14))),
+                                                theme.textTheme.bodyMedium)),
                                     TextButton(
                                         onPressed: vm.isLoading
                                             ? null
                                             : () => _action(() => vm.resend(c),
                                                 'Invitation sent'),
-                                        child: const Text('Resend',
-                                            style: TextStyle(fontSize: 12))),
+                                        style: TextButton.styleFrom(
+                                            textStyle:
+                                                theme.textTheme.labelSmall),
+                                        child: const Text('Resend')),
                                     IconButton(
                                         tooltip: 'Cancel request',
                                         onPressed: () => _action(
@@ -439,13 +439,13 @@ class _EmailInvitationsState extends State<_EmailInvitations> {
             Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: SurfacePanel(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     child: Row(children: [
                       const ReferenceIcon('mail', size: 18),
                       const SizedBox(width: 12),
                       Expanded(
                           child: Text(d['email'] as String? ?? '',
-                              style: const TextStyle(fontSize: 13),
+                              style: Theme.of(context).textTheme.bodyMedium,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis)),
                       TextButton(
@@ -462,8 +462,10 @@ class _EmailInvitationsState extends State<_EmailInvitations> {
                               }
                             }
                           },
-                          child: const Text('Resend',
-                              style: TextStyle(fontSize: 12))),
+                          style: TextButton.styleFrom(
+                              textStyle:
+                                  Theme.of(context).textTheme.labelSmall),
+                          child: const Text('Resend')),
                       IconButton(
                           tooltip: 'Cancel invitation',
                           onPressed: () async {

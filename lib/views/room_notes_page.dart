@@ -14,6 +14,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'add_edit_note_page.dart';
 
 enum _RoomNoteSort { updated, title, created }
@@ -192,7 +193,7 @@ class _RoomNotesPageState extends State<RoomNotesPage>
           constraints: const BoxConstraints(maxWidth: 700),
           child: !_repository.sameAccount
               ? const Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: EdgeInsets.all(AppSpacing.gutter),
                   child: Text('Sign in to view room notes.'),
                 )
               : FutureBuilder<_RoomNotesData>(
@@ -200,13 +201,13 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
                       return const Padding(
-                        padding: EdgeInsets.all(24),
+                        padding: EdgeInsets.all(AppSpacing.gutter),
                         child: NoteSkeleton(),
                       );
                     }
                     if (snapshot.hasError) {
                       return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load notes in this room.',
                             onRetry: () => setState(_refresh)),
                       );
@@ -253,7 +254,7 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                       },
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         children: [
                           if (widget.breadcrumb != null &&
                               widget.breadcrumb!.isNotEmpty)
@@ -395,14 +396,14 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                 child: Material(
                                   color: AppColors.noteColor(
                                       theme.brightness, note.color),
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: AppRadii.noteAll,
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
                                     onTap: _opening
                                         ? null
                                         : () => _open(note.noteId),
                                     child: Padding(
-                                      padding: const EdgeInsets.all(16),
+                                      padding: const EdgeInsets.all(AppSpacing.lg),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -415,9 +416,9 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
+                                                  style: theme
+                                                      .textTheme.labelMedium
+                                                      ?.copyWith(
                                                     letterSpacing: 0.88,
                                                     color: theme
                                                         .colorScheme.onSurface
@@ -428,8 +429,9 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                               ),
                                               Text(
                                                 relativeTime(note.updatedAt),
-                                                style: TextStyle(
-                                                  fontSize: 12,
+                                                style: theme
+                                                    .textTheme.bodySmall
+                                                    ?.copyWith(
                                                   color: theme
                                                       .colorScheme.onSurface
                                                       .withValues(alpha: 0.78),
@@ -451,8 +453,9 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                             const SizedBox(height: 4),
                                             Text(
                                               'By ${data.authors[note.userId]}',
-                                              style: TextStyle(
-                                                fontSize: 12,
+                                              style: theme
+                                                  .textTheme.bodySmall
+                                                  ?.copyWith(
                                                 color: theme
                                                     .colorScheme.onSurface
                                                     .withValues(alpha: 0.75),

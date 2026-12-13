@@ -14,6 +14,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_task_editor.dart';
 import 'organization_task_page.dart';
 
@@ -221,7 +222,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view tasks.'),
               )
             : FutureBuilder<_RoomTasksData>(
@@ -229,7 +230,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load tasks.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -243,7 +244,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                   final role = data.role;
                   if (role == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Room unavailable',
                         message: 'This room is no longer available.',
@@ -263,7 +264,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                           onError: (Object _) {});
                     },
                     child: ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
                         if (widget.breadcrumb != null &&
@@ -352,10 +353,10 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                             child: SurfacePanel(
                               padding: EdgeInsets.zero,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
+                                borderRadius: AppRadii.surfaceAll,
                                 onTap: () => _open(task),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(16),
+                                  padding: const EdgeInsets.all(AppSpacing.lg),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -444,8 +445,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                                 overflow: TextOverflow.ellipsis,
                                                 style: Theme.of(context)
                                                     .textTheme
-                                                    .bodySmall
-                                                    ?.copyWith(fontSize: 13),
+                                                    .bodySmall,
                                               ),
                                             ),
                                           ],

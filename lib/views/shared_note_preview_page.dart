@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/note_model.dart';
 import '../utils/app_routes.dart';
+import '../utils/app_tokens.dart';
 import '../utils/document_codec.dart';
 import '../utils/note_image_document.dart';
 import '../utils/note_text_style.dart';
@@ -82,7 +83,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
     if (uid == null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.gutter),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Text(
               'Sign in to view this shared note.',
@@ -110,7 +111,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
           if (snapshot.hasError) {
             return Center(
                 child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.gutter),
               child: InlineError('Couldn’t load this shared note.',
                   onRetry: () => setState(_resetStream)),
             ));
@@ -126,7 +127,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
               !note.pendingSharedWithUserIds.contains(uid)) {
             return const Center(
                 child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: EdgeInsets.all(AppSpacing.gutter),
               child: Text('This shared note is no longer available.'),
             ));
           }
@@ -137,7 +138,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
             SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppSpacing.sheetGutter),
                   child: PendingShareActions(
                     noteId: note.noteId,
                     onResolved: () {
@@ -197,7 +198,7 @@ class _SharedDocumentState extends State<_SharedDocument> {
                 NoteImageDocument.canonicalReference(image.reference))
             .toSet();
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.gutter),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(note.title.isEmpty ? 'Untitled' : note.title,
             style: Theme.of(context).textTheme.headlineMedium),

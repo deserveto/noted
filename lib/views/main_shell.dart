@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/note_navigation.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -145,8 +146,8 @@ class _MainShellState extends State<MainShell>
                                     decoration: BoxDecoration(
                                         color: AppColors.noteColorFor(
                                             theme.brightness, 2),
-                                        borderRadius:
-                                            BorderRadius.circular(100)),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadii.pill)),
                                     child: ReferenceIcon(d.icon,
                                         color:
                                             theme.brightness == Brightness.dark

@@ -205,7 +205,7 @@ class OrgRolePill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(
           color: accent
               ? scheme.primary.withValues(alpha: 0.35)
@@ -216,8 +216,7 @@ class OrgRolePill extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12,
+        style: theme.textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w600,
           color: scheme.onSurface,
         ),
@@ -256,7 +255,7 @@ class OrgStatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(color: borderColor),
       ),
       child: Row(
@@ -269,8 +268,7 @@ class OrgStatusBadge extends StatelessWidget {
               status.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
+              style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: scheme.onSurface,
               ),
@@ -322,7 +320,7 @@ class OrgDueDateChip extends StatelessWidget {
         color: overdue
             ? scheme.error.withValues(alpha: 0.1)
             : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
         border: Border.all(
           color: overdue
               ? scheme.error.withValues(alpha: 0.45)
@@ -343,8 +341,7 @@ class OrgDueDateChip extends StatelessWidget {
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
+              style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight:
                     overdue || dueToday ? FontWeight.w600 : FontWeight.w500,
                 color: overdue ? scheme.error : scheme.onSurface,
@@ -372,7 +369,7 @@ class OrgBreadcrumb extends StatelessWidget {
     if (clean.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final plainStyle =
-        theme.textTheme.bodySmall?.copyWith(fontSize: 13, fontWeight: FontWeight.w500);
+        theme.textTheme.labelSmall;
     final linkStyle = plainStyle?.copyWith(
       decoration: TextDecoration.underline,
       decorationColor: theme.dividerColor,
@@ -387,7 +384,7 @@ class OrgBreadcrumb extends StatelessWidget {
               Text(
                 ' / ',
                 style: theme.textTheme.bodySmall
-                    ?.copyWith(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             if (clean[i].onTap == null)
               Text(
@@ -470,7 +467,6 @@ class OrgNoticeBanner extends StatelessWidget {
               child: Text(
                 message,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
                   color: scheme.onSurface,
                 ),
               ),
@@ -580,7 +576,10 @@ class OrgField extends StatelessWidget {
           ExcludeSemantics(
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              style: Theme.of(context)
+                  .textTheme
+                  .labelSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
           const SizedBox(height: 6),
@@ -637,6 +636,7 @@ class OrgFilterChip extends StatelessWidget {
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           minimumSize: const Size(44, 44),
+          textStyle: theme.textTheme.labelSmall,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -646,7 +646,6 @@ class OrgFilterChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
               ),
             ),
             if (trailingCaret) ...[

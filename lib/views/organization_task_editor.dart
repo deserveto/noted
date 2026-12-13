@@ -102,7 +102,10 @@ class _TaskEditorPageState extends State<_TaskEditorPage> {
   Widget _dropdownLabel(String label) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(label,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
       );
 
   @override

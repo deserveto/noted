@@ -63,7 +63,8 @@ class ProfilePage extends StatelessWidget {
                     constraints: const BoxConstraints(
                         maxWidth: AppSpacing.maxContentWidth),
                     child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.gutter, 24, AppSpacing.gutter, 32),
                         children: [
                           const PageHeading(title: 'Profile'),
                           const SizedBox(height: 20),
@@ -76,15 +77,11 @@ class ProfilePage extends StatelessWidget {
                             const SizedBox(height: 16),
                             Text(user?.name ?? '',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -.5)),
+                                style: theme.textTheme.headlineSmall),
                             Text(
                                 '${user?.email ?? ''}${user?.fieldOfStudy.isNotEmpty == true ? ' · ${user!.fieldOfStudy}' : ''}',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 14,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant))
                           ])),
                           const SizedBox(height: 20),
@@ -109,8 +106,7 @@ class ProfilePage extends StatelessWidget {
                           if (sorted.isEmpty)
                             Text(
                                 'Your categories will appear as you add notes.',
-                                style: TextStyle(
-                                    fontSize: 13,
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant)),
                           ...sorted.map((cat) {
                             final percent = (cat.value / max * 100).round();
@@ -124,8 +120,10 @@ class ProfilePage extends StatelessWidget {
                                       Flexible(
                                           flex: 2,
                                           child: Text(cat.key,
-                                              style:
-                                                  const TextStyle(fontSize: 13),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                      color: theme.colorScheme
+                                                          .onSurface),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis)),
                                       const SizedBox(width: 12),
@@ -147,10 +145,8 @@ class ProfilePage extends StatelessWidget {
                                               minWidth: 28),
                                           child: Text('${cat.value}',
                                               textAlign: TextAlign.right,
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant)))
+                                              style:
+                                                  theme.textTheme.bodySmall))
                                     ]))));
                           }),
                           if (collaborators.isNotEmpty) ...[

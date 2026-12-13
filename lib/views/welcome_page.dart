@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../utils/app_colors.dart';
 import '../utils/app_routes.dart';
+import '../utils/app_tokens.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -131,7 +132,7 @@ class _WelcomePageState extends State<WelcomePage>
       body: SafeArea(
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: AppSpacing.page,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: LayoutBuilder(
@@ -152,12 +153,8 @@ class _WelcomePageState extends State<WelcomePage>
                         children: [
                           Text(
                             _page.headline,
-                            style: theme.textTheme.headlineLarge?.copyWith(
-                              fontSize: 30,
-                              fontVariations: const [FontVariation('opsz', 30)],
-                              fontWeight: FontWeight.w600,
+                            style: theme.textTheme.headlineMedium?.copyWith(
                               letterSpacing: -.9,
-                              height: 1.1,
                               color: colors.onSurface,
                             ),
                           ),

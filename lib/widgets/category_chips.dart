@@ -38,10 +38,9 @@ class CategoryChips extends StatelessWidget {
                                   ? theme.colorScheme.onSurface
                                   : theme.dividerColor),
                           shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(horizontal: 16)),
-                      child: Text(values[i],
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w500))));
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          textStyle: theme.textTheme.labelSmall),
+                      child: Text(values[i])));
             }));
   }
 }

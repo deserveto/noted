@@ -15,6 +15,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'add_edit_note_page.dart';
 import 'organization_task_editor.dart';
 
@@ -289,7 +290,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view this task.'),
               )
             : FutureBuilder(
@@ -297,7 +298,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load this task.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -311,7 +312,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Task unavailable',
                         message:
@@ -335,7 +336,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                     },
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         PageHeading(title: task.title),
                         const SizedBox(height: 10),
@@ -462,7 +463,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                         ),
                         if (data.checklist.isNotEmpty) ...[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(100),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
                             child: LinearProgressIndicator(
                               value: done / data.checklist.length,
                               minHeight: 6,

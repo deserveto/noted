@@ -13,6 +13,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_task_page.dart';
 import 'organization_workspaces_page.dart';
 
@@ -181,7 +182,8 @@ class _OrganizationChannelProgressPageState
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 10),
@@ -241,7 +243,7 @@ class _OrganizationChannelProgressPageState
           const SizedBox(height: 2),
           Text(
             label,
-            style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),
@@ -260,7 +262,7 @@ class _OrganizationChannelProgressPageState
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_tasks.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view channel progress.'),
               )
             : FutureBuilder(
@@ -268,7 +270,7 @@ class _OrganizationChannelProgressPageState
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load channel progress.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -281,7 +283,7 @@ class _OrganizationChannelProgressPageState
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Channel unavailable',
                         message:
@@ -310,7 +312,7 @@ class _OrganizationChannelProgressPageState
                     },
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         if (widget.organizationName != null &&
                             widget.organizationName!.trim().isNotEmpty)
@@ -409,8 +411,8 @@ class _OrganizationChannelProgressPageState
                                   if (data.data.overdue > 0)
                                     Text(
                                       '${data.data.overdue} overdue',
-                                      style: TextStyle(
-                                        fontSize: 13,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
                                         fontWeight: FontWeight.w600,
                                         color: scheme.error,
                                       ),
@@ -420,12 +422,11 @@ class _OrganizationChannelProgressPageState
                               const SizedBox(height: 4),
                               Text(
                                 '${progress.completed} of ${progress.total} active tasks completed',
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(fontSize: 13),
+                                style: theme.textTheme.bodySmall,
                               ),
                               const SizedBox(height: 12),
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(100),
+                                borderRadius: BorderRadius.circular(AppRadii.pill),
                                 child: LinearProgressIndicator(
                                   value: percent / 100,
                                   minHeight: 8,
@@ -473,7 +474,7 @@ class _OrganizationChannelProgressPageState
                                       children: [
                                         ClipRRect(
                                           borderRadius:
-                                              BorderRadius.circular(100),
+                                              BorderRadius.circular(AppRadii.pill),
                                           child: LinearProgressIndicator(
                                             value: summary.total == 0
                                                 ? 0

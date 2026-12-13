@@ -122,9 +122,9 @@ class _TogetherScene extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerHighest,
                     borderRadius: const BorderRadiusDirectional.only(
-                      topStart: Radius.circular(12),
-                      topEnd: Radius.circular(12),
-                      bottomEnd: Radius.circular(12),
+                      topStart: Radius.circular(AppRadii.iconButton),
+                      topEnd: Radius.circular(AppRadii.iconButton),
+                      bottomEnd: Radius.circular(AppRadii.iconButton),
                       bottomStart: Radius.circular(4),
                     ),
                   ),

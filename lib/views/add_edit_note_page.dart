@@ -18,6 +18,7 @@ import '../services/collaboration_service.dart';
 import '../services/media_url_resolver.dart';
 import '../services/room_draft_store.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/document_codec.dart';
 import '../utils/inline_ai_edit.dart';
@@ -1011,7 +1012,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               appBar: AppBar(title: const Text('Room note')),
               body: const Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: EdgeInsets.all(AppSpacing.gutter),
                   child: Text('This room note is unavailable.'),
                 ),
               ),
@@ -1025,6 +1026,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             MediaUrlResolver.roomMediaBucket, '${room.roomId}/${note.noteId}/');
     final settings = context.watch<SettingsViewModel>().settings;
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final writing = _titleFocus.hasFocus || _bodyFocus.hasFocus;
     final viewOnly = !_editable;
     _rich.readOnly = !_editable;
@@ -1071,8 +1073,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               : note.isLive
                                                   ? 'Synced'
                                                   : 'Saved',
-                      style: TextStyle(
-                          fontSize: 12,
+                      style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
                           color: _conflict != null
                               ? scheme.error
                               : scheme.onSurfaceVariant))
@@ -1182,10 +1184,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                   child: Row(children: [
                                     Expanded(
                                         child: Text(_error!,
-                                            style: TextStyle(
-                                                fontSize: 12,
-                                                color:
-                                                    scheme.onErrorContainer))),
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                    color: scheme
+                                                        .onErrorContainer))),
                                     TextButton(
                                         onPressed: _conflict != null
                                             ? _reviewConflict
@@ -1201,7 +1203,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         Expanded(
                             child: SingleChildScrollView(
                                 padding:
-                                    const EdgeInsets.fromLTRB(24, 4, 24, 28),
+                                    const EdgeInsets.fromLTRB(AppSpacing.gutter,
+                                        4, AppSpacing.gutter, 28),
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -1229,9 +1232,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w500,
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
                                                     color:
                                                         scheme.onSurfaceVariant,
                                                   ),
@@ -1269,7 +1271,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                               note.color)),
                                                   label: Text(note.category,
                                                       style: TextStyle(
-                                                          fontSize: 13,
                                                           color: scheme
                                                               .onSurface)),
                                                   onPressed: _editable
@@ -1338,9 +1339,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       DateFormat('MMM d, yyyy')
                                                           .format(
                                                               note.createdAt),
-                                                      style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: scheme.onSurfaceVariant))),
+                                                      style: textTheme.labelSmall
+                                                          ?.copyWith(
+                                                              color: scheme
+                                                                  .onSurfaceVariant))),
                                               if (settings.wordCount)
                                                 ValueListenableBuilder<
                                                     TextEditingValue>(
@@ -1357,10 +1359,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                                 w.isNotEmpty)
                                                             .length;
                                                     return Text('$words words',
-                                                        style: TextStyle(
-                                                            fontSize: 12,
-                                                            color: scheme
-                                                                .onSurfaceVariant));
+                                                        style: textTheme
+                                                            .bodySmall
+                                                            ?.copyWith(
+                                                                color: scheme
+                                                                    .onSurfaceVariant));
                                                   },
                                                 ),
                                               if (note.isLive)
@@ -1384,25 +1387,23 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   TextInputAction.next,
                                               onSubmitted: (_) =>
                                                   _bodyFocus.requestFocus(),
-                                              style: const TextStyle(
-                                                  fontSize: 30,
-                                                  fontWeight: FontWeight.w600,
-                                                  letterSpacing: -.75,
-                                                  height: 1.2),
+                                              style: textTheme.headlineMedium
+                                                  ?.copyWith(
+                                                      letterSpacing: -.75,
+                                                      height: 1.2),
                                               decoration: InputDecoration(
                                                   hintText: 'Untitled',
                                                   // Same style as typed text,
                                                   // muted, so the hint reads
                                                   // as a title, not a label
                                                   // (T-05).
-                                                  hintStyle: TextStyle(
-                                                      fontSize: 30,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      letterSpacing: -.75,
-                                                      height: 1.2,
-                                                      color: scheme
-                                                          .onSurfaceVariant),
+                                                  hintStyle: textTheme
+                                                      .headlineMedium
+                                                      ?.copyWith(
+                                                          letterSpacing: -.75,
+                                                          height: 1.2,
+                                                          color: scheme
+                                                              .onSurfaceVariant),
                                                   border: InputBorder.none,
                                                   enabledBorder:
                                                       InputBorder.none,
@@ -1559,9 +1560,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       .map((p) =>
                                                           '${p['name']}${p['typing'] == true ? ' is typing…' : ' is here'}')
                                                       .join(' · '),
-                                                  style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: scheme.primary));
+                                                  style: textTheme.bodySmall
+                                                      ?.copyWith(
+                                                          color:
+                                                              scheme.primary));
                                             }),
                                     ]))),
                         if (!_focusMode)
@@ -1587,7 +1589,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                               .dividerColor),
                                                       borderRadius:
                                                           BorderRadius.circular(
-                                                              28)),
+                                                              AppRadii.pill)),
                                                   child: Row(
                                                       mainAxisAlignment:
                                                           MainAxisAlignment
@@ -1715,14 +1717,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         builder: (ctx) => SafeArea(
             child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                    20, 0, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+                    AppSpacing.sheetGutter,
+                    0,
+                    AppSpacing.sheetGutter,
+                    MediaQuery.viewInsetsOf(ctx).bottom + 20),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Category & color',
-                          style: TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w600)),
+                      Text('Category & color',
+                          style: Theme.of(ctx).textTheme.titleLarge),
                       const SizedBox(height: 16),
                       Wrap(spacing: 8, children: [
                         for (final (key, label) in const [
@@ -1810,7 +1814,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _members() => notedSheet<void>(context,
       label: 'Collaborators',
       builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

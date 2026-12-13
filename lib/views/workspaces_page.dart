@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -156,7 +157,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                   builder: (ctx, snapshot) {
                     if (snapshot.hasError) {
                       return Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(AppSpacing.sheetGutter),
                           child: InlineError('Couldn’t load workspaces.',
                               onRetry: () => setState(_refresh)));
                     }
@@ -166,7 +167,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                               semanticsLabel: 'Loading workspaces'));
                     }
                     return ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         const PageHeading(
                           title: 'Personal workspaces',

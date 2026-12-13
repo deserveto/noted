@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import 'package:provider/provider.dart';
 
@@ -81,15 +82,15 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
     final accepted = connections.acceptedConnections;
     return SafeArea(
         child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                       'Share “${widget.note.title.isEmpty ? 'Untitled' : widget.note.title}”',
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w600)),
+                      style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 16),
                   SizedBox(
                       width: double.infinity,
@@ -115,7 +116,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                       _live
                           ? 'Invite people into this exact note. Edits sync in real time. Conflicting edits are kept for review.'
                           : 'Each person receives their own independent copy. Their edits won’t change yours.',
-                      style: const TextStyle(fontSize: 13, height: 1.5)),
+                      style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: 12),
                   if (accepted.isEmpty)
                     Padding(

@@ -10,6 +10,7 @@ import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_channel_progress_page.dart';
 import 'organization_workspaces_page.dart';
 import 'room_notes_page.dart';
@@ -366,7 +367,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           _roomId == null
               ? 'Organization owners and admins automatically manage every channel. Channel grants apply to all rooms inside it.'
               : 'Channel grants are inherited automatically here unless you set a direct room grant.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
       if (eligible.isEmpty)
@@ -516,7 +517,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   constraints: const BoxConstraints(maxWidth: 700),
                   child: !_sameAccount
                       ? const Padding(
-                          padding: EdgeInsets.all(24),
+                          padding: EdgeInsets.all(AppSpacing.gutter),
                           child: Text('Sign in to open this workspace.'),
                         )
                       : snapshot.connectionState != ConnectionState.done
@@ -526,14 +527,14 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                             ))
                           : snapshot.hasError
                               ? Padding(
-                                  padding: const EdgeInsets.all(24),
+                                  padding: const EdgeInsets.all(AppSpacing.gutter),
                                   child: InlineError(
                                       'Couldn’t load this workspace area.',
                                       onRetry: () => setState(_refresh)),
                                 )
                               : !(data?.available ?? false)
                                   ? const Padding(
-                                      padding: EdgeInsets.all(24),
+                                      padding: EdgeInsets.all(AppSpacing.gutter),
                                       child: EmptyState(
                                         title: 'Area unavailable',
                                         message:
@@ -616,7 +617,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.gutter),
         children: [
           if (_isRoot) ...[
             OrgBreadcrumb([_organizationSegment(data)]),
@@ -641,8 +642,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                       'View-only access',
                       style: Theme.of(context)
                           .textTheme
-                          .bodySmall
-                          ?.copyWith(fontSize: 13),
+                          .bodySmall,
                     ),
                 ],
               ),
@@ -653,7 +653,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                       ? 'Channel managers, and organization owners or admins, can invite members and set channel access.'
                       : 'Room managers can invite members and set room access.',
                   style:
-                      Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13),
+                      Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ],

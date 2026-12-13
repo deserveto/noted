@@ -11,6 +11,7 @@ import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 
 class OrganizationMembersPage extends StatefulWidget {
   const OrganizationMembersPage({
@@ -253,7 +254,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                         }
                         if (snapshot.hasError) {
                           return Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(AppSpacing.gutter),
                             child: InlineError('Couldn’t load members.',
                                 onRetry: () => setState(_refresh)),
                           );
@@ -262,7 +263,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                         final role = data.role;
                         if (role == null) {
                           return const Padding(
-                            padding: EdgeInsets.all(24),
+                            padding: EdgeInsets.all(AppSpacing.gutter),
                             child: EmptyState(
                               title: 'Organization unavailable',
                               message:
@@ -280,7 +281,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                             }
                           },
                           child: ListView(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(AppSpacing.gutter),
                             physics: const AlwaysScrollableScrollPhysics(),
                             children: [
                               PageHeading(
@@ -304,8 +305,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                   'delete it from the organization menu once archived.',
                                   style: Theme.of(context)
                                       .textTheme
-                                      .bodySmall
-                                      ?.copyWith(fontSize: 13),
+                                      .bodySmall,
                                 ),
                               ] else if (!role.managesMembers) ...[
                                 const SizedBox(height: 14),
@@ -313,8 +313,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                   'Only owners and admins can invite members or change roles.',
                                   style: Theme.of(context)
                                       .textTheme
-                                      .bodySmall
-                                      ?.copyWith(fontSize: 13),
+                                      .bodySmall,
                                 ),
                               ],
                               const SizedBox(height: 18),
@@ -421,7 +420,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                       },
                     )
                   : const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: Text('Sign in to view organization members.'),
                     ),
             ),

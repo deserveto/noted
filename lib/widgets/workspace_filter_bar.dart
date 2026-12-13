@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/workspace_model.dart';
 import '../viewmodels/note_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../views/organization_workspaces_page.dart';
 import '../views/workspaces_page.dart';
 import 'noted_ui.dart';
@@ -101,7 +102,6 @@ class WorkspaceFilterBar extends StatelessWidget {
                 child: Text(
                   'Saved workspace data',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -115,7 +115,6 @@ class WorkspaceFilterBar extends StatelessWidget {
                       child: Text(
                         '$errorMessage Showing saved workspace data.',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -147,7 +146,8 @@ class WorkspaceFilterBar extends StatelessWidget {
       builder: (context) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           children: [
             Text(
               'Filter by workspace',

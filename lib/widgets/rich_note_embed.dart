@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 
 import '../services/media_url_resolver.dart';
+import '../utils/app_tokens.dart';
 import 'reference_icon.dart';
 
 typedef NoteImageMoveCallback = void Function(String reference, int index);
@@ -52,7 +53,7 @@ class NoteImageEmbed extends StatelessWidget {
     final uri = Uri.tryParse(raw);
     final isImage = type == 'image';
     final fallback = Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Text(isImage ? 'Image unavailable' : 'Embedded $type'),
     );
@@ -79,7 +80,7 @@ class NoteImageEmbed extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: const LinearProgressIndicator(),
             );

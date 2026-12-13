@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/offline_note_store.dart';
+import '../utils/app_tokens.dart';
 import '../utils/pluralize.dart';
 import 'reference_icon.dart';
 
@@ -25,8 +26,8 @@ class SyncStatusBanner extends StatelessWidget {
               child: Container(
                   width: double.infinity,
                   color: theme.colorScheme.surfaceContainerHighest,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.gutter, vertical: 10),
                   child: Row(children: [
                     ReferenceIcon('refresh',
                         size: 16, color: theme.colorScheme.onSurfaceVariant),

@@ -40,7 +40,7 @@ class _FindScene extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: colors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadii.iconButton),
             border: Border.all(
                 color: focused ? colors.primary : colors.outlineVariant),
             boxShadow: [

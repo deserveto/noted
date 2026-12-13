@@ -205,7 +205,7 @@ class _AiPageState extends State<AiPage> {
       return SafeArea(
           child: Center(
               child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(AppSpacing.gutter),
                   child: EmptyState(
                       title: 'Noted AI is off',
                       message:
@@ -733,7 +733,7 @@ class _AiPageState extends State<AiPage> {
         tall: true,
         builder: (context) => StatefulBuilder(
             builder: (context, setSheet) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: AppSpacing.sheet,
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -860,7 +860,7 @@ class _AiPageState extends State<AiPage> {
         builder: (context) =>
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: AppSpacing.page,
                   child: Text('Chat history',
                       style: Theme.of(context).textTheme.titleLarge)),
               Expanded(
@@ -869,7 +869,7 @@ class _AiPageState extends State<AiPage> {
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return const Padding(
-                              padding: EdgeInsets.all(24),
+                              padding: EdgeInsets.all(AppSpacing.gutter),
                               child:
                                   InlineError('Couldn’t load chat history.'));
                         }
@@ -881,7 +881,7 @@ class _AiPageState extends State<AiPage> {
                         final docs = snapshot.data!;
                         if (docs.isEmpty) {
                           return const Padding(
-                              padding: EdgeInsets.all(24),
+                              padding: EdgeInsets.all(AppSpacing.gutter),
                               child: EmptyState(
                                   title: 'No saved chats yet',
                                   message:

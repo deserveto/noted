@@ -114,12 +114,12 @@ class _ExampleCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppRadii.surfaceAll,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppRadii.surfaceAll,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(
@@ -130,7 +130,7 @@ class _ExampleCard extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: child,
     );
   }

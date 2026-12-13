@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import '../utils/markdown_formatter.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -52,7 +53,7 @@ class _NoteCardState extends State<NoteCard> {
               ..scaleByDouble(_pressed ? .985 : 1, _pressed ? .985 : 1, 1, 1),
             child: Material(
               color: bg,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppRadii.noteAll,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                   onTap: widget.onTap,
@@ -75,15 +76,14 @@ class _NoteCardState extends State<NoteCard> {
                                       child: Text(note.category.toUpperCase(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: .88,
-                                              color: text.withValues(
-                                                  alpha: theme.brightness ==
-                                                          Brightness.dark
-                                                      ? .72
-                                                      : .78)))),
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                  letterSpacing: .88,
+                                                  color: text.withValues(
+                                                      alpha: theme.brightness ==
+                                                              Brightness.dark
+                                                          ? .72
+                                                          : .78)))),
                                   const SizedBox(height: 6),
                                   Padding(
                                       padding: const EdgeInsets.only(right: 16),
@@ -93,12 +93,13 @@ class _NoteCardState extends State<NoteCard> {
                                               : note.title,
                                           maxLines: widget.list ? 1 : 3,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: widget.list ? 15 : 16,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.25,
-                                              letterSpacing: -.16,
-                                              color: text))),
+                                          style: (widget.list
+                                                  ? theme.textTheme.titleSmall
+                                                  : theme.textTheme.titleMedium)
+                                              ?.copyWith(
+                                                  height: 1.25,
+                                                  letterSpacing: -.16,
+                                                  color: text))),
                                   const SizedBox(height: 6),
                                   Text(
                                       MarkdownFormatter.toPlainText(
@@ -116,24 +117,25 @@ class _NoteCardState extends State<NoteCard> {
                                                   ? 5
                                                   : 3,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          height: 1.5,
-                                          color: text.withValues(alpha: .74))),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                              color:
+                                                  text.withValues(alpha: .74))),
                                   const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
-                                        child: Text(
-                                            relativeTime(note.updatedAt),
+                                        child: Text(relativeTime(note.updatedAt),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                fontSize: 12,
-                                                color: text.withValues(
-                                                    alpha: theme.brightness ==
-                                                            Brightness.dark
-                                                        ? .72
-                                                        : .78)))),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                    color: text.withValues(
+                                                        alpha:
+                                                            theme.brightness ==
+                                                                    Brightness
+                                                                        .dark
+                                                                ? .72
+                                                                : .78)))),
                                     if (note.isLive)
                                       LiveAvatarStack(
                                           note: note, background: bg)

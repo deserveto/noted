@@ -62,15 +62,11 @@ class _SignUpPageState extends State<SignUpPage> {
                                       onPressed: () => Navigator.pop(context),
                                       icon: const ReferenceIcon('back'))),
                               const SizedBox(height: 24),
-                              const Text('Start your notebook',
-                                  style: TextStyle(
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -.75)),
+                              Text('Start your notebook',
+                                  style: Theme.of(context).textTheme.headlineMedium),
                               const SizedBox(height: 4),
                               Text('It takes less than a minute.',
-                                  style: TextStyle(
-                                      fontSize: 15,
+                                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onSurfaceVariant)),
@@ -174,7 +170,6 @@ class _SignUpPageState extends State<SignUpPage> {
                                       child: Text(
                                           'Already have an account? Sign in',
                                           style: TextStyle(
-                                              fontSize: 14,
                                               color: Theme.of(context)
                                                   .colorScheme
                                                   .onSurfaceVariant)))),

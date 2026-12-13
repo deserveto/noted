@@ -130,7 +130,7 @@ class _CaptureScene extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadii.iconButton),
                 ),
                 child: Padding(
                   padding:
