@@ -807,7 +807,13 @@ void main() {
     final sub = repo.watchNotes(_uidA).listen(emissions.add);
     addTearDown(sub.cancel);
     await _waitUntilIdle(server);
+    // The idle check observes the HTTP reads, not the stream microtask that
+    // delivers the first page under parallel test load.
+    for (var i = 0; i < 200 && emissions.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
+    expect(emissions, isNotEmpty);
     expect(emissions.last, hasLength(1005));
     server.resetMetrics();
     store.resetCounts();
