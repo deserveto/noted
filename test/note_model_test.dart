@@ -14,7 +14,7 @@ void main() {
       ownerEmail: 'student@example.com',
       title: 'Mobile Programming',
       content: 'Provider manages UI state',
-      category: 'Lecture notes',
+      category: 'Meetings',
       isFavorite: true,
       sharedWithUserIds: const [],
       pendingSharedWithUserIds: const [],
@@ -24,7 +24,7 @@ void main() {
 
     expect(note.matches('mobile'), isTrue);
     expect(note.matches('STATE'), isTrue);
-    expect(note.matches('lecture'), isTrue);
+    expect(note.matches('meetings'), isTrue);
     expect(note.matches('biology'), isFalse);
   });
 
@@ -38,7 +38,7 @@ void main() {
       ownerEmail: 'student@example.com',
       title: 'Mobile Programming',
       content: 'Provider manages UI state',
-      category: 'Lecture notes',
+      category: 'Meetings',
       isFavorite: true,
       sharedWithUserIds: const ['friend-1'],
       pendingSharedWithUserIds: const ['friend-2'],
@@ -114,7 +114,7 @@ void main() {
       ownerEmail: 'owner@example.com',
       title: 'Shared Note',
       content: 'This note is shared with target-user',
-      category: 'Lecture notes',
+      category: 'Meetings',
       isFavorite: false,
       sharedWithUserIds: const [],
       pendingSharedWithUserIds: const ['target-user'],
@@ -158,7 +158,7 @@ void main() {
       ownerEmail: 'owner@example.com',
       title: 'Shared Note 2',
       content: 'This note is shared with target-user',
-      category: 'Lecture notes',
+      category: 'Meetings',
       isFavorite: false,
       sharedWithUserIds: const [],
       pendingSharedWithUserIds: const ['target-user'],

@@ -287,7 +287,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                       Text(
                           hasResult
                               ? 'Review suggestion'
-                              : (_choosingTone ? 'Choose a tone' : 'Ask Noted'),
+                              : (_choosingTone ? 'Choose a tone' : 'Noted AI'),
                           style: theme.textTheme.titleMedium
                               ?.copyWith(fontSize: 16)),
                       Text(

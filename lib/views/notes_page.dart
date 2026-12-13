@@ -307,50 +307,35 @@ class _NotesPageState extends State<NotesPage> {
                   onSelected: vm.updateCategory),
               const SizedBox(height: 12),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                    flex: 3,
+                Padding(
+                    padding: const EdgeInsets.only(top: 12, right: 8),
                     child: Semantics(
                         liveRegion: true,
                         child: Text(pluralize(results.length, 'note'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall))),
-                const SizedBox(width: 8),
-                Flexible(
-                    flex: 4,
-                    child: WorkspaceFilterBar(
-                      key: const ValueKey('workspace-filter'),
-                      workspaces: vm.workspaces,
-                      selection: vm.workspaceSelection,
-                      selectionLabel: vm.workspaceSelectionLabel,
-                      status: vm.workspaceStatus,
-                      assignmentsKnown: vm.workspaceAssignmentsKnown,
-                      errorMessage: vm.workspaceErrorMessage,
-                      onSelected: vm.updateWorkspaceSelection,
-                      onReset: vm.resetWorkspaceSelection,
-                      onRetry: vm.retryWorkspaces,
-                    )),
-                const SizedBox(width: 4),
-                Flexible(
-                    flex: 3,
-                    child: TextButton(
-                        onPressed: () => _sort(context),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Flexible(
-                              child: Text(
-                                  switch (vm.sort) {
-                                    NoteSort.lastEdited => 'Last edited',
-                                    NoteSort.dateCreated => 'Date created',
-                                    NoteSort.title => 'Title A–Z'
-                                  },
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: theme.colorScheme.onSurfaceVariant))),
-                          const SizedBox(width: 5),
-                          const ReferenceIcon('sort', size: 15)
-                        ]))),
+                            maxLines: 1, style: theme.textTheme.bodySmall))),
+                Expanded(
+                    child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: WorkspaceFilterBar(
+                          key: const ValueKey('workspace-filter'),
+                          workspaces: vm.workspaces,
+                          selection: vm.workspaceSelection,
+                          selectionLabel: vm.workspaceSelectionLabel,
+                          status: vm.workspaceStatus,
+                          assignmentsKnown: vm.workspaceAssignmentsKnown,
+                          errorMessage: vm.workspaceErrorMessage,
+                          onSelected: vm.updateWorkspaceSelection,
+                          onReset: vm.resetWorkspaceSelection,
+                          onRetry: vm.retryWorkspaces,
+                        ))),
+                IconButton(
+                    tooltip: 'Sort: ${switch (vm.sort) {
+                      NoteSort.lastEdited => 'Last edited',
+                      NoteSort.dateCreated => 'Date created',
+                      NoteSort.title => 'Title A–Z'
+                    }}',
+                    onPressed: () => _sort(context),
+                    icon: const ReferenceIcon('sort', size: 18)),
                 IconButton(
                     tooltip: _list ? 'Grid view' : 'List view',
                     isSelected: _list,

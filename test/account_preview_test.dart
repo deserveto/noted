@@ -23,7 +23,7 @@ class _PreviewAuth extends ChangeNotifier implements AuthViewModel {
       uid: 'preview',
       name: 'Taylor Morgan',
       email: 'taylor@example.com',
-      fieldOfStudy: 'Computer Science',
+      fieldOfStudy: 'Product lead',
       createdAt: DateTime(2026));
   @override
   bool get isLoading => false;
@@ -43,7 +43,7 @@ class _PreviewNotes extends ChangeNotifier implements NoteViewModel {
                 'Understanding Neural Networks',
                 'Weekly Project Notes',
                 'Machine Learning Research',
-                'Lecture notes',
+                'Meetings',
                 'Scheduling',
                 'Ideas for later'
               ][i],
