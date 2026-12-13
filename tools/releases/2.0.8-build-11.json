@@ -1,0 +1,34 @@
+[
+  {
+    "type": "fixed",
+    "text": "Noted now opens in the theme you last used instead of flashing light mode before switching to dark. On Android 12 and later the launch screen matches your choice."
+  },
+  {
+    "type": "changed",
+    "text": "Redesigned Noted AI for work, with a simpler header and quick actions for summaries, action items, decisions, risks and open questions, status updates and related notes. Study decks and flashcards have been removed."
+  },
+  {
+    "type": "changed",
+    "text": "Text, buttons and spacing are more consistent across the app. Headings use DM Sans' real weights, text fields have clearer outlines, and the status and navigation bars follow the app theme."
+  },
+  {
+    "type": "changed",
+    "text": "The editor's formatting toolbar fits small phones and adds Undo and Redo. View-only collaborators see \"View only\", and new notes show \"Draft\" until saved."
+  },
+  {
+    "type": "added",
+    "text": "Removing an attachment or checklist item, and applying a Noted AI edit, can be undone. A banner shows when edits are saved on this device and waiting to sync."
+  },
+  {
+    "type": "added",
+    "text": "Organizations: tappable breadcrumbs, a full-screen task editor, members can leave an organization, and room managers can view and restore archived tasks."
+  },
+  {
+    "type": "fixed",
+    "text": "Error messages explain what went wrong in plain language instead of showing technical details."
+  },
+  {
+    "type": "changed",
+    "text": "Settings groups Theme under Appearance, Recently deleted is reachable from Notes, and onboarding examples and sample content now reflect work use."
+  }
+]
