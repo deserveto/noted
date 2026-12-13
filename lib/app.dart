@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -103,7 +104,9 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
       supportedLocales: FlutterQuillLocalizations.supportedLocales,
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: AppTheme.systemOverlayFor(Theme.of(context).brightness),
+            child: MediaQuery(
             data: media.copyWith(
                 disableAnimations:
                     media.disableAnimations || settings.reduceMotion),
@@ -116,7 +119,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
                     recovering: auth.isPasswordRecovery || _recoveryOpen,
                     navigation: _updateNavigation,
                     navigatorKey: _navigator,
-                    child: child!)));
+                    child: child!))));
       },
       onGenerateRoute: (settings) {
         final rawRoute = settings.name ?? '';

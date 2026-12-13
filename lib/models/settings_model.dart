@@ -1,7 +1,7 @@
 /// Per-user preferences. Keys deliberately match the server preference contract.
 class SettingsModel {
   const SettingsModel({
-    this.theme = 'light',
+    this.theme = 'system',
     this.textSize = 16.0,
     this.density = 'comfortable',
     this.reduceMotion = false,
@@ -63,7 +63,7 @@ class SettingsModel {
   factory SettingsModel.fromMap(Map<String, dynamic> map) {
     return SettingsModel(
       theme:
-          (map['theme'] is String ? map['theme'] as String : null) ?? 'light',
+          (map['theme'] is String ? map['theme'] as String : null) ?? 'system',
       textSize: ((map['textSize'] as num?)?.toDouble()) ?? 16.0,
       density: (map['density'] is String ? map['density'] as String : null) ??
           'comfortable',

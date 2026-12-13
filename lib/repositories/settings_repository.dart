@@ -76,15 +76,19 @@ class SettingsRepository {
     return controller.stream;
   }
 
-  Future<SettingsModel> cached(String uid) async {
+  Future<SettingsModel> cached(String uid) async =>
+      await cachedOrNull(uid) ?? const SettingsModel();
+
+  /// The settings saved on this device for [uid], or null when none exist.
+  Future<SettingsModel?> cachedOrNull(String uid) async {
     final value =
         (await SharedPreferences.getInstance()).getString('noted.settings.$uid');
-    if (value == null) return const SettingsModel();
+    if (value == null) return null;
     try {
       return SettingsModel.fromMap(
           Map<String, dynamic>.from(jsonDecode(value) as Map));
     } catch (_) {
-      return const SettingsModel();
+      return null;
     }
   }
 

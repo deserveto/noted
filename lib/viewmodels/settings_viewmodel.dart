@@ -20,7 +20,12 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   bool _isLoading = false;
+  bool _resolved = false;
   bool get isLoading => _isLoading;
+
+  /// True once a signed-in account's settings came from the device cache or
+  /// the server. Before that, [settings] holds placeholder defaults.
+  bool get hasResolvedSettings => _uid != null && _resolved;
   SettingsModel get settings => _settings;
   String? get errorMessage => _errorMessage;
   void bindUser(String? uid) {
@@ -30,24 +35,25 @@ class SettingsViewModel extends ChangeNotifier {
     _isLoading = uid != null;
     _subscription?.cancel();
     _settings = const SettingsModel();
+    _resolved = false;
     _errorMessage = null;
     notifyListeners();
     if (uid == null) return;
     final generation = _generation;
     var received = false;
     final initialRevision = _revision;
-    _repository.cached(uid).then((value) {
-      if (generation == _generation &&
-          !received &&
-          initialRevision == _revision) {
-        _settings = value;
-        _isLoading = false;
-        notifyListeners();
-      }
+    _repository.cachedOrNull(uid).then((value) {
+      if (generation != _generation || received) return;
+      if (value == null) return;
+      if (initialRevision == _revision) _settings = value;
+      _resolved = true;
+      _isLoading = false;
+      notifyListeners();
     });
     _subscription = _repository.watch(uid).listen((value) {
       if (generation != _generation) return;
       received = true;
+      _resolved = true;
       _isLoading = false;
       _settings = value;
       _errorMessage = null;
@@ -68,6 +74,7 @@ class SettingsViewModel extends ChangeNotifier {
     final generation = _generation;
     _revision++;
     _settings = _settings.merge(changes);
+    _resolved = true;
     _errorMessage = null;
     notifyListeners();
     try {

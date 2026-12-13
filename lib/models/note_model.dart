@@ -100,7 +100,7 @@ class NoteModel {
       ownerEmail: (map['ownerEmail'] ?? map['owner_email']) as String? ?? '',
       title: map['title'] as String? ?? '',
       content: map['content'] as String? ?? '',
-      category: map['category'] as String? ?? 'Lecture notes',
+      category: map['category'] as String? ?? 'Personal',
       isFavorite: (map['isFavorite'] ?? map['is_favorite']) as bool? ?? false,
       sharedWithUserIds: _readStringList(
           map['sharedWithUserIds'] ?? map['shared_with_user_ids']),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
@@ -7,6 +8,7 @@ import 'repositories/connection_repository.dart';
 import 'repositories/note_repository.dart';
 import 'repositories/settings_repository.dart';
 import 'services/supabase_service.dart';
+import 'services/theme_preference_store.dart';
 import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/auth_viewmodel.dart';
 import 'viewmodels/connection_viewmodel.dart';
@@ -18,6 +20,8 @@ import 'services/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  final initialTheme = await const ThemePreferenceStore().load();
   await SupabaseService.initialize();
 
   runApp(
@@ -38,9 +42,9 @@ Future<void> main() async {
           },
         ),
         ChangeNotifierProxyProvider<SettingsViewModel, ThemeViewModel>(
-          create: (_) => ThemeViewModel(),
+          create: (_) => ThemeViewModel(initialTheme: initialTheme),
           update: (_, settings, theme) {
-            final vm = theme ?? ThemeViewModel();
+            final vm = theme ?? ThemeViewModel(initialTheme: initialTheme);
             vm.bindSettings(settings);
             return vm;
           },
