@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +11,7 @@ import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/viewmodels/update_viewmodel.dart';
 import 'package:noted/views/updates_page.dart';
 import 'package:noted/widgets/update_dialog.dart';
+import 'support/fonts.dart';
 import 'update_viewmodel_test.dart' show FakeUpdates, FakeUpdateService;
 
 class UpdateAuth extends ChangeNotifier implements AuthViewModel {
@@ -33,13 +33,7 @@ class UpdateSettings extends ChangeNotifier implements SettingsViewModel {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  setUpAll(() async {
-    for (final font in [
-      ('DM Sans', 'assets/fonts/DMSans.ttf'),
-    ]) {
-      await (FontLoader(font.$1)..addFont(rootBundle.load(font.$2))).load();
-    }
-  });
+  setUpAll(loadNotedFonts);
   testWidgets(
       'automatic prompts defer behind lock, editor and modal then appear once',
       (tester) async {

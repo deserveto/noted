@@ -55,7 +55,11 @@ class UpdateDialog extends StatelessWidget {
                               padding: const EdgeInsets.only(top: 12),
                               child: Semantics(
                                   liveRegion: true,
-                                  child: Text(vm.downloadError!))),
+                                  child: Text(vm.downloadError!,
+                                      style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error)))),
                       ],
                     ]),
               )),

@@ -70,7 +70,7 @@ class _TogetherScene extends StatelessWidget {
           const SizedBox(height: 7),
           Row(
             children: [
-              Text('3. Results — ', style: style),
+              Text('3. Results: ', style: style),
               if (_show(t, 7600))
                 _PopIn(t: t, start: 7600, child: _ChartChip(t: t, color: blue))
               else ...[
@@ -122,9 +122,9 @@ class _TogetherScene extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerHighest,
                     borderRadius: const BorderRadiusDirectional.only(
-                      topStart: Radius.circular(12),
-                      topEnd: Radius.circular(12),
-                      bottomEnd: Radius.circular(12),
+                      topStart: Radius.circular(AppRadii.iconButton),
+                      topEnd: Radius.circular(AppRadii.iconButton),
+                      bottomEnd: Radius.circular(AppRadii.iconButton),
                       bottomStart: Radius.circular(4),
                     ),
                   ),

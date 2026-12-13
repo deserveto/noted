@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
+import '../services/recently_deleted_page.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -120,10 +122,13 @@ class _NotesPageState extends State<NotesPage> {
       }
     }
     final results = vm.filteredNotes;
+    final bottomPadding =
+        AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
         bottom: false,
         child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+            padding: EdgeInsets.fromLTRB(
+                AppSpacing.gutter, 24, AppSpacing.gutter, bottomPadding),
             children: [
               PageHeading(
                   title: 'Your notes',
@@ -162,17 +167,17 @@ class _NotesPageState extends State<NotesPage> {
                                       style: TextButton.styleFrom(
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8),
-                                          minimumSize: const Size(0, 44)),
+                                          minimumSize: const Size(0, 44),
+                                          textStyle: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                  fontWeight:
+                                                      FontWeight.w600)),
                                       child: const Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             ReferenceIcon('spark', size: 13),
                                             SizedBox(width: 4),
-                                            Text('Ask AI',
-                                                style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w600))
+                                            Text('Ask AI')
                                           ])))
                               : null)),
               if (ai && _search.text.trim().isNotEmpty)
@@ -188,9 +193,8 @@ class _NotesPageState extends State<NotesPage> {
                           child: Text('Ask AI about “${_search.text.trim()}”',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  color: theme.colorScheme.onSurface))),
+                              style: theme.textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500))),
                       Text(
                           results.isEmpty
                               ? 'Search all'
@@ -198,24 +202,12 @@ class _NotesPageState extends State<NotesPage> {
                           style: theme.textTheme.bodySmall)
                     ])),
               const SizedBox(height: 12),
-              WorkspaceFilterBar(
-                key: const ValueKey('workspace-filter'),
-                workspaces: vm.workspaces,
-                selection: vm.workspaceSelection,
-                selectionLabel: vm.workspaceSelectionLabel,
-                status: vm.workspaceStatus,
-                assignmentsKnown: vm.workspaceAssignmentsKnown,
-                errorMessage: vm.workspaceErrorMessage,
-                onSelected: vm.updateWorkspaceSelection,
-                onReset: vm.resetWorkspaceSelection,
-                onRetry: vm.retryWorkspaces,
-              ),
-              const SizedBox(height: 16),
               Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(AppSpacing.xs),
                   decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius:
+                          BorderRadius.circular(AppRadii.iconButton)),
                   child: Builder(builder: (context) {
                     final reducedMotion =
                         MediaQuery.disableAnimationsOf(context) ||
@@ -262,6 +254,8 @@ class _NotesPageState extends State<NotesPage> {
                                           minimumSize: const Size(0, 44),
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 4),
+                                          textStyle:
+                                              theme.textTheme.labelSmall,
                                           shape: RoundedRectangleBorder(
                                               borderRadius:
                                                   BorderRadius.circular(9))),
@@ -287,10 +281,6 @@ class _NotesPageState extends State<NotesPage> {
                                         Flexible(
                                             child: Text(
                                                 ['All', 'Favorites', 'Live'][i],
-                                                style: const TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight:
-                                                        FontWeight.w500),
                                                 maxLines: 1,
                                                 overflow:
                                                     TextOverflow.ellipsis)),
@@ -301,10 +291,10 @@ class _NotesPageState extends State<NotesPage> {
                                               vm.visibleFavoriteCount,
                                               vm.visibleLiveCount
                                             ][i]}',
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant))
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant))
                                       ]))))
                       ])
                     ]);
@@ -316,26 +306,35 @@ class _NotesPageState extends State<NotesPage> {
                   onSelected: vm.updateCategory),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(
+                Padding(
+                    padding: const EdgeInsets.only(right: 8),
                     child: Semantics(
                         liveRegion: true,
                         child: Text(pluralize(results.length, 'note'),
-                            style: theme.textTheme.bodySmall))),
-                TextButton(
+                            maxLines: 1, style: theme.textTheme.bodySmall))),
+                Expanded(
+                    child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: WorkspaceFilterBar(
+                          key: const ValueKey('workspace-filter'),
+                          workspaces: vm.workspaces,
+                          selection: vm.workspaceSelection,
+                          selectionLabel: vm.workspaceSelectionLabel,
+                          status: vm.workspaceStatus,
+                          assignmentsKnown: vm.workspaceAssignmentsKnown,
+                          errorMessage: vm.workspaceErrorMessage,
+                          onSelected: vm.updateWorkspaceSelection,
+                          onReset: vm.resetWorkspaceSelection,
+                          onRetry: vm.retryWorkspaces,
+                        ))),
+                IconButton(
+                    tooltip: 'Sort: ${switch (vm.sort) {
+                      NoteSort.lastEdited => 'Last edited',
+                      NoteSort.dateCreated => 'Date created',
+                      NoteSort.title => 'Title A–Z'
+                    }}',
                     onPressed: () => _sort(context),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(
-                          switch (vm.sort) {
-                            NoteSort.lastEdited => 'Last edited',
-                            NoteSort.dateCreated => 'Date created',
-                            NoteSort.title => 'Title A–Z'
-                          },
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant)),
-                      const SizedBox(width: 5),
-                      const ReferenceIcon('sort', size: 15)
-                    ])),
+                    icon: const ReferenceIcon('sort', size: 18)),
                 IconButton(
                     tooltip: _list ? 'Grid view' : 'List view',
                     isSelected: _list,
@@ -421,7 +420,8 @@ class _NotesPageState extends State<NotesPage> {
   void _sort(BuildContext context) => notedSheet<void>(context,
       label: 'Sort notes',
       builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,6 +449,17 @@ class _NotesPageState extends State<NotesPage> {
                           })),
                   ]),
                 ),
+                const Divider(height: 24),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const ReferenceIcon('trash'),
+                  title: const Text('Recently deleted'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => const RecentlyDeletedPage()));
+                  },
+                ),
               ])));
 }
 
@@ -460,7 +471,7 @@ class _PendingCopy extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SurfacePanel(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(note.title.isEmpty ? 'Untitled' : note.title,

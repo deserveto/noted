@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +14,7 @@ import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/profile_page.dart';
 import 'package:noted/views/settings_page.dart';
 import 'package:noted/utils/app_theme.dart';
+import 'support/fonts.dart';
 
 // Preview fixtures are confined to tests. Production reads Supabase providers.
 class _PreviewAuth extends ChangeNotifier implements AuthViewModel {
@@ -23,7 +23,7 @@ class _PreviewAuth extends ChangeNotifier implements AuthViewModel {
       uid: 'preview',
       name: 'Taylor Morgan',
       email: 'taylor@example.com',
-      fieldOfStudy: 'Computer Science',
+      fieldOfStudy: 'Product lead',
       createdAt: DateTime(2026));
   @override
   bool get isLoading => false;
@@ -43,7 +43,7 @@ class _PreviewNotes extends ChangeNotifier implements NoteViewModel {
                 'Understanding Neural Networks',
                 'Weekly Project Notes',
                 'Machine Learning Research',
-                'Lecture notes',
+                'Meetings',
                 'Scheduling',
                 'Ideas for later'
               ][i],
@@ -108,9 +108,7 @@ class _PreviewSettings extends SettingsViewModel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final loader = FontLoader('DM Sans')
-      ..addFont(rootBundle.load('assets/fonts/DMSans.ttf'));
-    await loader.load();
+    await loadNotedFonts();
     PackageInfo.setMockInitialValues(
         appName: 'Noted',
         packageName: 'com.deserveto.noted',

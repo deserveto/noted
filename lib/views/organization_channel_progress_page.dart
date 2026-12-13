@@ -13,7 +13,9 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_task_page.dart';
+import 'organization_workspaces_page.dart';
 
 class OrganizationChannelProgressPage extends StatefulWidget {
   const OrganizationChannelProgressPage({
@@ -180,7 +182,8 @@ class _OrganizationChannelProgressPageState
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 10),
@@ -220,48 +223,6 @@ class _OrganizationChannelProgressPageState
     }
   }
 
-  Widget _filterPill({
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: active ? scheme.onSurface : scheme.surface,
-        foregroundColor:
-            active ? theme.scaffoldBackgroundColor : scheme.onSurface,
-        side: BorderSide(color: active ? scheme.onSurface : theme.dividerColor),
-        shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        minimumSize: const Size(44, 44),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-          ),
-          const SizedBox(width: 6),
-          ReferenceIcon(
-            'downArrow',
-            size: 14,
-            color: active
-                ? theme.scaffoldBackgroundColor
-                : scheme.onSurfaceVariant,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _metric(String label, int value, {bool highlightDanger = false}) {
     final theme = Theme.of(context);
     return Semantics(
@@ -282,7 +243,7 @@ class _OrganizationChannelProgressPageState
           const SizedBox(height: 2),
           Text(
             label,
-            style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),
@@ -301,7 +262,7 @@ class _OrganizationChannelProgressPageState
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_tasks.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view channel progress.'),
               )
             : FutureBuilder(
@@ -309,7 +270,7 @@ class _OrganizationChannelProgressPageState
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load channel progress.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -322,7 +283,7 @@ class _OrganizationChannelProgressPageState
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Channel unavailable',
                         message:
@@ -351,11 +312,24 @@ class _OrganizationChannelProgressPageState
                     },
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         if (widget.organizationName != null &&
                             widget.organizationName!.trim().isNotEmpty)
-                          OrgBreadcrumb([widget.organizationName!]),
+                          OrgBreadcrumb([
+                            (
+                              label: widget.organizationName!,
+                              onTap: () => navigateToOrgLevel(
+                                context,
+                                routeName:
+                                    orgOrganizationRouteName(widget.organizationId),
+                                fallback: (_) => OrganizationWorkspacesPage(
+                                  repository: _organizations,
+                                  organizationId: widget.organizationId,
+                                ),
+                              ),
+                            ),
+                          ]),
                         PageHeading(title: data.channelName),
                         const SizedBox(height: 16),
                         Wrap(
@@ -363,11 +337,12 @@ class _OrganizationChannelProgressPageState
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            _filterPill(
+                            OrgFilterChip(
                               label: _room == null
                                   ? 'All rooms'
                                   : (rooms[_room] ?? 'Room'),
-                              active: _room != null,
+                              selected: _room != null,
+                              trailingCaret: true,
                               onTap: () => _pickFilter<String>(
                                 title: 'Filter by room',
                                 allLabel: 'All rooms',
@@ -376,11 +351,12 @@ class _OrganizationChannelProgressPageState
                                 onSelected: (v) => _room = v,
                               ),
                             ),
-                            _filterPill(
+                            OrgFilterChip(
                               label: _assignee == null
                                   ? 'All assignees'
                                   : (data.members[_assignee] ?? 'Assignee'),
-                              active: _assignee != null,
+                              selected: _assignee != null,
+                              trailingCaret: true,
                               onTap: () => _pickFilter<String>(
                                 title: 'Filter by assignee',
                                 allLabel: 'All assignees',
@@ -389,11 +365,12 @@ class _OrganizationChannelProgressPageState
                                 onSelected: (v) => _assignee = v,
                               ),
                             ),
-                            _filterPill(
+                            OrgFilterChip(
                               label: _status == null
                                   ? 'All statuses'
                                   : _status!.label,
-                              active: _status != null,
+                              selected: _status != null,
+                              trailingCaret: true,
                               onTap: () => _pickFilter<OrganizationTaskStatus>(
                                 title: 'Filter by status',
                                 allLabel: 'All statuses',
@@ -434,8 +411,8 @@ class _OrganizationChannelProgressPageState
                                   if (data.data.overdue > 0)
                                     Text(
                                       '${data.data.overdue} overdue',
-                                      style: TextStyle(
-                                        fontSize: 13,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
                                         fontWeight: FontWeight.w600,
                                         color: scheme.error,
                                       ),
@@ -445,12 +422,11 @@ class _OrganizationChannelProgressPageState
                               const SizedBox(height: 4),
                               Text(
                                 '${progress.completed} of ${progress.total} active tasks completed',
-                                style: theme.textTheme.bodySmall
-                                    ?.copyWith(fontSize: 13),
+                                style: theme.textTheme.bodySmall,
                               ),
                               const SizedBox(height: 12),
                               ClipRRect(
-                                borderRadius: BorderRadius.circular(100),
+                                borderRadius: BorderRadius.circular(AppRadii.pill),
                                 child: LinearProgressIndicator(
                                   value: percent / 100,
                                   minHeight: 8,
@@ -498,7 +474,7 @@ class _OrganizationChannelProgressPageState
                                       children: [
                                         ClipRRect(
                                           borderRadius:
-                                              BorderRadius.circular(100),
+                                              BorderRadius.circular(AppRadii.pill),
                                           child: LinearProgressIndicator(
                                             value: summary.total == 0
                                                 ? 0

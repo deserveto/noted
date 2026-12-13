@@ -11,7 +11,6 @@ import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/ai_page.dart';
-import 'package:noted/widgets/ai_blocks.dart';
 import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/reference_icon.dart';
 import 'package:noted/utils/app_theme.dart';
@@ -141,16 +140,15 @@ void main() {
         ],
         child: MaterialApp(theme: theme, home: AiPage(repository: TestAi())),
       ));
-      final label = find.text('All notes').first;
-      final color = DefaultTextStyle.of(tester.element(label)).style.color!;
-      final bg = theme.chipTheme.selectedColor!;
+      final label = find.textContaining('All notes').first;
+      final color = tester.widget<Text>(label).style!.color!;
+      final bg = theme.colorScheme.surfaceContainerHighest;
       final contrast =
           (color.computeLuminance() + .05) / (bg.computeLuminance() + .05);
       expect(contrast > 1 ? contrast : 1 / contrast, greaterThanOrEqualTo(4.5));
     });
   }
-  testWidgets(
-      'flashcard answers are saved as decks instead of inserted as text',
+  testWidgets('older question and answer blocks render as a readable list',
       (tester) async {
     final repo = TestAi();
     await tester.pumpWidget(MultiProvider(
@@ -164,7 +162,7 @@ void main() {
             repository: repo,
             compact: true,
             initialNoteIds: const ['one'],
-            initialPrompt: 'Make flashcards',
+            initialPrompt: 'Summarize this note',
             onInsert: (_) {}),
       ),
     ));
@@ -174,16 +172,16 @@ void main() {
         {
           't': 'cards',
           'items': [
-            {'q': 'Question', 'a': 'Answer'}
+            {'q': 'Who owns the launch?', 'a': 'Priya'}
           ]
         }
       ],
       'sources': <String>[]
     });
     await tester.pumpAndSettle();
-    expect(find.text('Save to study decks'), findsOneWidget);
-    expect(find.text('Insert into note'), findsNothing);
-    expect(find.text('Save as note'), findsNothing);
+    expect(find.text('Who owns the launch?'), findsOneWidget);
+    expect(find.text('Priya'), findsOneWidget);
+    expect(find.textContaining('deck'), findsNothing);
   });
   testWidgets(
       'selected text offers inline editing with a before and after preview',
@@ -223,7 +221,8 @@ void main() {
     expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
   });
-  testWidgets('AI landing presents the four primary actions', (tester) async {
+  testWidgets('AI landing presents business actions without study tools',
+      (tester) async {
     final repo = TestAi();
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -232,12 +231,17 @@ void main() {
       ],
       child: MaterialApp(theme: AppTheme.light, home: AiPage(repository: repo)),
     ));
-    expect(find.text('Ask Noted'), findsWidgets);
+    expect(find.text('Noted AI'), findsOneWidget);
+    expect(find.text('Ask Noted'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'This note'), findsNothing);
-    expect(find.text('Summarize notes'), findsOneWidget);
-    expect(find.text('Extract action tasks'), findsOneWidget);
-    expect(find.text('Identify key decisions'), findsOneWidget);
-    expect(find.text('Generate flashcards'), findsOneWidget);
+    expect(find.text('Summarize'), findsOneWidget);
+    expect(find.text('Action items'), findsOneWidget);
+    expect(find.text('Decisions'), findsOneWidget);
+    expect(find.text('Risks and open questions'), findsOneWidget);
+    expect(find.text('Status update'), findsOneWidget);
+    expect(find.textContaining('flashcard', findRichText: true), findsNothing);
+    expect(find.textContaining('Study', findRichText: true), findsNothing);
+    expect(find.byTooltip('Saved decks'), findsNothing);
   });
   testWidgets('feedback buttons stay together on a narrow phone',
       (tester) async {
@@ -458,24 +462,6 @@ void main() {
     expect(find.text('Chat history'), findsNothing);
   });
 
-  testWidgets('flashcards reveal answers and move between cards',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light,
-        home: const Scaffold(
-            body: Flashcards(cards: [
-          {'q': 'First question', 'a': 'First answer'},
-          {'q': 'Next question', 'a': 'Next answer'}
-        ]))));
-    expect(find.text('First question'), findsOneWidget);
-    await tester.tap(find.text('Tap to reveal'));
-    await tester.pumpAndSettle();
-    expect(find.text('First answer'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next card'));
-    await tester.pumpAndSettle();
-    expect(find.text('Next question'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
   testWidgets('AI prompt field does not autofocus on open', (tester) async {
     final repo = TestAi();
     await tester.pumpWidget(harness(repo));
@@ -521,7 +507,7 @@ void main() {
 
     expect(repo.stops, 1);
     expect(find.text('Summarize this note'), findsNothing);
-    expect(find.text('Ask Noted'), findsWidgets);
+    expect(find.text('What do you need from your notes?'), findsOneWidget);
 
     repo.answer.complete({
       'blocks': [

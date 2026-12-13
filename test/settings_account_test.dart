@@ -36,7 +36,7 @@ void main() {
     expect(restored.theme, 'dark');
     expect(restored.textSize, 19);
     expect(restored.requests, 'nobody');
-    expect((await repository.cached('bob')).theme, 'light');
+    expect((await repository.cached('bob')).theme, 'system');
   });
   test('optimistic preferences remain cached if remote persistence fails',
       () async {

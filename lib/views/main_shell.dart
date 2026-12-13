@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/note_navigation.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
+import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/reference_icon.dart';
+import '../widgets/sync_status_banner.dart';
 import 'ai_page.dart';
 import 'connections_page.dart';
 import 'home_page.dart';
@@ -109,49 +112,56 @@ class _MainShellState extends State<MainShell>
                       onPressed: () => createNote(context),
                       child: const ReferenceIcon('plus', size: 24))
                   : null,
-              bottomNavigationBar: DecoratedBox(
-                  decoration: BoxDecoration(
-                      border:
-                          Border(top: BorderSide(color: theme.dividerColor))),
-                  child: NavigationBar(
-                      indicatorColor: Colors.transparent,
-                      selectedIndex: visibleIndex < 0 ? 0 : visibleIndex,
-                      onDestinationSelected: (i) =>
-                          _navigate(destinations[i].index),
-                      backgroundColor: theme.scaffoldBackgroundColor,
-                      height: 72 +
-                          (MediaQuery.textScalerOf(context).scale(11) - 11)
-                              .clamp(0, 22)
-                              .toDouble(),
-                      labelBehavior:
-                          MediaQuery.textScalerOf(context).scale(11) > 15
-                              ? NavigationDestinationLabelBehavior
-                                  .onlyShowSelected
-                              : NavigationDestinationLabelBehavior.alwaysShow,
-                      destinations: [
-                        for (final d in destinations)
-                          NavigationDestination(
-                              icon: ReferenceIcon(d.icon),
-                              selectedIcon: Container(
-                                  width: 48,
-                                  height: 28,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                      color: AppColors.noteColorFor(
-                                          theme.brightness, 2),
-                                      borderRadius: BorderRadius.circular(100)),
-                                  child: ReferenceIcon(d.icon,
-                                      color: theme.brightness == Brightness.dark
-                                          ? theme.colorScheme.onSurface
-                                          : theme.colorScheme.primary)),
-                              tooltip: d.label,
-                              label: d.label == 'Connections' &&
-                                      MediaQuery.textScalerOf(context)
-                                              .scale(11) >
-                                          15
-                                  ? 'People'
-                                  : d.label)
-                      ])),
+              bottomNavigationBar:
+                  Column(mainAxisSize: MainAxisSize.min, children: [
+                SyncStatusBanner(
+                    uid: context.watch<AuthViewModel?>()?.user?.uid),
+                DecoratedBox(
+                    decoration: BoxDecoration(
+                        border:
+                            Border(top: BorderSide(color: theme.dividerColor))),
+                    child: NavigationBar(
+                        indicatorColor: Colors.transparent,
+                        selectedIndex: visibleIndex < 0 ? 0 : visibleIndex,
+                        onDestinationSelected: (i) =>
+                            _navigate(destinations[i].index),
+                        backgroundColor: theme.scaffoldBackgroundColor,
+                        height: 72 +
+                            (MediaQuery.textScalerOf(context).scale(11) - 11)
+                                .clamp(0, 22)
+                                .toDouble(),
+                        labelBehavior:
+                            MediaQuery.textScalerOf(context).scale(11) > 15
+                                ? NavigationDestinationLabelBehavior
+                                    .onlyShowSelected
+                                : NavigationDestinationLabelBehavior.alwaysShow,
+                        destinations: [
+                          for (final d in destinations)
+                            NavigationDestination(
+                                icon: ReferenceIcon(d.icon),
+                                selectedIcon: Container(
+                                    width: 48,
+                                    height: 28,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                        color: AppColors.noteColorFor(
+                                            theme.brightness, 2),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadii.pill)),
+                                    child: ReferenceIcon(d.icon,
+                                        color:
+                                            theme.brightness == Brightness.dark
+                                                ? theme.colorScheme.onSurface
+                                                : theme.colorScheme.primary)),
+                                tooltip: d.label,
+                                label: d.label == 'Connections' &&
+                                        MediaQuery.textScalerOf(context)
+                                                .scale(11) >
+                                            15
+                                    ? 'People'
+                                    : d.label)
+                        ])),
+              ]),
             )));
   }
 }

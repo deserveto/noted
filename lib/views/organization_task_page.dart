@@ -15,6 +15,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'add_edit_note_page.dart';
 import 'organization_task_editor.dart';
 
@@ -144,11 +145,16 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
       (data.role == ScopeRole.member &&
           data.task.assigneeId == _repository.userId);
 
-  Future<void> _run(Future<void> Function() operation) async {
-    if (_busy || !_repository.sameAccount) return;
+  /// Runs [operation], showing a friendly message on failure. Returns
+  /// whether it completed without error, so callers can decide whether a
+  /// follow-up action (like offering Undo) still makes sense.
+  Future<bool> _run(Future<void> Function() operation) async {
+    if (_busy || !_repository.sameAccount) return false;
     setState(() => _busy = true);
+    var succeeded = false;
     try {
       await operation();
+      succeeded = true;
     } on PostgrestException catch (error) {
       if (mounted) {
         notedToast(
@@ -171,30 +177,19 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
         });
       }
     }
+    return succeeded;
   }
 
   Future<void> _confirmArchive() async {
-    final scheme = Theme.of(context).colorScheme;
-    final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-              title: const Text('Archive task?'),
-              content: const Text(
-                  'The task and its checklist will be hidden from the room and excluded from channel progress.'),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel')),
-                FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                    ),
-                    child: const Text('Archive')),
-              ],
-            ));
-    if (confirmed != true || !mounted) return;
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Archive task?',
+      message:
+          'The task and its checklist will be hidden from the room and excluded from channel progress.',
+      confirmLabel: 'Archive',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     await _run(() async {
       await _repository.archive(widget.taskId);
       if (mounted) {
@@ -249,10 +244,19 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
       TaskChecklistItem item, _ItemAction action) async {
     if (action == _ItemAction.rename) {
       await _editChecklist(item);
-    } else {
-      await _run(() => _repository.changeChecklist(
-          widget.taskId, TaskChecklistAction.delete,
-          itemId: item.id));
+      return;
+    }
+    final removed = await _run(() => _repository.changeChecklist(
+        widget.taskId, TaskChecklistAction.delete,
+        itemId: item.id));
+    if (removed && mounted) {
+      notedToast(
+        context,
+        'Checklist item removed.',
+        undo: () => _run(() => _repository.changeChecklist(
+            widget.taskId, TaskChecklistAction.save,
+            title: item.title)),
+      );
     }
   }
 
@@ -286,7 +290,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view this task.'),
               )
             : FutureBuilder(
@@ -294,7 +298,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load this task.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -308,7 +312,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Task unavailable',
                         message:
@@ -332,7 +336,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                     },
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         PageHeading(title: task.title),
                         const SizedBox(height: 10),
@@ -397,7 +401,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                           DropdownButtonFormField<OrganizationTaskStatus>(
                             key: ValueKey(task.status),
                             isExpanded: true,
-                            icon: const ReferenceIcon('downArrow', size: 16),
+                            icon: const ReferenceIcon('chevronDown', size: 16),
                             decoration:
                                 const InputDecoration(labelText: 'Status'),
                             initialValue: task.status,
@@ -459,7 +463,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                         ),
                         if (data.checklist.isNotEmpty) ...[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(100),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
                             child: LinearProgressIndicator(
                               value: done / data.checklist.length,
                               minHeight: 6,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 
 class EmptyState extends StatelessWidget {
@@ -16,9 +17,10 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutter, vertical: 32),
       decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: AppRadii.surfaceAll,
           border: Border.all(color: Theme.of(context).dividerColor)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         ExcludeSemantics(

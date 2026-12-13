@@ -88,7 +88,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(viewModel.isLoading, isFalse);
-    expect(viewModel.errorMessage, contains('offline'));
+    expect(viewModel.errorMessage,
+        matches(RegExp('offline', caseSensitive: false)));
 
     viewModel.retry();
     repository.emit(2, const []);

@@ -4,7 +4,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/account_services.dart';
-import '../services/media_url_resolver.dart';
+import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/noted_ui.dart';
 import '../services/recently_deleted_page.dart';
@@ -71,7 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
     const labels = {
       'workspaces': 'Workspaces',
       'workspaceAssignments': 'Note assignments',
-      'studyDecks': 'Saved flashcard decks',
+      'studyDecks': 'Other saved items',
     };
     final names = unavailableSections
         .map((section) => labels[section] ?? section)
@@ -129,10 +130,11 @@ class _SettingsPageState extends State<SettingsPage> {
         context.watch<SettingsViewModel>().settings.toMap()[key] == true;
     return SwitchListTile.adaptive(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-        title: Text(label, style: const TextStyle(fontSize: 15)),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
         subtitle: desc == null
             ? null
-            : Text(desc, style: const TextStyle(fontSize: 12)),
+            : Text(desc,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
         value: value,
         onChanged: (v) => _set(key, v));
   }
@@ -143,17 +145,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final selectedText = options[value] ?? '$value';
     return ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        title: Text(label, style: const TextStyle(fontSize: 15)),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
         subtitle: valueAsSubtitle
             ? Text(
                 desc == null ? selectedText : '$selectedText · $desc',
-                style: TextStyle(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall,
               )
             : (desc == null
                 ? null
-                : Text(desc, style: const TextStyle(fontSize: 12))),
+                : Text(desc,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))),
         trailing: valueAsSubtitle
             ? const ReferenceIcon('next', size: 16)
             : ConstrainedBox(
@@ -162,11 +163,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Flexible(
                       child: Text(selectedText,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant))),
+                          style: Theme.of(context).textTheme.bodySmall)),
                   const ReferenceIcon('next', size: 16)
                 ])),
         onTap: () => showModalBottomSheet<void>(
@@ -175,14 +172,14 @@ class _SettingsPageState extends State<SettingsPage> {
             isScrollControlled: true,
             builder: (sheetContext) => SafeArea(
                 child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
                     child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(label,
-                              style: const TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w600)),
+                              style: Theme.of(context).textTheme.titleLarge),
                           if (desc != null) Text(desc),
                           const SizedBox(height: 12),
                           ...options.entries.map((option) => ListTile(
@@ -203,27 +200,26 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _row(String label, VoidCallback? action,
           {String? desc, String? value, bool danger = false}) =>
-      ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: Text(label,
-              style: TextStyle(
-                  fontSize: 15,
-                  color: danger ? Theme.of(context).colorScheme.error : null)),
-          subtitle: desc == null
+      NotedListTile(
+          title: label,
+          subtitle: desc,
+          danger: danger,
+          trailing: value == null
               ? null
-              : Text(desc, style: const TextStyle(fontSize: 12)),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (value != null)
-              ConstrainedBox(
+              : ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 190),
-                  child: Text(value,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant))),
-            if (action != null) const ReferenceIcon('next', size: 16)
-          ]),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(
+                        child: Text(value,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall)),
+                    if (action != null) ...[
+                      const SizedBox(width: 4),
+                      ReferenceIcon('next',
+                          size: 16,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant)
+                    ]
+                  ])),
           onTap: action);
   Widget _group(String title, String icon, List<(String, Widget)> rows,
       {String? note}) {
@@ -243,9 +239,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 8),
             Text(title.toUpperCase(),
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     letterSpacing: 1,
                     color: Theme.of(context).colorScheme.onSurfaceVariant))
           ])),
@@ -253,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppRadii.noteAll,
               border: Border.all(color: Theme.of(context).dividerColor)),
           child: Column(children: [
             for (var i = 0; i < selected.length; i++) ...[
@@ -264,36 +258,8 @@ class _SettingsPageState extends State<SettingsPage> {
       if (note != null && _query.isEmpty)
         Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(note,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)))
+            child: Text(note, style: Theme.of(context).textTheme.bodySmall))
     ]);
-  }
-
-  Widget _settingsAvatar(String name, String avatarUrl) {
-    CircleAvatar circle(String? resolvedUrl) => CircleAvatar(
-        radius: 24,
-        backgroundColor: const Color(0xFFFFD66B),
-        backgroundImage: resolvedUrl != null ? NetworkImage(resolvedUrl) : null,
-        child: resolvedUrl != null
-            ? null
-            : Text(profileInitials(name),
-                style: const TextStyle(color: Color(0xFF2F2F2F))));
-
-    if (avatarUrl.trim().isEmpty) return circle(null);
-    final immediate = MediaUrlResolver.peekResolved(
-      avatarUrl,
-      defaultBucket: MediaUrlResolver.avatarsBucket,
-    );
-    if (immediate != null) return circle(immediate);
-    return FutureBuilder<String?>(
-      future: MediaUrlResolver.resolve(
-        avatarUrl,
-        defaultBucket: MediaUrlResolver.avatarsBucket,
-      ),
-      builder: (context, snapshot) => circle(snapshot.data),
-    );
   }
 
   @override
@@ -309,13 +275,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 tooltip: 'Back',
                 onPressed: () => Navigator.maybePop(context),
                 icon: const ReferenceIcon('back')),
-            title: const Text('Settings',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+            title: Text('Settings', style: Theme.of(context).textTheme.titleMedium)),
         body: Center(
             child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 700),
+                constraints:
+                    const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
                 child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 40),
                     children: [
                       TextField(
                           controller: _search,
@@ -337,151 +304,21 @@ class _SettingsPageState extends State<SettingsPage> {
                       if (vm.errorMessage != null)
                         Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: Text(vm.errorMessage!,
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.error))),
+                            child: InlineError(vm.errorMessage!)),
                       if (_query.isEmpty) ...[
                         const SizedBox(height: 16),
-                        Container(
-                            decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.surface,
-                                border: Border.all(
-                                    color: Theme.of(context).dividerColor),
-                                borderRadius: BorderRadius.circular(16)),
-                            child: ListTile(
-                                contentPadding: const EdgeInsets.all(14),
-                                leading: _settingsAvatar(
-                                    user?.name ?? '', user?.avatarUrl ?? ''),
-                                title: Text(user?.name ?? '',
-                                    style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600)),
-                                subtitle: Text(user?.email ?? '',
-                                    style: const TextStyle(fontSize: 13)),
-                                trailing: const ReferenceIcon('next', size: 16),
+                        SurfacePanel(
+                            padding: EdgeInsets.zero,
+                            child: NotedListTile(
+                                leading: NotedAvatar(
+                                    name: user?.name ?? '',
+                                    photoUrl: user?.avatarUrl,
+                                    size: 48),
+                                title: user?.name ?? '',
+                                subtitle: user?.email ?? '',
                                 onTap: () => showEditProfile(context))),
-                        Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-                            child: Text('THEME',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant))),
-                        Row(children: [
-                          for (final mode in ['light', 'dark', 'system'])
-                            Expanded(
-                                child: Padding(
-                                    padding: EdgeInsets.only(
-                                        right: mode == 'system' ? 0 : 8),
-                                    child: Semantics(
-                                        selected: s.theme == mode,
-                                        button: true,
-                                        label:
-                                            '${mode[0].toUpperCase()}${mode.substring(1)} theme',
-                                        child: InkWell(
-                                            borderRadius:
-                                                BorderRadius.circular(16),
-                                            onTap: () => _set('theme', mode),
-                                            child: Container(
-                                                padding:
-                                                    const EdgeInsets.all(6),
-                                                decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            16),
-                                                    border: Border.all(
-                                                        width: 2,
-                                                        color: s.theme == mode
-                                                            ? Theme.of(context)
-                                                                .colorScheme
-                                                                .primary
-                                                            : Theme.of(context)
-                                                                .dividerColor)),
-                                                child: Column(children: [
-                                                  ClipRRect(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              10),
-                                                      child: Row(children: [
-                                                        for (final dark
-                                                            in mode == 'system'
-                                                                ? [false, true]
-                                                                : [
-                                                                    mode ==
-                                                                        'dark'
-                                                                  ])
-                                                          Expanded(
-                                                              child: Container(
-                                                                  height: 56,
-                                                                  padding:
-                                                                      const EdgeInsets
-                                                                          .all(
-                                                                          7),
-                                                                  color: dark
-                                                                      ? const Color(
-                                                                          0xFF1B1E1C)
-                                                                      : const Color(
-                                                                          0xFFF8F7F2),
-                                                                  child: Column(
-                                                                      crossAxisAlignment:
-                                                                          CrossAxisAlignment
-                                                                              .start,
-                                                                      children: [
-                                                                        Container(
-                                                                            width:
-                                                                                24,
-                                                                            height:
-                                                                                6,
-                                                                            decoration:
-                                                                                BoxDecoration(color: dark ? const Color(0xFFF1EEE4) : const Color(0xFF2F2F2F), borderRadius: BorderRadius.circular(3))),
-                                                                        const SizedBox(
-                                                                            height:
-                                                                                6),
-                                                                        Container(
-                                                                            height:
-                                                                                24,
-                                                                            decoration:
-                                                                                BoxDecoration(color: dark ? const Color(0xFF3A3549) : const Color(0xFFD9CCFF), borderRadius: BorderRadius.circular(6)))
-                                                                      ])))
-                                                      ])),
-                                                  const SizedBox(height: 6),
-                                                  Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .center,
-                                                      children: [
-                                                        if (s.theme ==
-                                                            mode) ...[
-                                                          ReferenceIcon('check',
-                                                              size: 13,
-                                                              color: Theme.of(
-                                                                      context)
-                                                                  .colorScheme
-                                                                  .primary),
-                                                          const SizedBox(
-                                                              width: 4)
-                                                        ],
-                                                        Text(
-                                                            '${mode[0].toUpperCase()}${mode.substring(1)}',
-                                                            style: const TextStyle(
-                                                                fontSize: 13,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500))
-                                                      ]),
-                                                ]))))))
-                        ]),
                       ],
                       _group('Account', 'user', [
-                        (
-                          'Edit profile Name, role, or department',
-                          _row('Edit profile', () => showEditProfile(context),
-                              desc: 'Name, role, or department')
-                        ),
                         (
                           'Email',
                           _row('Email', null, value: user?.email ?? '')
@@ -490,19 +327,126 @@ class _SettingsPageState extends State<SettingsPage> {
                       ]),
                       _group('Appearance', 'sun', [
                         (
+                          'Theme',
+                          Padding(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Theme',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyLarge
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.w500)),
+                                    const SizedBox(height: 12),
+                                    Row(children: [
+                                      for (final mode in [
+                                        'light',
+                                        'dark',
+                                        'system'
+                                      ])
+                                        Expanded(
+                                            child: Padding(
+                                                padding: EdgeInsets.only(
+                                                    right: mode == 'system'
+                                                        ? 0
+                                                        : 8),
+                                                child: Semantics(
+                                                    selected: s.theme == mode,
+                                                    button: true,
+                                                    label:
+                                                        '${mode[0].toUpperCase()}${mode.substring(1)} theme',
+                                                    child: InkWell(
+                                                        borderRadius:
+                                                            AppRadii.controlAll,
+                                                        onTap: () =>
+                                                            _set('theme', mode),
+                                                        child: Container(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                    6),
+                                                            decoration: BoxDecoration(
+                                                                borderRadius:
+                                                                    AppRadii
+                                                                        .controlAll,
+                                                                border: Border.all(
+                                                                    width: 2,
+                                                                    color: s.theme ==
+                                                                            mode
+                                                                        ? Theme.of(context)
+                                                                            .colorScheme
+                                                                            .primary
+                                                                        : Theme.of(context)
+                                                                            .dividerColor)),
+                                                            child: Column(
+                                                                children: [
+                                                                  ClipRRect(
+                                                                      borderRadius:
+                                                                          BorderRadius.circular(
+                                                                              10),
+                                                                      child: Row(
+                                                                          children: [
+                                                                            for (final dark in mode == 'system'
+                                                                                ? [
+                                                                                    false,
+                                                                                    true
+                                                                                  ]
+                                                                                : [
+                                                                                    mode == 'dark'
+                                                                                  ])
+                                                                              Expanded(
+                                                                                  child: Container(
+                                                                                      height: 56,
+                                                                                      padding: const EdgeInsets.all(7),
+                                                                                      color: dark ? const Color(0xFF1B1E1C) : const Color(0xFFF8F7F2),
+                                                                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                                                                        Container(width: 24, height: 6, decoration: BoxDecoration(color: dark ? const Color(0xFFF1EEE4) : const Color(0xFF2F2F2F), borderRadius: BorderRadius.circular(3))),
+                                                                                        const SizedBox(height: 6),
+                                                                                        Container(height: 24, decoration: BoxDecoration(color: dark ? AppColors.darkPrimary : AppColors.primary, borderRadius: BorderRadius.circular(6)))
+                                                                                      ])))
+                                                                          ])),
+                                                                  const SizedBox(
+                                                                      height:
+                                                                          6),
+                                                                  Row(
+                                                                      mainAxisAlignment:
+                                                                          MainAxisAlignment
+                                                                              .center,
+                                                                      children: [
+                                                                        if (s.theme ==
+                                                                            mode) ...[
+                                                                          ReferenceIcon(
+                                                                              'check',
+                                                                              size: 13,
+                                                                              color: Theme.of(context).colorScheme.primary),
+                                                                          const SizedBox(
+                                                                              width: 4)
+                                                                        ],
+                                                                        Text(
+                                                                            '${mode[0].toUpperCase()}${mode.substring(1)}',
+                                                                            style:
+                                                                                Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))
+                                                                      ]),
+                                                                ]))))))
+                                    ]),
+                                  ])),
+                        ),
+                        (
                           'Editor text size',
                           Padding(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(AppSpacing.lg),
                               child: Column(children: [
                                 Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Expanded(
+                                      Expanded(
                                           child: Text('Editor text size',
-                                              style: TextStyle(fontSize: 15))),
+                                              style: Theme.of(context).textTheme.bodyLarge)),
                                       Text('${s.textSize.round()}px',
-                                          style: const TextStyle(fontSize: 13))
+                                          style: Theme.of(context).textTheme.bodySmall
+                                              ?.copyWith(color: Theme.of(context).colorScheme.onSurface))
                                     ]),
                                 Slider(
                                     value: s.textSize.clamp(14, 20),
@@ -513,13 +457,13 @@ class _SettingsPageState extends State<SettingsPage> {
                                     onChanged: (v) => _set('textSize', v)),
                                 Container(
                                     width: double.infinity,
-                                    padding: const EdgeInsets.all(12),
+                                    padding: const EdgeInsets.all(AppSpacing.md),
                                     decoration: BoxDecoration(
                                         color: Theme.of(context)
                                             .colorScheme
                                             .surfaceContainerHighest,
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadii.iconButton)),
                                     child: Text(
                                         'Send the revised project brief before Friday.',
                                         style: TextStyle(
@@ -804,8 +748,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             padding: const EdgeInsets.only(top: 40),
                             child: Text('No settings match “$_query”.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 14,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant))),
@@ -835,11 +778,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Text(
                             'Settings apply instantly and sync across your devices.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant))
+                            style: Theme.of(context).textTheme.bodySmall)
                       ],
                     ]))));
   }
@@ -851,14 +790,14 @@ class _SettingsPageState extends State<SettingsPage> {
         showDragHandle: true,
         builder: (c) => SafeArea(
             child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title,
-                          style: const TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w600)),
+                          style: Theme.of(context).textTheme.titleLarge),
                       const SizedBox(height: 6),
                       Text(body),
                       const SizedBox(height: 20),
@@ -983,7 +922,10 @@ class _AccountFormState extends State<_AccountForm> {
     return SafeArea(
         child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-                20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+                AppSpacing.sheetGutter,
+                0,
+                AppSpacing.sheetGutter,
+                24 + MediaQuery.viewInsetsOf(context).bottom),
             child: Form(
                 key: _form,
                 child: Column(
@@ -991,9 +933,7 @@ class _AccountFormState extends State<_AccountForm> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title,
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               color: deleting
                                   ? Theme.of(context).colorScheme.error
                                   : null)),
@@ -1077,8 +1017,8 @@ class _AccountFormState extends State<_AccountForm> {
                                                     'Okay',
                                                     'Strong'
                                                   ][strength],
-                                            style:
-                                                const TextStyle(fontSize: 12))
+                                            style: Theme.of(context).textTheme.bodySmall
+                                                ?.copyWith(color: Theme.of(context).colorScheme.onSurface))
                                       ]));
                             }),
                         field('Confirm new password', _c,
@@ -1089,10 +1029,7 @@ class _AccountFormState extends State<_AccountForm> {
                       if (_error != null)
                         Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: Text(_error!,
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.error))),
+                            child: InlineError(_error!)),
                       const SizedBox(height: 20),
                       SizedBox(
                           width: double.infinity,

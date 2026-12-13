@@ -18,6 +18,7 @@ import '../services/collaboration_service.dart';
 import '../services/media_url_resolver.dart';
 import '../services/room_draft_store.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/document_codec.dart';
 import '../utils/inline_ai_edit.dart';
@@ -77,11 +78,34 @@ class _PendingImageMove {
   bool get isValid => inlineTracker?.isValid ?? true;
 }
 
+/// What a failed attachment upload needs to retry without re-picking or
+/// re-recording: the bytes are already in memory, only the network call
+/// (and, for an image, its insertion point) failed.
+class _PendingAttachmentUpload {
+  _PendingAttachmentUpload({
+    required this.type,
+    required this.bytes,
+    required this.name,
+    required this.mime,
+    this.duration,
+    this.anchor,
+  });
+  final String type;
+  final Uint8List bytes;
+  final String name;
+  final String mime;
+  final int? duration;
+  final DocumentInsertionAnchor? anchor;
+}
+
 class _AddEditNotePageState extends State<AddEditNotePage>
     with WidgetsBindingObserver {
   late final NoteRepository _repository;
   late final NoteEditorStore _editorStore;
   bool get _isRoom => widget.roomNotes != null;
+  // Autofocus the title only for a genuinely new, unsaved note so returning
+  // to an existing one never steals focus or opens the keyboard unasked.
+  late final bool _isNewNote = (widget.note?.noteId ?? '').isEmpty;
   late final AttachmentService _attachments;
   late final NoteImagePicker _pickImage;
   final _title = TextEditingController();
@@ -114,6 +138,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   _PendingImageMove? _imageMove;
   int? _imageMoveTarget;
   bool _imageMoveBusy = false;
+  _PendingAttachmentUpload? _pendingAttachmentUpload;
+  quill.DefaultStyles? _quillStylesCache;
+  double? _quillStylesTextSize;
+  Brightness? _quillStylesBrightness;
   bool _focusMode = false;
   bool _format = false;
   bool _canPop = false;
@@ -220,7 +248,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       _richBaseline = DocumentCodec.encode(_rich.document);
       _documentError = null;
     } catch (error) {
-      _documentError = 'This document could not be opened safely.';
+      _documentError =
+          "This note's content couldn't load safely. Close and reopen the note, or contact support if this keeps happening.";
     } finally {
       _rich.ignoreFocusOnTextChange = wasIgnoringFocus;
       _loadingText = false;
@@ -239,6 +268,20 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     if (encoded == _richBaseline) return;
     _richBaseline = encoded;
     _body.text = encoded;
+  }
+
+  /// Restores the editor to a previously encoded document snapshot, used to
+  /// undo an inline AI replace/insert.
+  void _restoreDocument(String encoded) {
+    final wasIgnoringFocus = _rich.ignoreFocusOnTextChange;
+    _rich.ignoreFocusOnTextChange = true;
+    try {
+      _rich.document = DocumentCodec.decode(encoded);
+    } finally {
+      _rich.ignoreFocusOnTextChange = wasIgnoringFocus;
+    }
+    _richChanged();
+    _save();
   }
 
   int _insertionOffset() {
@@ -827,7 +870,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _back() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final saved = await _save();
-    if (!mounted || _uploading) return;
+    if (!mounted) return;
+    if (_uploading) {
+      notedToast(context, 'Finishing the upload before you can leave.');
+      return;
+    }
     if (!saved) {
       // Never dismiss an error or a newer in-flight edit by navigating away.
       final discard = await showDialog<bool>(
@@ -876,6 +923,83 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     super.dispose();
   }
 
+  /// Rebuilds the Quill block styles only when text size or brightness
+  /// actually change, instead of reconstructing them on every keystroke.
+  quill.DefaultStyles _quillCustomStyles(
+      BuildContext context, double textSize) {
+    final brightness = Theme.of(context).brightness;
+    final cached = _quillStylesCache;
+    if (cached != null &&
+        _quillStylesTextSize == textSize &&
+        _quillStylesBrightness == brightness) {
+      return cached;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    // h1/h2 sizes and negative tracking follow h3's existing -0.01 * size
+    // ratio so the editor's block scale stays consistent with itself.
+    final styles = quill.DefaultStyles(
+      h1: quill.DefaultTextBlockStyle(
+          TextStyle(
+              fontFamily: 'DM Sans',
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -.28,
+              color: scheme.onSurface),
+          const quill.HorizontalSpacing(0, 0),
+          const quill.VerticalSpacing(6, 10),
+          const quill.VerticalSpacing(0, 0),
+          null),
+      h2: quill.DefaultTextBlockStyle(
+          TextStyle(
+              fontFamily: 'DM Sans',
+              fontSize: 23,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -.23,
+              color: scheme.onSurface),
+          const quill.HorizontalSpacing(0, 0),
+          const quill.VerticalSpacing(4, 9),
+          const quill.VerticalSpacing(0, 0),
+          null),
+      h3: quill.DefaultTextBlockStyle(
+          TextStyle(
+              fontFamily: 'DM Sans',
+              fontSize: 19,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -.19,
+              color: scheme.onSurface),
+          const quill.HorizontalSpacing(0, 0),
+          const quill.VerticalSpacing(0, 9),
+          const quill.VerticalSpacing(0, 0),
+          null),
+      quote: quill.DefaultTextBlockStyle(
+          TextStyle(
+              fontFamily: 'DM Sans',
+              fontSize: 17,
+              height: 1.7,
+              color: scheme.onSurfaceVariant),
+          const quill.HorizontalSpacing(14, 0),
+          const quill.VerticalSpacing(0, 9),
+          const quill.VerticalSpacing(0, 0),
+          BoxDecoration(
+              border:
+                  Border(left: BorderSide(color: scheme.primary, width: 3)))),
+      paragraph: quill.DefaultTextBlockStyle(
+          TextStyle(
+              fontFamily: 'DM Sans',
+              fontSize: textSize,
+              height: 1.7,
+              color: scheme.onSurface),
+          const quill.HorizontalSpacing(0, 0),
+          const quill.VerticalSpacing(0, 9),
+          const quill.VerticalSpacing(0, 0),
+          null),
+    );
+    _quillStylesCache = styles;
+    _quillStylesTextSize = textSize;
+    _quillStylesBrightness = brightness;
+    return styles;
+  }
+
   @override
   Widget build(BuildContext context) {
     final room = widget.roomNotes;
@@ -888,7 +1012,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               appBar: AppBar(title: const Text('Room note')),
               body: const Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: EdgeInsets.all(AppSpacing.gutter),
                   child: Text('This room note is unavailable.'),
                 ),
               ),
@@ -902,12 +1026,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             MediaUrlResolver.roomMediaBucket, '${room.roomId}/${note.noteId}/');
     final settings = context.watch<SettingsViewModel>().settings;
     final scheme = Theme.of(context).colorScheme;
-    final words = MarkdownFormatter.toPlainText(_body.text)
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .length;
+    final textTheme = Theme.of(context).textTheme;
     final writing = _titleFocus.hasFocus || _bodyFocus.hasFocus;
+    final viewOnly = !_editable;
     _rich.readOnly = !_editable;
     return PopScope(
         canPop: _canPop,
@@ -928,7 +1049,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   ReferenceIcon(
                       _conflict != null || _roomPollFailed || _saving || _dirty
                           ? 'clock'
-                          : 'check',
+                          : viewOnly
+                              ? 'eye'
+                              : note.noteId.isEmpty
+                                  ? 'doc'
+                                  : 'check',
                       size: 14,
                       color: _conflict != null ? scheme.error : scheme.primary),
                   const SizedBox(width: 5),
@@ -937,78 +1062,76 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                           ? 'Conflict'
                           : _isRoom && _roomPollFailed
                               ? (_dirty ? 'Offline draft' : 'Offline')
-                              : _isRoom && !_editable
-                                  ? 'Read-only'
+                              : viewOnly
+                                  ? (_isRoom ? 'Read-only' : 'View only')
                                   : _saving
                                       ? 'Saving…'
                                       : _dirty
                                           ? 'Unsaved'
-                                          : note.isLive
-                                              ? 'Synced'
-                                              : 'Saved',
-                      style: TextStyle(
-                          fontSize: 12,
+                                          : note.noteId.isEmpty
+                                              ? 'Draft'
+                                              : note.isLive
+                                                  ? 'Synced'
+                                                  : 'Saved',
+                      style: textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
                           color: _conflict != null
                               ? scheme.error
                               : scheme.onSurfaceVariant))
                 ])),
+            // Keep the same set of actions whether or not the editor has
+            // focus: swapping them for a single "Done" button made the
+            // header jump in width every time the body gained focus (E-05).
             actions: [
               if (note.isLive)
                 IconButton(
                     tooltip: 'Collaborators',
                     onPressed: note.isOwner(_uid) ? _share : _members,
                     icon: LiveAvatarStack(note: note, size: 26)),
-              ...writing
-                  ? [
-                      TextButton(
-                          onPressed: () {
-                            _titleFocus.unfocus();
-                            _bodyFocus.unfocus();
-                            FocusScope.of(context).unfocus();
-                            _save();
-                          },
-                          child: const Text('Done'))
-                    ]
-                  : [
-                      if (!_isRoom)
-                        IconButton(
-                            tooltip: note.isFavorite
-                                ? 'Remove from favorites'
-                                : 'Add to favorites',
-                            onPressed: _toggleFavorite,
-                            icon: ReferenceIcon('star',
-                                filled: note.isFavorite,
-                                color: note.isFavorite
-                                    ? const Color(0xffe8a93a)
-                                    : null)),
-                      if (!_isRoom)
-                        IconButton(
-                            tooltip: 'Share',
-                            onPressed: note.isOwner(_uid) ? _share : null,
-                            icon: const ReferenceIcon('share')),
-                      PopupMenuButton<String>(
-                          tooltip: 'More actions',
-                          icon: const ReferenceIcon('more'),
-                          onSelected: _menu,
-                          itemBuilder: (_) => [
-                                PopupMenuItem(
-                                    value: 'focus',
-                                    child: Text(_focusMode
-                                        ? 'Exit focus mode'
-                                        : 'Focus mode')),
-                                if (!_isRoom)
-                                  const PopupMenuItem(
-                                      value: 'duplicate',
-                                      child: Text('Duplicate')),
-                                const PopupMenuItem(
-                                    value: 'copy', child: Text('Copy text')),
-                                if (room?.canArchive(note) ??
-                                    note.isOwner(_uid))
-                                  const PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('Delete note'))
-                              ]),
-                    ],
+              if (writing)
+                IconButton(
+                    tooltip: 'Done',
+                    onPressed: () {
+                      _titleFocus.unfocus();
+                      _bodyFocus.unfocus();
+                      FocusScope.of(context).unfocus();
+                      _save();
+                    },
+                    icon: const ReferenceIcon('check', size: 20)),
+              if (!_isRoom)
+                IconButton(
+                    tooltip: note.isFavorite
+                        ? 'Remove from favorites'
+                        : 'Add to favorites',
+                    onPressed: _toggleFavorite,
+                    icon: ReferenceIcon('star',
+                        filled: note.isFavorite,
+                        color: note.isFavorite
+                            ? AppColors.starFor(Theme.of(context).brightness)
+                            : null)),
+              if (!_isRoom)
+                IconButton(
+                    tooltip: 'Share',
+                    onPressed: note.isOwner(_uid) ? _share : null,
+                    icon: const ReferenceIcon('share')),
+              PopupMenuButton<String>(
+                  tooltip: 'More actions',
+                  icon: const ReferenceIcon('more'),
+                  onSelected: _menu,
+                  itemBuilder: (_) => [
+                        PopupMenuItem(
+                            value: 'focus',
+                            child: Text(
+                                _focusMode ? 'Exit focus mode' : 'Focus mode')),
+                        if (!_isRoom)
+                          const PopupMenuItem(
+                              value: 'duplicate', child: Text('Duplicate')),
+                        const PopupMenuItem(
+                            value: 'copy', child: Text('Copy text')),
+                        if (room?.canArchive(note) ?? note.isOwner(_uid))
+                          const PopupMenuItem(
+                              value: 'delete', child: Text('Delete note'))
+                      ]),
             ],
           ),
           body: SafeArea(
@@ -1061,14 +1184,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                   child: Row(children: [
                                     Expanded(
                                         child: Text(_error!,
-                                            style: TextStyle(
-                                                fontSize: 12,
-                                                color:
-                                                    scheme.onErrorContainer))),
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                    color: scheme
+                                                        .onErrorContainer))),
                                     TextButton(
                                         onPressed: _conflict != null
                                             ? _reviewConflict
-                                            : _save,
+                                            : _pendingAttachmentUpload != null
+                                                ? _retryAttachmentUpload
+                                                : _save,
                                         child: Text(_conflict != null
                                             ? 'Review'
                                             : 'Retry'))
@@ -1078,7 +1203,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         Expanded(
                             child: SingleChildScrollView(
                                 padding:
-                                    const EdgeInsets.fromLTRB(24, 4, 24, 28),
+                                    const EdgeInsets.fromLTRB(AppSpacing.gutter,
+                                        4, AppSpacing.gutter, 28),
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -1106,9 +1232,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w500,
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
                                                     color:
                                                         scheme.onSurfaceVariant,
                                                   ),
@@ -1146,68 +1271,101 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                               note.color)),
                                                   label: Text(note.category,
                                                       style: TextStyle(
-                                                          fontSize: 13,
                                                           color: scheme
                                                               .onSurface)),
                                                   onPressed: _editable
                                                       ? _category
                                                       : null),
-                                              if (!_isRoom &&
-                                                  note.noteId.isNotEmpty)
+                                              // Always rendered (disabled
+                                              // until the note has an id) so
+                                              // it doesn't pop into the row
+                                              // mid-typing once autosave
+                                              // assigns one (E-05).
+                                              if (!_isRoom)
                                                 ActionChip(
                                                     label:
                                                         const Text('Workspace'),
-                                                    onPressed: () async {
-                                                      final workspace =
-                                                          await pickWorkspace(
-                                                              context,
-                                                              noteId:
-                                                                  note.noteId);
-                                                      if (workspace == null) {
-                                                        return;
-                                                      }
-                                                      try {
-                                                        await WorkspaceRepository()
-                                                            .assign(note.noteId,
-                                                                workspace);
-                                                        if (context.mounted) {
-                                                          ScaffoldMessenger.of(
-                                                                  context)
-                                                              .showSnackBar(
-                                                                  const SnackBar(
-                                                                      content: Text(
-                                                                          'Workspace updated')));
-                                                        }
-                                                      } catch (_) {
-                                                        if (context.mounted) {
-                                                          ScaffoldMessenger.of(
-                                                                  context)
-                                                              .showSnackBar(
-                                                                  const SnackBar(
-                                                                      content: Text(
-                                                                          'Could not update workspace.')));
-                                                        }
-                                                      }
-                                                    }),
-                                              TextButton(
-                                                  onPressed:
-                                                      _editable && !_isRoom
-                                                          ? _date
-                                                          : null,
-                                                  child: Text(
+                                                    onPressed:
+                                                        note.noteId.isEmpty
+                                                            ? null
+                                                            : () async {
+                                                                final workspace =
+                                                                    await pickWorkspace(
+                                                                        context,
+                                                                        noteId:
+                                                                            note.noteId);
+                                                                if (workspace ==
+                                                                    null) {
+                                                                  return;
+                                                                }
+                                                                try {
+                                                                  await WorkspaceRepository().assign(
+                                                                      note.noteId,
+                                                                      workspace);
+                                                                  if (context
+                                                                      .mounted) {
+                                                                    ScaffoldMessenger.of(
+                                                                            context)
+                                                                        .showSnackBar(const SnackBar(
+                                                                            content:
+                                                                                Text('Workspace updated')));
+                                                                  }
+                                                                } catch (_) {
+                                                                  if (context
+                                                                      .mounted) {
+                                                                    ScaffoldMessenger.of(
+                                                                            context)
+                                                                        .showSnackBar(const SnackBar(
+                                                                            content:
+                                                                                Text('Could not update workspace.')));
+                                                                  }
+                                                                }
+                                                              }),
+                                              TextButton.icon(
+                                                  onPressed: _editable && !_isRoom
+                                                      ? _date
+                                                      : null,
+                                                  style: TextButton.styleFrom(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                              horizontal: 8),
+                                                      minimumSize:
+                                                          const Size(0, 36)),
+                                                  icon: ReferenceIcon('cal',
+                                                      size: 14,
+                                                      color: scheme
+                                                          .onSurfaceVariant),
+                                                  label: Text(
                                                       DateFormat('MMM d, yyyy')
                                                           .format(
                                                               note.createdAt),
-                                                      style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: scheme
-                                                              .onSurfaceVariant))),
+                                                      style: textTheme.labelSmall
+                                                          ?.copyWith(
+                                                              color: scheme
+                                                                  .onSurfaceVariant))),
                                               if (settings.wordCount)
-                                                Text('$words words',
-                                                    style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: scheme
-                                                            .onSurfaceVariant)),
+                                                ValueListenableBuilder<
+                                                    TextEditingValue>(
+                                                  valueListenable: _body,
+                                                  builder: (context, value, _) {
+                                                    final words =
+                                                        MarkdownFormatter
+                                                                .toPlainText(
+                                                                    value.text)
+                                                            .trim()
+                                                            .split(
+                                                                RegExp(r'\s+'))
+                                                            .where((w) =>
+                                                                w.isNotEmpty)
+                                                            .length;
+                                                    return Text('$words words',
+                                                        style: textTheme
+                                                            .bodySmall
+                                                            ?.copyWith(
+                                                                color: scheme
+                                                                    .onSurfaceVariant));
+                                                  },
+                                                ),
                                               if (note.isLive)
                                                 LiveMetadata(note: note),
                                             ]),
@@ -1219,6 +1377,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               controller: _title,
                                               focusNode: _titleFocus,
                                               readOnly: !_editable,
+                                              autofocus:
+                                                  _isNewNote && _editable,
                                               autocorrect: settings.spellcheck,
                                               enableSuggestions:
                                                   settings.spellcheck,
@@ -1227,13 +1387,23 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   TextInputAction.next,
                                               onSubmitted: (_) =>
                                                   _bodyFocus.requestFocus(),
-                                              style: const TextStyle(
-                                                  fontSize: 30,
-                                                  fontWeight: FontWeight.w600,
-                                                  letterSpacing: -.75,
-                                                  height: 1.2),
-                                              decoration: const InputDecoration(
+                                              style: textTheme.headlineMedium
+                                                  ?.copyWith(
+                                                      letterSpacing: -.75,
+                                                      height: 1.2),
+                                              decoration: InputDecoration(
                                                   hintText: 'Untitled',
+                                                  // Same style as typed text,
+                                                  // muted, so the hint reads
+                                                  // as a title, not a label
+                                                  // (T-05).
+                                                  hintStyle: textTheme
+                                                      .headlineMedium
+                                                      ?.copyWith(
+                                                          letterSpacing: -.75,
+                                                          height: 1.2,
+                                                          color: scheme
+                                                              .onSurfaceVariant),
                                                   border: InputBorder.none,
                                                   enabledBorder:
                                                       InputBorder.none,
@@ -1306,64 +1476,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                 );
                                               },
                                               customStyleBuilder: noteTextStyle,
-                                              customStyles: quill.DefaultStyles(
-                                                h3: quill.DefaultTextBlockStyle(
-                                                    TextStyle(
-                                                        fontFamily: 'DM Sans',
-                                                        fontSize: 19,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        letterSpacing: -.19,
-                                                        color:
-                                                            scheme.onSurface),
-                                                    const quill
-                                                        .HorizontalSpacing(
-                                                        0, 0),
-                                                    const quill.VerticalSpacing(
-                                                        0, 9),
-                                                    const quill.VerticalSpacing(
-                                                        0, 0),
-                                                    null),
-                                                quote: quill.DefaultTextBlockStyle(
-                                                    TextStyle(
-                                                        fontFamily: 'DM Sans',
-                                                        fontSize: 17,
-                                                        height: 1.55,
-                                                        color: scheme
-                                                            .onSurfaceVariant),
-                                                    const quill.HorizontalSpacing(
-                                                        14, 0),
-                                                    const quill.VerticalSpacing(
-                                                        0, 9),
-                                                    const quill.VerticalSpacing(
-                                                        0, 0),
-                                                    BoxDecoration(
-                                                        border: Border(
-                                                            left: BorderSide(
-                                                                color: scheme
-                                                                    .primary,
-                                                                width: 3)))),
-                                                paragraph:
-                                                    quill.DefaultTextBlockStyle(
-                                                        TextStyle(
-                                                            fontFamily:
-                                                                'DM Sans',
-                                                            fontSize: settings
-                                                                .textSize,
-                                                            height: 1.7,
-                                                            color: scheme
-                                                                .onSurface),
-                                                        const quill
-                                                            .HorizontalSpacing(
-                                                            0, 0),
-                                                        const quill
-                                                            .VerticalSpacing(
-                                                            0, 9),
-                                                        const quill
-                                                            .VerticalSpacing(
-                                                            0, 0),
-                                                        null),
-                                              ),
+                                              customStyles: _quillCustomStyles(
+                                                  context, settings.textSize),
                                             ),
                                           ),
                                         ),
@@ -1384,16 +1498,38 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                           NoteImageDocument
                                                               .attachmentKey(
                                                                   attachment);
-                                                      final items = note
+                                                      final removedAt = note
                                                           .attachments
-                                                          .where((item) =>
+                                                          .indexWhere((item) =>
                                                               NoteImageDocument
                                                                   .attachmentKey(
-                                                                      item) !=
-                                                              key)
-                                                          .toList();
+                                                                      item) ==
+                                                              key);
+                                                      if (removedAt == -1) {
+                                                        return;
+                                                      }
+                                                      final items = [
+                                                        ...note.attachments
+                                                      ]..removeAt(removedAt);
                                                       _changeNote(note.copyWith(
                                                           attachments: items));
+                                                      notedUndoSnackBar(context,
+                                                          'Attachment removed',
+                                                          onUndo: () {
+                                                        final restored = [
+                                                          ..._note!.attachments
+                                                        ]..insert(
+                                                            removedAt.clamp(
+                                                                0,
+                                                                _note!
+                                                                    .attachments
+                                                                    .length),
+                                                            attachment);
+                                                        _changeNote(_note!
+                                                            .copyWith(
+                                                                attachments:
+                                                                    restored));
+                                                      });
                                                     }
                                                   : null,
                                               onMove: _editable &&
@@ -1424,9 +1560,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       .map((p) =>
                                                           '${p['name']}${p['typing'] == true ? ' is typing…' : ' is here'}')
                                                       .join(' · '),
-                                                  style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: scheme.primary));
+                                                  style: textTheme.bodySmall
+                                                      ?.copyWith(
+                                                          color:
+                                                              scheme.primary));
                                             }),
                                     ]))),
                         if (!_focusMode)
@@ -1452,7 +1589,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                               .dividerColor),
                                                       borderRadius:
                                                           BorderRadius.circular(
-                                                              28)),
+                                                              AppRadii.pill)),
                                                   child: Row(
                                                       mainAxisAlignment:
                                                           MainAxisAlignment
@@ -1484,7 +1621,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                         }),
                                                       ]))),
                                     if (!writing || !_editable) const Spacer(),
-                                    if (settings.aiEnabled && !_isRoom) ...[
+                                    if (settings.aiEnabled &&
+                                        !_isRoom &&
+                                        !(_format && writing && _editable)) ...[
                                       const SizedBox(width: 8),
                                       IconButton.filled(
                                           tooltip: 'Ask Noted AI',
@@ -1578,14 +1717,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         builder: (ctx) => SafeArea(
             child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                    20, 0, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+                    AppSpacing.sheetGutter,
+                    0,
+                    AppSpacing.sheetGutter,
+                    MediaQuery.viewInsetsOf(ctx).bottom + 20),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Category & color',
-                          style: TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w600)),
+                      Text('Category & color',
+                          style: Theme.of(ctx).textTheme.titleLarge),
                       const SizedBox(height: 16),
                       Wrap(spacing: 8, children: [
                         for (final (key, label) in const [
@@ -1673,7 +1814,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _members() => notedSheet<void>(context,
       label: 'Collaborators',
       builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1779,6 +1921,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                             applyInlineAiEdit(
                                 _rich, selection, selectionDocument, markdown,
                                 replace: replace),
+                    onUndo: !_editable
+                        ? null
+                        : () => _restoreDocument(selectionDocument),
                   ),
                 ),
               ),
@@ -1787,6 +1932,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         );
         return;
       }
+      String? beforeAiEdit;
       await notedSheet<void>(context,
           label: 'Noted AI',
           tall: true,
@@ -1797,14 +1943,25 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                 selectionNoteId: _note!.noteId,
                 onInlineEdit: !_editable || selected == null
                     ? null
-                    : (markdown, replace) =>
-                        _editable &&
-                        applyInlineAiEdit(
+                    : (markdown, replace) {
+                        if (!_editable) return false;
+                        final before = DocumentCodec.encode(_rich.document);
+                        final applied = applyInlineAiEdit(
                             _rich, selection, selectionDocument, markdown,
-                            replace: replace),
+                            replace: replace);
+                        if (applied) beforeAiEdit = before;
+                        return applied;
+                      },
+                onUndoEdit: () {
+                  final before = beforeAiEdit;
+                  if (before == null || !mounted || !_editable) return;
+                  beforeAiEdit = null;
+                  _restoreDocument(before);
+                },
                 onInsert: !_editable
                     ? null
                     : (markdown) {
+                        beforeAiEdit = DocumentCodec.encode(_rich.document);
                         final appended = DocumentCodec.fromMarkdown(markdown);
                         final wasIgnoringFocus = _rich.ignoreFocusOnTextChange;
                         _rich.ignoreFocusOnTextChange = true;
@@ -1829,11 +1986,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   Future<void> _attach(String type) async {
     DocumentInsertionAnchor? anchor;
+    Uint8List? bytes;
+    String name = '';
+    String mime = '';
+    int? duration;
     try {
-      Uint8List? bytes;
-      String name;
-      String mime;
-      int? duration;
       if (type == 'image') {
         anchor = DocumentInsertionAnchor(
           document: _rich.document,
@@ -1869,67 +2026,140 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
       if (!mounted) return;
       if (_isRoom && !_editable) return;
-      final saved = await _save(forceCreate: true);
-      if (!mounted || !saved) return;
-      // An existing no-op save may have been in flight before the force request.
-      if (_note!.noteId.isEmpty) await _save(forceCreate: true);
-      if (!mounted) return;
-      if (_note!.noteId.isEmpty) {
-        throw StateError('Save this note before uploading an attachment.');
-      }
-      setState(() => _uploading = true);
-      final item = await _attachments.upload(
-          noteId: _note!.noteId,
-          bytes: bytes,
-          type: type,
-          name: name,
-          contentType: mime,
-          duration: duration);
-      if (_isRoom &&
-          (!mounted || _accessUnavailable || !widget.roomNotes!.sameAccount)) {
-        return;
-      }
-      if (type == 'image') {
-        final path = item['path'] as String? ?? '';
-        if (!mounted) {
-          await _discardUpload(path);
-          return;
-        }
-        anchor?.update(_rich.document);
-        final reference = path.isNotEmpty
-            ? MediaUrlResolver.canonicalUri(_attachments.bucket, path)
-            : (item['url'] as String?)?.trim() ?? '';
-        if (anchor == null || reference.isEmpty) {
-          await _discardUpload(path);
-          throw StateError(
-              'The note changed while the image was uploading. Try again.');
-        }
-        NoteImageDocument.insertImage(_rich, anchor.offset, reference);
-        await _save();
-      } else if (mounted) {
-        _changeNote(
-            _note!.copyWith(attachments: [..._note!.attachments, item]));
-        await _save();
-      }
+      await _uploadAttachment(type, bytes, name, mime, duration, anchor);
     } on StorageException catch (e) {
-      if (mounted) {
-        setState(() => _error = e.statusCode == '403'
-            ? 'You no longer have permission to upload in this room.'
-            : _isRoom
-                ? 'Could not upload attachment. Your note draft is still here.'
-                : 'Could not upload attachment.');
-      }
+      _handleAttachmentFailure(
+          e.statusCode == '403'
+              ? 'You no longer have permission to upload in this room.'
+              : _isRoom
+                  ? 'Could not upload attachment. Your note draft is still here.'
+                  : 'Could not upload attachment.',
+          type,
+          bytes,
+          name,
+          mime,
+          duration,
+          anchor);
     } catch (e) {
-      if (mounted) {
-        final msg = e is StateError && e.message.contains('20 MB')
-            ? e.message
-            : _isRoom
-                ? 'Could not add attachment. Your note draft is still here.'
-                : 'Could not add attachment.';
-        setState(() => _error = msg);
-      }
+      final msg = e is StateError && e.message.contains('20 MB')
+          ? e.message
+          : _isRoom
+              ? 'Could not add attachment. Your note draft is still here.'
+              : 'Could not add attachment.';
+      _handleAttachmentFailure(msg, type, bytes, name, mime, duration, anchor);
     } finally {
       if (identical(_imageInsertionAnchor, anchor)) {
+        _imageInsertionAnchor = null;
+      }
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  /// Records what's needed to retry an upload (E-03): the bytes/type are
+  /// already in memory, so Retry doesn't need to re-pick or re-record.
+  void _handleAttachmentFailure(
+      String message,
+      String type,
+      Uint8List? bytes,
+      String name,
+      String mime,
+      int? duration,
+      DocumentInsertionAnchor? anchor) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _pendingAttachmentUpload = bytes == null
+          ? null
+          : _PendingAttachmentUpload(
+              type: type,
+              bytes: bytes,
+              name: name,
+              mime: mime,
+              duration: duration,
+              anchor: type == 'image' ? anchor : null);
+    });
+  }
+
+  /// Saves the note if needed, then uploads already-picked bytes and attaches
+  /// or inlines the result. Shared by the initial attempt and by Retry.
+  Future<void> _uploadAttachment(String type, Uint8List bytes, String name,
+      String mime, int? duration, DocumentInsertionAnchor? anchor) async {
+    final saved = await _save(forceCreate: true);
+    if (!mounted || !saved) return;
+    // An existing no-op save may have been in flight before the force request.
+    if (_note!.noteId.isEmpty) await _save(forceCreate: true);
+    if (!mounted) return;
+    if (_note!.noteId.isEmpty) {
+      throw StateError('Save this note before uploading an attachment.');
+    }
+    setState(() => _uploading = true);
+    final item = await _attachments.upload(
+        noteId: _note!.noteId,
+        bytes: bytes,
+        type: type,
+        name: name,
+        contentType: mime,
+        duration: duration);
+    if (_isRoom &&
+        (!mounted || _accessUnavailable || !widget.roomNotes!.sameAccount)) {
+      return;
+    }
+    if (type == 'image') {
+      final path = item['path'] as String? ?? '';
+      if (!mounted) {
+        await _discardUpload(path);
+        return;
+      }
+      anchor?.update(_rich.document);
+      final reference = path.isNotEmpty
+          ? MediaUrlResolver.canonicalUri(_attachments.bucket, path)
+          : (item['url'] as String?)?.trim() ?? '';
+      if (anchor == null || reference.isEmpty) {
+        await _discardUpload(path);
+        throw StateError(
+            'The note changed while the image was uploading. Try again.');
+      }
+      NoteImageDocument.insertImage(_rich, anchor.offset, reference);
+      await _save();
+    } else if (mounted) {
+      _changeNote(_note!.copyWith(attachments: [..._note!.attachments, item]));
+      await _save();
+    }
+    if (mounted) setState(() => _pendingAttachmentUpload = null);
+  }
+
+  Future<void> _retryAttachmentUpload() async {
+    final pending = _pendingAttachmentUpload;
+    if (pending == null) return;
+    setState(() => _error = null);
+    if (pending.type == 'image') _imageInsertionAnchor = pending.anchor;
+    try {
+      await _uploadAttachment(pending.type, pending.bytes, pending.name,
+          pending.mime, pending.duration, pending.anchor);
+    } on StorageException catch (e) {
+      _handleAttachmentFailure(
+          e.statusCode == '403'
+              ? 'You no longer have permission to upload in this room.'
+              : _isRoom
+                  ? 'Could not upload attachment. Your note draft is still here.'
+                  : 'Could not upload attachment.',
+          pending.type,
+          pending.bytes,
+          pending.name,
+          pending.mime,
+          pending.duration,
+          pending.anchor);
+    } catch (e) {
+      final msg = e is StateError && e.message.contains('20 MB')
+          ? e.message
+          : _isRoom
+              ? 'Could not add attachment. Your note draft is still here.'
+              : 'Could not add attachment.';
+      _handleAttachmentFailure(msg, pending.type, pending.bytes, pending.name,
+          pending.mime, pending.duration, pending.anchor);
+    } finally {
+      if (pending.type == 'image' &&
+          identical(_imageInsertionAnchor, pending.anchor)) {
         _imageInsertionAnchor = null;
       }
       if (mounted) setState(() => _uploading = false);

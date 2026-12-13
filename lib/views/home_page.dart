@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -49,10 +50,14 @@ class HomePage extends StatelessWidget {
             : 'Good evening';
     final first = user?.name.trim().split(' ').first ?? '';
     final recent = vm.notes;
+    final hasMoreThanOne = recent.length > 1;
+    final bottomPadding =
+        AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
         bottom: false,
         child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 100),
+            padding: EdgeInsets.fromLTRB(
+                AppSpacing.gutter, 10, AppSpacing.gutter, bottomPadding),
             children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 const NotedBrand(),
@@ -71,20 +76,15 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 28),
               Text(DateFormat('EEEE, MMMM d').format(now).toUpperCase(),
                   style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                       letterSpacing: .96)),
               const SizedBox(height: 8),
               Text.rich(
                   TextSpan(text: first.isEmpty ? '$greet.' : '$greet, $first.'),
                   style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 8),
-              Text('Pick up where you left off.',
-                  style: theme.textTheme.bodyLarge
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 24),
               SurfacePanel(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
                   child: Column(children: [
                     Padding(
                         padding: const EdgeInsets.only(left: 8, right: 0),
@@ -104,16 +104,17 @@ class HomePage extends StatelessWidget {
                                                 color: theme.colorScheme
                                                     .onSurfaceVariant))
                                       ]),
-                                  style: const TextStyle(fontSize: 13))),
+                                  style: theme.textTheme.bodySmall)),
                           TextButton(
                               onPressed: () => showNotedCalendar(context, now),
+                              style: TextButton.styleFrom(
+                                  textStyle: theme.textTheme.labelSmall),
                               child: const Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     ReferenceIcon('cal', size: 16),
                                     SizedBox(width: 6),
-                                    Text('Calendar',
-                                        style: TextStyle(fontSize: 13))
+                                    Text('Calendar')
                                   ]))
                         ])),
                     Row(children: [
@@ -131,8 +132,8 @@ class HomePage extends StatelessWidget {
                                       padding: EdgeInsets.zero,
                                       minimumSize: const Size(0, 64),
                                       shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12)),
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadii.iconButton)),
                                       backgroundColor: today
                                           ? theme.colorScheme.onSurface
                                           : null,
@@ -146,18 +147,22 @@ class HomePage extends StatelessWidget {
                                         DateFormat.E()
                                             .format(d)
                                             .substring(0, 1),
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: today
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                                color: today
                                                 ? theme.scaffoldBackgroundColor
                                                     .withValues(alpha: .7)
                                                 : theme.colorScheme
                                                     .onSurfaceVariant)),
                                     const SizedBox(height: 3),
                                     Text('${d.day}',
-                                        style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600)),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                                color: today
+                                                    ? theme
+                                                        .scaffoldBackgroundColor
+                                                    : theme.colorScheme
+                                                        .onSurface)),
                                     const SizedBox(height: 4),
                                     ActivityDots(n,
                                         selected: today,
@@ -185,13 +190,13 @@ class HomePage extends StatelessWidget {
                 Material(
                     color: theme.colorScheme.surface,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: AppRadii.surfaceAll,
                         side: BorderSide(color: theme.dividerColor)),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                         onTap: () => openNote(context, recent.first),
                         child: Padding(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(AppSpacing.lg),
                             child: IntrinsicHeight(
                                 child: Row(
                                     crossAxisAlignment:
@@ -230,7 +235,6 @@ class HomePage extends StatelessWidget {
                                                 : recent.first.title,
                                             style: theme.textTheme.titleMedium
                                                 ?.copyWith(
-                                                    fontSize: 17,
                                                     letterSpacing: -.17)),
                                         const SizedBox(height: 4),
                                         Text(
@@ -238,9 +242,10 @@ class HomePage extends StatelessWidget {
                                                 recent.first.content),
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
+                                            style: theme.textTheme.bodyMedium
                                                 ?.copyWith(
-                                                    fontSize: 13, height: 1.5))
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant))
                                       ])),
                                   const SizedBox(width: 8),
                                   const Center(
@@ -258,7 +263,8 @@ class HomePage extends StatelessWidget {
                                 onPressed: () => openNote(context, n),
                                 style: OutlinedButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12)),
+                                        horizontal: 12),
+                                    textStyle: theme.textTheme.labelSmall),
                                 child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -278,9 +284,8 @@ class HomePage extends StatelessWidget {
                                                   ? 'Untitled'
                                                   : n.title,
                                               maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 13)))
+                                              overflow:
+                                                  TextOverflow.ellipsis))
                                     ]))),
                     ]),
                   )
@@ -298,11 +303,11 @@ class HomePage extends StatelessWidget {
                             child: Material(
                                 color: Colors.transparent,
                                 clipBehavior: Clip.antiAlias,
-                                borderRadius: BorderRadius.circular(18),
+                                borderRadius: AppRadii.surfaceAll,
                                 child: InkWell(
                                     onTap: () => onNavigate
                                         ?.call(['All', 'Favorites', 'Live'][i]),
-                                    borderRadius: BorderRadius.circular(18),
+                                    borderRadius: AppRadii.surfaceAll,
                                     child: Padding(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 14, vertical: 14),
@@ -316,9 +321,8 @@ class HomePage extends StatelessWidget {
                                                     vm.totalFavorites,
                                                     vm.totalLive
                                                   ][i]}',
-                                                  style: theme
-                                                      .textTheme.headlineMedium
-                                                      ?.copyWith(fontSize: 24)),
+                                                  style: theme.textTheme
+                                                      .headlineSmall),
                                               const SizedBox(height: 2),
                                               Row(children: [
                                                 Flexible(
@@ -336,12 +340,15 @@ class HomePage extends StatelessWidget {
                                             ]))))),
                       ]
                     ]))),
-                SectionHeader('Recent notes',
-                    action: 'See all', onAction: () => onNavigate?.call('All')),
-                NotesMasonry(
-                    notes: recent.take(4).toList(),
-                    onOpen: (n) => openNote(context, n),
-                    onFavorite: vm.toggleFavorite),
+                if (hasMoreThanOne) ...[
+                  SectionHeader('Recent notes',
+                      action: 'See all',
+                      onAction: () => onNavigate?.call('All')),
+                  NotesMasonry(
+                      notes: recent.skip(1).take(4).toList(),
+                      onOpen: (n) => openNote(context, n),
+                      onFavorite: vm.toggleFavorite),
+                ],
               ],
             ]));
   }

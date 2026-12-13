@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Noted now opens in the theme you last used instead of flashing light mode before switching to dark. New accounts follow the device theme, and on Android 12 and later the launch screen matches your choice.
+- Headings, buttons and labels now use DM Sans' real Medium, SemiBold and Bold weights instead of artificially thickened text. Text fields have clearer outlines, and the status and navigation bars follow the app theme.
+- Redesigned Noted AI for work: a simpler header, and quick actions for summaries, action items, decisions, risks and open questions, status updates and related notes. Study decks and flashcards have been removed.
+- Error messages explain what went wrong in plain language instead of showing technical details.
+- The editor's formatting toolbar fits small phones and adds Undo and Redo. View-only collaborators see "View only", new notes show "Draft" until saved, and the page no longer jumps when you start typing.
+- Removing an attachment or checklist item, and applying a Noted AI edit, can be undone. Stopping live sharing and discarding a drawing ask first. Retrying a failed upload re-sends the same file.
+- A banner shows when edits are saved on this device and waiting to sync.
+- Organizations: one consistent name, tappable breadcrumbs, a full-screen task editor, members can leave an organization, and room managers can view and restore archived tasks. This needs the new `20261213000001` database migration.
+- Settings groups Theme under Appearance and drops duplicate entries. Profile has a page title. Sharing a note without connections links straight to Connections. Recently deleted is reachable from Notes and explains the 30-day retention.
+- Onboarding examples, AI actions and sample content now reflect work use.
+
 - Added invitation link onboarding (`https://` / `noted://app/org-invite`) with pre-acceptance role, scope, inviter, and conflict preview, plus persistent room drafts isolated from personal storage, Supabase Realtime invalidation for room notes, tasks, and progress, and UI, contrast, and 200% text-scale accessibility improvements across organization screens.
 - Protected room drafts during sync failures, closed stale invitations after access changes, and added confirmed deletion of archived workspaces for sole owners. Organization activity now names the person who made the change.
 

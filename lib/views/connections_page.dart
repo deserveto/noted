@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/connection_model.dart';
 import '../repositories/connection_repository.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import '../utils/validators.dart';
 import '../viewmodels/connection_viewmodel.dart';
@@ -122,7 +123,8 @@ class _ConnectionsPageState extends State<ConnectionsPage>
     final yes = await notedSheet<bool>(context,
         label: 'Remove connection',
         builder: (context) => Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter, 0, AppSpacing.gutter, 24),
             child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,212 +165,236 @@ class _ConnectionsPageState extends State<ConnectionsPage>
         uid = vm.user?.uid ?? '';
     return SafeArea(
         bottom: false,
-        child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
-            children: [
-              PageHeading(
-                  title: 'Connections',
-                  metadata: '${vm.acceptedConnections.length} connections'),
-              const SizedBox(height: 20),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                    child: TextField(
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.send,
-                        onChanged: (_) => setState(() => _error = null),
-                        onSubmitted: (_) {
-                          if (!_sending) _invite();
-                        },
-                        decoration: const InputDecoration(
-                            labelText: 'Invite by email',
-                            prefixIcon: Padding(
-                                padding: EdgeInsets.all(14),
-                                child: ReferenceIcon('mail', size: 18))))),
-                const SizedBox(width: 8),
-                FilledButton(
-                    onPressed: _sending || _email.text.isEmpty ? null : _invite,
-                    style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 18)),
-                    child: Text(_sending ? 'Sending…' : 'Invite'))
-              ]),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                InlineError(_error!)
-              ],
-              if (vm.errorMessage != null) ...[
-                const SizedBox(height: 12),
-                InlineError(vm.errorMessage!, onRetry: () => vm.refresh())
-              ],
-              if (notes.isNotEmpty) ...[
-                const SectionHeader('Live notes'),
-                for (final n in notes)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                          color: AppColors.noteColor(theme.brightness, n.color),
-                          borderRadius: BorderRadius.circular(16),
-                          child: ListTile(
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16)),
-                              title: Text(
-                                  n.title.isEmpty ? 'Untitled' : n.title,
-                                  style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600)),
-                              subtitle: Text(
-                                  '${n.liveMemberIds.toSet().union({
-                                        n.userId
-                                      }).length} people · edited ${relativeTime(n.updatedAt).toLowerCase()}',
-                                  style: theme.textTheme.bodySmall),
-                              trailing: LiveAvatarStack(
-                                  note: n,
-                                  size: 26,
-                                  background: AppColors.noteColor(
-                                      theme.brightness, n.color)),
-                              onTap: () => openNote(context, n))))
-              ],
-              if (vm.incomingRequests.isNotEmpty) ...[
-                SectionHeader('Requests · ${vm.incomingRequests.length}'),
-                for (final c in vm.incomingRequests)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: SurfacePanel(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(children: [
-                            NotedAvatar(
-                                name: c.otherName(uid),
-                                uid: c.otherUserId(uid),
-                                size: 40),
-                            const SizedBox(width: 12),
+        child: Center(
+            child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
+                child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.gutter, 24, AppSpacing.gutter, 100),
+                    children: [
+                      Semantics(
+                          liveRegion: true,
+                          child: PageHeading(
+                              title: 'Connections',
+                              metadata: pluralize(vm.acceptedConnections.length,
+                                  'connection'))),
+                      const SizedBox(height: 20),
+                      Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                  Text(c.otherName(uid),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500)),
-                                  Text(c.otherEmail(uid),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall)
-                                ])),
-                            IconButton(
-                                tooltip: 'Decline ${c.otherName(uid)}',
-                                onPressed: vm.isLoading
-                                    ? null
-                                    : () => _action(() => vm.reject(c),
-                                        'Declined ${c.otherName(uid)}'),
-                                icon: const ReferenceIcon('x', size: 16)),
+                                child: TextField(
+                                    controller: _email,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.send,
+                                    onChanged: (_) =>
+                                        setState(() => _error = null),
+                                    onSubmitted: (_) {
+                                      if (!_sending) _invite();
+                                    },
+                                    decoration: const InputDecoration(
+                                        labelText: 'Invite by email',
+                                        prefixIcon: Padding(
+                                            padding: EdgeInsets.all(14),
+                                            child: ReferenceIcon('mail',
+                                                size: 18))))),
+                            const SizedBox(width: 8),
                             FilledButton(
-                                onPressed: vm.isLoading
+                                onPressed: _sending || _email.text.isEmpty
                                     ? null
-                                    : () => _action(() => vm.accept(c),
-                                        'You and ${c.otherName(uid)} are now connected'),
+                                    : _invite,
                                 style: FilledButton.styleFrom(
-                                    backgroundColor: theme.colorScheme.primary,
-                                    foregroundColor:
-                                        theme.colorScheme.onPrimary,
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12),
-                                    minimumSize: const Size(0, 44),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12))),
-                                child: const Text('Accept',
-                                    style: TextStyle(fontSize: 13)))
-                          ])))
-              ],
-              const SectionHeader('Your connections'),
-              if (vm.isLoading && vm.connections.isEmpty)
-                const NoteSkeleton()
-              else if (vm.acceptedConnections.isEmpty)
-                const EmptyState(
-                    title: 'Better together',
-                    message:
-                        'Invite someone by email to share ideas and write together.')
-              else
-                SurfacePanel(
-                    padding: EdgeInsets.zero,
-                    child: Column(children: [
-                      for (var i = 0;
-                          i < vm.acceptedConnections.length;
-                          i++) ...[
-                        if (i > 0) const Divider(indent: 16, endIndent: 16),
-                        Builder(builder: (context) {
-                          final c = vm.acceptedConnections[i];
-                          return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 4),
-                              leading: NotedAvatar(
-                                  name: c.otherName(uid),
-                                  uid: c.otherUserId(uid),
-                                  size: 40),
-                              title: Text(c.otherName(uid),
-                                  style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w500)),
-                              subtitle: Text(c.otherEmail(uid),
-                                  style: theme.textTheme.bodySmall),
-                              trailing: IconButton(
-                                  tooltip: 'Remove connection',
-                                  onPressed: () => _remove(c),
-                                  icon: const ReferenceIcon('more', size: 18)));
-                        }),
-                      ]
-                    ])),
-              if (vm.outgoingRequests.isNotEmpty) ...[
-                const SectionHeader('Sent requests'),
-                for (final c in vm.outgoingRequests)
-                  Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: SurfacePanel(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(children: [
-                            const ReferenceIcon('mail', size: 18),
-                            const SizedBox(width: 12),
-                            Expanded(
-                                child: Text(c.otherEmail(uid),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 14))),
-                            TextButton(
-                                onPressed: vm.isLoading
-                                    ? null
-                                    : () => _action(
-                                        () => vm.resend(c), 'Invitation sent'),
-                                child: const Text('Resend',
-                                    style: TextStyle(fontSize: 12))),
-                            IconButton(
-                                tooltip: 'Cancel request',
-                                onPressed: () => _action(
-                                    () => vm.removeConnection(c),
-                                    'Invitation cancelled'),
-                                icon: const ReferenceIcon('x', size: 15))
-                          ])))
-              ],
-              if (uid.isNotEmpty) _EmailInvitations(uid: uid),
-              const SectionHeader('Organizations'),
-              OrgSectionCard(
-                children: [
-                  OrgNavTile(
-                    leading: const ReferenceIcon('people'),
-                    title: 'Organization workspaces',
-                    subtitle:
-                        'Open shared team channels, rooms, notes and tasks',
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const OrganizationWorkspacesPage(),
+                                        horizontal: 18)),
+                                child: Text(_sending ? 'Sending…' : 'Invite'))
+                          ]),
+                      if (_error != null) ...[
+                        const SizedBox(height: 8),
+                        InlineError(_error!)
+                      ],
+                      if (vm.errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        InlineError(vm.errorMessage!,
+                            onRetry: () => vm.refresh())
+                      ],
+                      if (notes.isNotEmpty) ...[
+                        const SectionHeader('Live notes'),
+                        for (final n in notes)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Material(
+                                  color: AppColors.noteColor(
+                                      theme.brightness, n.color),
+                                  borderRadius: AppRadii.noteAll,
+                                  child: ListTile(
+                                      shape: const RoundedRectangleBorder(
+                                          borderRadius: AppRadii.noteAll),
+                                      title: Text(n.title.isEmpty ? 'Untitled' : n.title,
+                                          style: theme.textTheme.titleSmall),
+                                      subtitle: Text(
+                                          '${n.liveMemberIds.toSet().union({
+                                                n.userId
+                                              }).length} people · edited ${relativeTime(n.updatedAt).toLowerCase()}',
+                                          style: theme.textTheme.bodySmall),
+                                      trailing: LiveAvatarStack(
+                                          note: n,
+                                          size: 26,
+                                          background: AppColors.noteColor(theme.brightness, n.color)),
+                                      onTap: () => openNote(context, n))))
+                      ],
+                      if (vm.incomingRequests.isNotEmpty) ...[
+                        Semantics(
+                            liveRegion: true,
+                            child: SectionHeader(
+                                'Requests · ${vm.incomingRequests.length}')),
+                        for (final c in vm.incomingRequests)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SurfacePanel(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: Row(children: [
+                                    NotedAvatar(
+                                        name: c.otherName(uid),
+                                        uid: c.otherUserId(uid),
+                                        size: 40),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Text(c.otherName(uid),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style:
+                                                  theme.textTheme.labelLarge),
+                                          Text(c.otherEmail(uid),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall)
+                                        ])),
+                                    IconButton(
+                                        tooltip: 'Decline ${c.otherName(uid)}',
+                                        onPressed: vm.isLoading
+                                            ? null
+                                            : () => _action(() => vm.reject(c),
+                                                'Declined ${c.otherName(uid)}'),
+                                        icon:
+                                            const ReferenceIcon('x', size: 16)),
+                                    FilledButton(
+                                        onPressed: vm.isLoading
+                                            ? null
+                                            : () => _action(() => vm.accept(c),
+                                                'You and ${c.otherName(uid)} are now connected'),
+                                        style: FilledButton.styleFrom(
+                                            backgroundColor:
+                                                theme.colorScheme.primary,
+                                            foregroundColor:
+                                                theme.colorScheme.onPrimary,
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12),
+                                            minimumSize: const Size(0, 44),
+                                            textStyle:
+                                                theme.textTheme.labelSmall,
+                                            shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                        AppRadii.iconButton))),
+                                        child: const Text('Accept'))
+                                  ])))
+                      ],
+                      const SectionHeader('Your connections'),
+                      if (vm.isLoading && vm.connections.isEmpty)
+                        const NoteSkeleton()
+                      else if (vm.acceptedConnections.isEmpty)
+                        const EmptyState(
+                            title: 'Better together',
+                            message:
+                                'Invite someone by email to share ideas and write together.')
+                      else
+                        SurfacePanel(
+                            padding: EdgeInsets.zero,
+                            child: Column(children: [
+                              for (var i = 0;
+                                  i < vm.acceptedConnections.length;
+                                  i++) ...[
+                                if (i > 0)
+                                  const Divider(indent: 16, endIndent: 16),
+                                Builder(builder: (context) {
+                                  final c = vm.acceptedConnections[i];
+                                  return ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 4),
+                                      leading: NotedAvatar(
+                                          name: c.otherName(uid),
+                                          uid: c.otherUserId(uid),
+                                          size: 40),
+                                      title: Text(c.otherName(uid),
+                                          style: theme.textTheme.labelLarge),
+                                      subtitle: Text(c.otherEmail(uid),
+                                          style: theme.textTheme.bodySmall),
+                                      trailing: IconButton(
+                                          tooltip: 'Remove ${c.otherName(uid)}',
+                                          onPressed: () => _remove(c),
+                                          icon: const ReferenceIcon('trash',
+                                              size: 18)));
+                                }),
+                              ]
+                            ])),
+                      if (vm.outgoingRequests.isNotEmpty) ...[
+                        const SectionHeader('Sent requests'),
+                        for (final c in vm.outgoingRequests)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SurfacePanel(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: Row(children: [
+                                    const ReferenceIcon('mail', size: 18),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Text(c.otherEmail(uid),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style:
+                                                theme.textTheme.bodyMedium)),
+                                    TextButton(
+                                        onPressed: vm.isLoading
+                                            ? null
+                                            : () => _action(() => vm.resend(c),
+                                                'Invitation sent'),
+                                        style: TextButton.styleFrom(
+                                            textStyle:
+                                                theme.textTheme.labelSmall),
+                                        child: const Text('Resend')),
+                                    IconButton(
+                                        tooltip: 'Cancel request',
+                                        onPressed: () => _action(
+                                            () => vm.removeConnection(c),
+                                            'Invitation cancelled'),
+                                        icon:
+                                            const ReferenceIcon('x', size: 15))
+                                  ])))
+                      ],
+                      if (uid.isNotEmpty) _EmailInvitations(uid: uid),
+                      const SectionHeader('Teams'),
+                      OrgSectionCard(
+                        children: [
+                          OrgNavTile(
+                            leading: const ReferenceIcon('people'),
+                            title: 'Organizations',
+                            subtitle: 'Team channels, rooms, notes and tasks',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const OrganizationWorkspacesPage(),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ]));
+                    ]))));
   }
 }
 
@@ -413,13 +439,13 @@ class _EmailInvitationsState extends State<_EmailInvitations> {
             Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: SurfacePanel(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     child: Row(children: [
                       const ReferenceIcon('mail', size: 18),
                       const SizedBox(width: 12),
                       Expanded(
                           child: Text(d['email'] as String? ?? '',
-                              style: const TextStyle(fontSize: 13),
+                              style: Theme.of(context).textTheme.bodyMedium,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis)),
                       TextButton(
@@ -436,8 +462,10 @@ class _EmailInvitationsState extends State<_EmailInvitations> {
                               }
                             }
                           },
-                          child: const Text('Resend',
-                              style: TextStyle(fontSize: 12))),
+                          style: TextButton.styleFrom(
+                              textStyle:
+                                  Theme.of(context).textTheme.labelSmall),
+                          child: const Text('Resend')),
                       IconButton(
                           tooltip: 'Cancel invitation',
                           onPressed: () async {

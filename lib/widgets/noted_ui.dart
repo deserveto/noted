@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/media_url_resolver.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import 'reference_icon.dart';
 export '../utils/pluralize.dart';
@@ -66,7 +67,7 @@ class NotedBrand extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(fontSize: 17, letterSpacing: -.3)),
+                ?.copyWith(letterSpacing: -.3)),
       ]);
 }
 
@@ -84,15 +85,21 @@ class NotedAvatar extends StatelessWidget {
   final Color? color;
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final hash = uid.codeUnits.fold<int>(0, (a, b) => a * 31 + b).abs();
     final fill = color ??
         (uid.isEmpty
             ? AppColors.secondary
-            : AppColors.noteColors[[4, 0, 2, 5][hash % 4]]);
+            : AppColors.noteColorFor(brightness, [4, 0, 2, 5][hash % 4]));
+    // Yellow is identical in both themes, so its ink stays dark.
+    final ink = fill == AppColors.secondary || brightness == Brightness.light
+        ? AppColors.text
+        : AppColors.darkText;
     final rawPhoto = photoUrl?.trim() ?? '';
     Widget avatarChild;
+    Widget letters() => _letters(ink);
     if (rawPhoto.isEmpty) {
-      avatarChild = _letters();
+      avatarChild = letters();
     } else {
       final immediate = MediaUrlResolver.peekResolved(
         rawPhoto,
@@ -102,7 +109,7 @@ class NotedAvatar extends StatelessWidget {
         avatarChild = Image.network(
           immediate,
           fit: BoxFit.cover,
-          errorBuilder: (_, error, stack) => _letters(),
+          errorBuilder: (_, error, stack) => letters(),
         );
       } else {
         avatarChild = FutureBuilder<String?>(
@@ -112,11 +119,11 @@ class NotedAvatar extends StatelessWidget {
           ),
           builder: (context, snapshot) {
             final resolved = snapshot.data;
-            if (resolved == null || resolved.isEmpty) return _letters();
+            if (resolved == null || resolved.isEmpty) return letters();
             return Image.network(
               resolved,
               fit: BoxFit.cover,
-              errorBuilder: (_, error, stack) => _letters(),
+              errorBuilder: (_, error, stack) => letters(),
             );
           },
         );
@@ -133,12 +140,10 @@ class NotedAvatar extends StatelessWidget {
             child: avatarChild));
   }
 
-  Widget _letters() => Center(
+  Widget _letters(Color ink) => Center(
       child: Text(initials(name).isEmpty ? '?' : initials(name),
           style: TextStyle(
-              fontSize: size * .36,
-              fontWeight: FontWeight.w600,
-              color: AppColors.text)));
+              fontSize: size * .36, fontWeight: FontWeight.w600, color: ink)));
 }
 
 class PageHeading extends StatelessWidget {
@@ -152,8 +157,7 @@ class PageHeading extends StatelessWidget {
           Text(metadata!,
               style: Theme.of(context)
                   .textTheme
-                  .bodySmall
-                  ?.copyWith(fontSize: 13)),
+                  .bodySmall),
           const SizedBox(height: 4)
         ],
         Text(title, style: Theme.of(context).textTheme.headlineMedium),
@@ -170,8 +174,8 @@ class SectionHeader extends StatelessWidget {
     final titleWidget = Text(title,
         style: Theme.of(context)
             .textTheme
-            .titleMedium
-            ?.copyWith(fontSize: 18, letterSpacing: -.2));
+            .titleLarge
+            ?.copyWith(letterSpacing: -.2));
     return Padding(
         padding: const EdgeInsets.only(top: 28, bottom: 12),
         child: action == null
@@ -181,7 +185,7 @@ class SectionHeader extends StatelessWidget {
                     MediaQuery.textScalerOf(context).scale(1) > 1.3;
                 final button = TextButton(
                     onPressed: onAction,
-                    child: Text(action!, style: const TextStyle(fontSize: 13)));
+                    child: Text(action!));
                 if (narrow) {
                   return SizedBox(
                       width: double.infinity,
@@ -207,7 +211,7 @@ class SurfacePanel extends StatelessWidget {
   const SurfacePanel(
       {super.key,
       required this.child,
-      this.padding = const EdgeInsets.all(16),
+      this.padding = const EdgeInsets.all(AppSpacing.lg),
       this.color});
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -217,7 +221,7 @@ class SurfacePanel extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
           color: color ?? Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: AppRadii.surfaceAll,
           border: Border.all(color: Theme.of(context).dividerColor)),
       child: child);
 }
@@ -232,10 +236,10 @@ class LiveBadge extends StatelessWidget {
             size: 13, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 4),
         Text(label,
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: Theme.of(context).colorScheme.primary))
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: Theme.of(context).colorScheme.primary))
       ]);
 }
 
@@ -274,16 +278,17 @@ class InlineError extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
       liveRegion: true,
       child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.error.withValues(alpha: .04),
-              borderRadius: BorderRadius.circular(12)),
+              borderRadius: BorderRadius.circular(AppRadii.iconButton)),
           child: Row(children: [
             Expanded(
                 child: Text(message,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 13))),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: Theme.of(context).colorScheme.error))),
             if (onRetry != null)
               TextButton(onPressed: onRetry, child: const Text('Retry'))
           ])));
@@ -312,6 +317,98 @@ Future<T?> notedSheet<T>(BuildContext context,
                             .clamp(0.0, double.infinity),
                         child: builder(context))
                     : builder(context))));
+
+/// Asks before an action that cannot be undone. Resolves to `true` only when
+/// the person confirms. Prefer [notedUndoSnackBar] for reversible actions.
+Future<bool> notedConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Cancel',
+  bool destructive = false,
+}) async {
+  final scheme = Theme.of(context).colorScheme;
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          style: destructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                )
+              : null,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
+/// The app's single navigation/settings row: leading icon, title, optional
+/// subtitle, and a chevron when tappable. Set [danger] for destructive rows.
+class NotedListTile extends StatelessWidget {
+  const NotedListTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.danger = false,
+    this.enabled = true,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool danger;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListTile(
+      enabled: enabled,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minVerticalPadding: 10,
+      leading: leading,
+      title: Text(
+        title,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: danger ? scheme.error : scheme.onSurface,
+        ),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+      trailing: trailing ??
+          (onTap == null
+              ? null
+              : ReferenceIcon('next', size: 16, color: scheme.onSurfaceVariant)),
+      onTap: onTap,
+    );
+  }
+}
 
 void notedSnackBar(BuildContext context, SnackBar snackBar) {
   final messenger = ScaffoldMessenger.of(context);
@@ -375,8 +472,8 @@ class _SkeletonShapes extends StatelessWidget {
                               color: Theme.of(context)
                                   .colorScheme
                                   .surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(16)),
-                          padding: const EdgeInsets.all(16),
+                              borderRadius: AppRadii.noteAll),
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

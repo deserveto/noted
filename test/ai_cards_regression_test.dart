@@ -4,22 +4,6 @@ import 'package:noted/widgets/ai_blocks.dart';
 import 'package:noted/repositories/ai_repository.dart';
 
 void main() {
-  test('flashcard decks preserve structured questions and answers', () {
-    expect(
-        extractFlashcards([
-          {'t': 'p', 'x': 'Introduction'},
-          {
-            't': 'cards',
-            'items': [
-              {'q': 'Question', 'a': 'Answer'},
-              {'q': '', 'a': 'Invalid'}
-            ]
-          }
-        ]),
-        [
-          {'q': 'Question', 'a': 'Answer'}
-        ]);
-  });
   test('saving action items preserves completion state', () {
     final markdown = blocksMarkdown([
       {
@@ -33,7 +17,7 @@ void main() {
     expect(markdown, contains('- [x] Finished'));
     expect(markdown, contains('- [ ] Pending'));
   });
-  testWidgets('service flashcards can be revealed and navigated',
+  testWidgets('legacy question and answer blocks render as plain pairs',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(
@@ -47,11 +31,8 @@ void main() {
       }
     ]))));
     expect(find.text('First question'), findsOneWidget);
-    await tester.tap(find.text('First question'));
-    await tester.pumpAndSettle();
     expect(find.text('First answer'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next card'));
-    await tester.pumpAndSettle();
-    expect(find.text('Second question'), findsOneWidget);
+    expect(find.text('Second answer'), findsOneWidget);
+    expect(find.byTooltip('Next card'), findsNothing);
   });
 }

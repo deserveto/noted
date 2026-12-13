@@ -1,11 +1,29 @@
 import 'package:flutter/material.dart';
+
+import '../services/theme_preference_store.dart';
 import 'settings_viewmodel.dart';
 
+/// Resolves the app's [ThemeMode].
+///
+/// Starts from the last theme applied on this device so a cold start paints
+/// the right mode immediately. Account settings replace it only once they are
+/// actually loaded; the transient defaults used while signing in or loading
+/// never flash the other theme.
 class ThemeViewModel extends ChangeNotifier {
-  ThemeMode _themeMode = ThemeMode.light;
+  ThemeViewModel({
+    String initialTheme = 'system',
+    ThemePreferenceStore store = const ThemePreferenceStore(),
+  })  : _store = store,
+        _theme = _normalize(initialTheme);
+
+  final ThemePreferenceStore _store;
   SettingsViewModel? _settings;
-  ThemeMode get themeMode => _themeMode;
-  bool get isDarkMode => _themeMode == ThemeMode.dark;
+  String _theme;
+
+  ThemeMode get themeMode => _modeFor(_theme);
+  bool get isDarkMode => themeMode == ThemeMode.dark;
+  String get theme => _theme;
+
   void bindSettings(SettingsViewModel settings) {
     if (identical(settings, _settings)) return;
     _settings?.removeListener(_sync);
@@ -15,30 +33,37 @@ class ThemeViewModel extends ChangeNotifier {
   }
 
   void _sync() {
-    final next = switch (_settings?.settings.theme) {
-      'dark' => ThemeMode.dark,
-      'system' => ThemeMode.system,
-      _ => ThemeMode.light
-    };
-    if (next == _themeMode) return;
-    _themeMode = next;
-    notifyListeners();
+    final settings = _settings;
+    if (settings == null || !settings.hasResolvedSettings) return;
+    _apply(settings.settings.theme);
   }
 
   void setTheme(String value) {
-    if (_settings != null) {
-      _settings!.update({'theme': value});
+    final settings = _settings;
+    if (settings != null && settings.hasResolvedSettings) {
+      settings.update({'theme': value});
     } else {
-      _themeMode = switch (value) {
-        'dark' => ThemeMode.dark,
-        'system' => ThemeMode.system,
-        _ => ThemeMode.light
-      };
-      notifyListeners();
+      _apply(value);
     }
   }
 
-  void setDarkMode(bool enabled) => setTheme(enabled ? 'dark' : 'light');
+  void _apply(String value) {
+    final next = _normalize(value);
+    if (next == _theme) return;
+    _theme = next;
+    notifyListeners();
+    _store.save(next);
+  }
+
+  static String _normalize(String? value) =>
+      ThemePreferenceStore.values.contains(value) ? value! : 'system';
+
+  static ThemeMode _modeFor(String theme) => switch (theme) {
+        'dark' => ThemeMode.dark,
+        'light' => ThemeMode.light,
+        _ => ThemeMode.system,
+      };
+
   @override
   void dispose() {
     _settings?.removeListener(_sync);

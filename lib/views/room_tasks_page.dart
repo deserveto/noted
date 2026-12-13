@@ -8,11 +8,13 @@ import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
+import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_task_editor.dart';
 import 'organization_task_page.dart';
 
@@ -29,12 +31,18 @@ class RoomTasksPage extends StatefulWidget {
     required this.organizationId,
     this.roomName,
     this.roomLabel,
+    this.breadcrumb,
   });
 
   final String roomId;
   final String organizationId;
   final String? roomName;
   final String? roomLabel;
+
+  /// Ancestor breadcrumb segments (organization, channel) shown above the
+  /// heading, each able to navigate back to that level. Falls back to a
+  /// plain, non-interactive [roomLabel] when not provided.
+  final List<OrgBreadcrumbSegment>? breadcrumb;
 
   @override
   State<RoomTasksPage> createState() => _RoomTasksPageState();
@@ -46,6 +54,8 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   late Future<_RoomTasksData> _snapshot;
   OrganizationTaskStatus? _status;
   bool _onlyMine = false;
+  bool _showArchived = false;
+  Future<List<OrganizationTask>>? _archivedFuture;
   Timer? _timer;
   OrganizationRealtimeSubscription? _realtime;
   int _loadGen = 0;
@@ -170,6 +180,37 @@ class _RoomTasksPageState extends State<RoomTasksPage>
     if (mounted) setState(_refresh);
   }
 
+  void _toggleArchived() {
+    setState(() {
+      _showArchived = !_showArchived;
+      if (_showArchived) {
+        _archivedFuture = _repository.listArchived(widget.roomId);
+      }
+    });
+  }
+
+  Future<void> _restore(OrganizationTask task) async {
+    if (_busy || !_repository.sameAccount) return;
+    setState(() => _busy = true);
+    try {
+      await _repository.restore(task.id);
+      if (mounted) notedToast(context, 'Task restored.');
+    } catch (error) {
+      if (mounted) {
+        notedToast(context,
+            friendlyError(error, fallback: "Couldn't restore this task."));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _refresh();
+          _archivedFuture = _repository.listArchived(widget.roomId);
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
@@ -181,7 +222,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_repository.sameAccount
             ? const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view tasks.'),
               )
             : FutureBuilder<_RoomTasksData>(
@@ -189,7 +230,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load tasks.',
                             onRetry: () => setState(_refresh)));
                   }
@@ -203,7 +244,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                   final role = data.role;
                   if (role == null) {
                     return const Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
                         title: 'Room unavailable',
                         message: 'This room is no longer available.',
@@ -223,12 +264,16 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                           onError: (Object _) {});
                     },
                     child: ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
-                        if (widget.roomLabel != null &&
+                        if (widget.breadcrumb != null &&
+                            widget.breadcrumb!.isNotEmpty)
+                          OrgBreadcrumb(widget.breadcrumb!)
+                        else if (widget.roomLabel != null &&
                             widget.roomLabel!.trim().isNotEmpty)
-                          OrgBreadcrumb([widget.roomLabel!]),
+                          OrgBreadcrumb(
+                              [(label: widget.roomLabel!, onTap: null)]),
                         PageHeading(
                           title: widget.roomName ?? 'Room tasks',
                           metadata: pluralize(visibleTasks.length, 'task'),
@@ -258,26 +303,26 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                         ],
                         const SizedBox(height: 16),
                         Wrap(spacing: 8, runSpacing: 8, children: [
-                          ChoiceChip(
-                              label: const Text('All statuses'),
+                          OrgFilterChip(
+                              label: 'All statuses',
                               selected: _status == null,
-                              onSelected: (_) => setState(() {
+                              onTap: () => setState(() {
                                     _status = null;
                                     _refresh();
                                   })),
                           for (final status in OrganizationTaskStatus.values)
-                            ChoiceChip(
-                                label: Text(status.label),
+                            OrgFilterChip(
+                                label: status.label,
                                 selected: _status == status,
-                                onSelected: (_) => setState(() {
+                                onTap: () => setState(() {
                                       _status = status;
                                       _refresh();
                                     })),
                           if (hasAssignedToMe || _onlyMine)
-                            FilterChip(
-                              label: const Text('Assigned to me'),
+                            OrgFilterChip(
+                              label: 'Assigned to me',
                               selected: _onlyMine,
-                              onSelected: (v) => setState(() => _onlyMine = v),
+                              onTap: () => setState(() => _onlyMine = !_onlyMine),
                             ),
                         ]),
                         const SizedBox(height: 16),
@@ -308,10 +353,10 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                             child: SurfacePanel(
                               padding: EdgeInsets.zero,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
+                                borderRadius: AppRadii.surfaceAll,
                                 onTap: () => _open(task),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(16),
+                                  padding: const EdgeInsets.all(AppSpacing.lg),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -400,8 +445,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                                 overflow: TextOverflow.ellipsis,
                                                 style: Theme.of(context)
                                                     .textTheme
-                                                    .bodySmall
-                                                    ?.copyWith(fontSize: 13),
+                                                    .bodySmall,
                                               ),
                                             ),
                                           ],
@@ -413,6 +457,52 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                               ),
                             ),
                           ),
+                        if (role == ScopeRole.manager) ...[
+                          SectionHeader(
+                            'Archived',
+                            action: _showArchived ? 'Hide' : 'Show',
+                            onAction: _toggleArchived,
+                          ),
+                          if (_showArchived)
+                            FutureBuilder<List<OrganizationTask>>(
+                              future: _archivedFuture,
+                              builder: (context, archivedSnapshot) {
+                                if (archivedSnapshot.hasError) {
+                                  return InlineError(
+                                      'Couldn’t load archived tasks.',
+                                      onRetry: _toggleArchived);
+                                }
+                                if (!archivedSnapshot.hasData) {
+                                  return const Center(
+                                      child: CircularProgressIndicator(
+                                    semanticsLabel: 'Loading archived tasks',
+                                  ));
+                                }
+                                final archived = archivedSnapshot.data!;
+                                if (archived.isEmpty) {
+                                  return const Padding(
+                                    padding: EdgeInsets.only(bottom: 8),
+                                    child: Text('No archived tasks.'),
+                                  );
+                                }
+                                return OrgSectionCard(
+                                  children: [
+                                    for (final task in archived)
+                                      OrgNavTile(
+                                        title: task.title,
+                                        subtitle: 'Archived',
+                                        trailing: TextButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _restore(task),
+                                          child: const Text('Restore'),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                        ],
                       ],
                     ),
                   );

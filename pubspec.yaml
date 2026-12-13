@@ -2,7 +2,7 @@ name: noted
 description: "A peaceful space for personal and business notes."
 publish_to: "none"
 
-version: 2.0.7+10
+version: 2.0.8+11
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -45,4 +45,11 @@ flutter:
   fonts:
     - family: DM Sans
       fonts:
-        - asset: assets/fonts/DMSans.ttf
+        - asset: assets/fonts/DMSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/DMSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/DMSans-Bold.ttf
+          weight: 700

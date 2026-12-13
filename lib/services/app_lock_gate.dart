@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import 'package:provider/provider.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -99,7 +100,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Image.asset('docs/Logo.png', height: 64),
+                                  Image.asset('docs/Logo.png',
+                                      height: 64, excludeFromSemantics: true),
                                   const SizedBox(height: 24),
                                   const ReferenceIcon('lock', size: 36),
                                   const SizedBox(height: 16),
@@ -114,8 +116,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                   if (_error != null)
                                     Padding(
                                         padding: const EdgeInsets.only(top: 12),
-                                        child: Text(_error!,
-                                            textAlign: TextAlign.center)),
+                                        child: InlineError(_error!)),
                                   const SizedBox(height: 24),
                                   FilledButton(
                                       onPressed:

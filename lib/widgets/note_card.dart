@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import '../utils/markdown_formatter.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -52,7 +53,7 @@ class _NoteCardState extends State<NoteCard> {
               ..scaleByDouble(_pressed ? .985 : 1, _pressed ? .985 : 1, 1, 1),
             child: Material(
               color: bg,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppRadii.noteAll,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                   onTap: widget.onTap,
@@ -75,15 +76,14 @@ class _NoteCardState extends State<NoteCard> {
                                       child: Text(note.category.toUpperCase(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: .88,
-                                              color: text.withValues(
-                                                  alpha: theme.brightness ==
-                                                          Brightness.dark
-                                                      ? .72
-                                                      : .78)))),
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                  letterSpacing: .88,
+                                                  color: text.withValues(
+                                                      alpha: theme.brightness ==
+                                                              Brightness.dark
+                                                          ? .72
+                                                          : .78)))),
                                   const SizedBox(height: 6),
                                   Padding(
                                       padding: const EdgeInsets.only(right: 16),
@@ -93,12 +93,13 @@ class _NoteCardState extends State<NoteCard> {
                                               : note.title,
                                           maxLines: widget.list ? 1 : 3,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                              fontSize: widget.list ? 15 : 16,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.25,
-                                              letterSpacing: -.16,
-                                              color: text))),
+                                          style: (widget.list
+                                                  ? theme.textTheme.titleSmall
+                                                  : theme.textTheme.titleMedium)
+                                              ?.copyWith(
+                                                  height: 1.25,
+                                                  letterSpacing: -.16,
+                                                  color: text))),
                                   const SizedBox(height: 6),
                                   Text(
                                       MarkdownFormatter.toPlainText(
@@ -116,24 +117,25 @@ class _NoteCardState extends State<NoteCard> {
                                                   ? 5
                                                   : 3,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          height: 1.5,
-                                          color: text.withValues(alpha: .74))),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                              color:
+                                                  text.withValues(alpha: .74))),
                                   const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
-                                        child: Text(
-                                            relativeTime(note.updatedAt),
+                                        child: Text(relativeTime(note.updatedAt),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                fontSize: 12,
-                                                color: text.withValues(
-                                                    alpha: theme.brightness ==
-                                                            Brightness.dark
-                                                        ? .72
-                                                        : .78)))),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                    color: text.withValues(
+                                                        alpha:
+                                                            theme.brightness ==
+                                                                    Brightness
+                                                                        .dark
+                                                                ? .72
+                                                                : .78)))),
                                     if (note.isLive)
                                       LiveAvatarStack(
                                           note: note, background: bg)
@@ -200,10 +202,21 @@ class NotesMasonry extends StatelessWidget {
 
 class LiveAvatarStack extends StatefulWidget {
   const LiveAvatarStack(
-      {super.key, required this.note, this.size = 20, this.background});
+      {super.key,
+      required this.note,
+      this.size = 20,
+      this.background,
+      this.noteRepository,
+      this.profileRepository});
   final NoteModel note;
   final double size;
   final Color? background;
+
+  /// Presence source; defaults to a [NoteRepository] when null.
+  final NoteRepository? noteRepository;
+
+  /// Collaborator profile source; defaults to a [ProfileRepository] when null.
+  final ProfileRepository? profileRepository;
   @override
   State<LiveAvatarStack> createState() => _LiveAvatarStackState();
 }
@@ -220,12 +233,15 @@ class _LiveAvatarStackState extends State<LiveAvatarStack> {
     });
   }
 
-  void _listen() =>
-      _stream = NoteRepository().watchPresence(widget.note.noteId);
+  void _listen() => _stream = (widget.noteRepository ?? NoteRepository())
+      .watchPresence(widget.note.noteId);
   @override
   void didUpdateWidget(covariant LiveAvatarStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.note.noteId != widget.note.noteId) _listen();
+    if (oldWidget.note.noteId != widget.note.noteId ||
+        oldWidget.noteRepository != widget.noteRepository) {
+      _listen();
+    }
   }
 
   @override
@@ -264,6 +280,7 @@ class _LiveAvatarStackState extends State<LiveAvatarStack> {
                       top: 0,
                       child: _MemberAvatar(
                           uid: ids[i],
+                          repository: widget.profileRepository,
                           size: widget.size,
                           online: online.contains(ids[i]),
                           background: widget.background ??
@@ -278,11 +295,13 @@ class _MemberAvatar extends StatefulWidget {
       {required this.uid,
       required this.size,
       required this.online,
-      required this.background});
+      required this.background,
+      this.repository});
   final String uid;
   final double size;
   final bool online;
   final Color background;
+  final ProfileRepository? repository;
   @override
   State<_MemberAvatar> createState() => _MemberAvatarState();
 }
@@ -295,11 +314,15 @@ class _MemberAvatarState extends State<_MemberAvatar> {
     _load();
   }
 
-  void _load() => _profile = ProfileRepository().load(widget.uid);
+  void _load() =>
+      _profile = (widget.repository ?? ProfileRepository()).load(widget.uid);
   @override
   void didUpdateWidget(covariant _MemberAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uid != widget.uid) _load();
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.repository != widget.repository) {
+      _load();
+    }
   }
 
   @override

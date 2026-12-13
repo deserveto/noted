@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/note_model.dart';
 import '../repositories/note_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
 import 'add_edit_note_page.dart';
 import 'welcome_page.dart';
@@ -40,7 +41,7 @@ class _NoteLinkPageState extends State<NoteLinkPage> {
             return Scaffold(
                 appBar: AppBar(title: const Text('Shared note')),
                 body: Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(AppSpacing.gutter),
                     child: InlineError(
                         'This note is unavailable. Ask its owner to add you as a member.',
                         onRetry: () => setState(() => _stream =
@@ -57,7 +58,7 @@ class _NoteLinkPageState extends State<NoteLinkPage> {
             return Scaffold(
                 appBar: AppBar(title: const Text('Shared note')),
                 body: const Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: EdgeInsets.all(AppSpacing.gutter),
                     child:
                         Text('This note has been moved to Recently deleted.')));
           }

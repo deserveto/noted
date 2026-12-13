@@ -10,7 +10,9 @@ import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
+import '../utils/app_tokens.dart';
 import 'organization_channel_progress_page.dart';
+import 'organization_workspaces_page.dart';
 import 'room_notes_page.dart';
 import 'room_tasks_page.dart';
 
@@ -40,6 +42,7 @@ class OrganizationHierarchyPage extends StatefulWidget {
 typedef _Hierarchy = ({
   String organizationName,
   String? channelName,
+  OrganizationRole? organizationRole,
   OrganizationScope? scope,
   ScopeRole? scopeRole,
   List<OrganizationScope> children,
@@ -135,6 +138,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     return (
       organizationName: orgName,
       channelName: resolvedChannelName,
+      organizationRole: role,
       scope: scope,
       scopeRole: scopeRole,
       children: active && _roomId == null
@@ -168,6 +172,11 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     if (!_sameAccount) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
+          settings: RouteSettings(
+            name: _isRoot
+                ? orgChannelRouteName(child.id)
+                : orgRoomRouteName(child.id),
+          ),
           builder: (_) => OrganizationHierarchyPage(
                 repository: _repo,
                 organizationId: _organizationId,
@@ -183,39 +192,47 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
   Future<void> _renameOrCreate([OrganizationScope? scope]) async {
     final isRoom = scope == null ? !_isRoot : _roomId != null;
     final kind = isRoom ? 'room' : 'channel';
+    final creating = scope == null;
     final form = GlobalKey<FormState>();
-    var name = scope?.name ?? '';
+    final controller = TextEditingController(text: scope?.name ?? '');
+    var valid = controller.text.trim().isNotEmpty;
     final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(scope == null ? 'New $kind' : 'Rename $kind'),
-        content: Form(
-          key: form,
-          child: TextFormField(
-            initialValue: name,
-            autofocus: true,
-            maxLength: 100,
-            decoration: InputDecoration(
-                labelText: isRoom ? 'Room name' : 'Channel name'),
-            onChanged: (value) => name = value,
-            validator: (value) => name.trim().isEmpty ? 'Enter a name.' : null,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: Text(creating ? 'New $kind' : 'Rename $kind'),
+          content: Form(
+            key: form,
+            child: OrgField(
+              controller: controller,
+              label: isRoom ? 'Room name' : 'Channel name',
+              autofocus: true,
+              maxLength: 100,
+              onChanged: (value) =>
+                  setState(() => valid = value.trim().isNotEmpty),
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
+            ),
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              onPressed: !valid
+                  ? null
+                  : () {
+                      if (form.currentState!.validate()) {
+                        Navigator.pop(context, controller.text.trim());
+                      }
+                    },
+              child: Text(creating ? 'Create' : 'Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, name.trim());
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
+    controller.dispose();
     if (!mounted || value == null) return;
     await _run(
         () => _repo.manageScope(
@@ -226,7 +243,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
               action: ScopeAction.save,
               name: value,
             ),
-        'Saved.');
+        creating ? '${isRoom ? 'Room' : 'Channel'} created.' : 'Saved.');
   }
 
   Future<void> _changeArchive(
@@ -234,33 +251,17 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     final isRoom = _roomId != null;
     final kind = isRoom ? 'room' : 'channel';
     final deleting = action == ScopeAction.delete;
-    final scheme = Theme.of(context).colorScheme;
     if (action != ScopeAction.restore) {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(deleting ? 'Delete $kind?' : 'Archive $kind?'),
-          content: Text(deleting
-              ? 'This permanently removes the archived $kind if it contains no shared content.'
-              : 'Members will lose access until a manager restores this $kind.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: deleting
-                  ? FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                    )
-                  : null,
-              child: Text(deleting ? 'Delete' : 'Archive'),
-            ),
-          ],
-        ),
+      final accepted = await notedConfirm(
+        context,
+        title: deleting ? 'Delete $kind?' : 'Archive $kind?',
+        message: deleting
+            ? 'This permanently removes the archived $kind if it contains no shared content.'
+            : 'Members will lose access until a manager restores this $kind.',
+        confirmLabel: deleting ? 'Delete' : 'Archive',
+        destructive: deleting,
       );
-      if (!mounted || accepted != true) return;
+      if (!mounted || !accepted) return;
     }
     await _run(() async {
       await _repo.manageScope(_organizationId,
@@ -306,26 +307,15 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
   }
 
   Future<void> _revokeInvitation(ScopeInvitation invitation) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Revoke invitation?'),
-        content: Text(
+    final confirmed = await notedConfirm(
+      context,
+      title: 'Revoke invitation?',
+      message:
           '${invitation.email} will no longer be able to accept this invitation.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Revoke',
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await _run(
       () => _repo.revokeInvitation(_organizationId, invitation.id),
       'Invitation revoked.',
@@ -377,7 +367,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           _roomId == null
               ? 'Organization owners and admins automatically manage every channel. Channel grants apply to all rooms inside it.'
               : 'Channel grants are inherited automatically here unless you set a direct room grant.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
       if (eligible.isEmpty)
@@ -393,6 +383,17 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         ),
     ];
   }
+
+  /// Owners and admins manage every channel and room automatically, so the
+  /// backend always reports their scope role as manager. Showing that raw
+  /// label next to the "Owner" pill they see at the organization level would
+  /// read as a contradiction, so an owner or admin sees their organization
+  /// role with "access inherited" instead of a bare "Manager".
+  String _effectiveRoleLabel(_Hierarchy data) => switch (data.organizationRole) {
+        OrganizationRole.owner => 'Owner · access inherited',
+        OrganizationRole.admin => 'Admin · access inherited',
+        _ => data.scopeRole?.label ?? '',
+      };
 
   Widget _memberGrant(OrganizationMember member, _Hierarchy data) {
     final direct = data.grants[member.userId];
@@ -457,8 +458,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           final manage = data?.manage == true && scope != null;
           return Scaffold(
             appBar: AppBar(
+              // Root shows the organization name here since the page body's
+              // own heading already says "Channels"; repeating "Channels"
+              // in both places would print the same title twice.
               title: Text(_isRoot
-                  ? 'Channels'
+                  ? (data?.organizationName.trim().isNotEmpty == true
+                      ? data!.organizationName
+                      : 'Channels')
                   : (_roomId == null ? 'Channel' : 'Room')),
               actions: [
                 if (manage)
@@ -511,7 +517,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   constraints: const BoxConstraints(maxWidth: 700),
                   child: !_sameAccount
                       ? const Padding(
-                          padding: EdgeInsets.all(24),
+                          padding: EdgeInsets.all(AppSpacing.gutter),
                           child: Text('Sign in to open this workspace.'),
                         )
                       : snapshot.connectionState != ConnectionState.done
@@ -521,14 +527,14 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                             ))
                           : snapshot.hasError
                               ? Padding(
-                                  padding: const EdgeInsets.all(24),
+                                  padding: const EdgeInsets.all(AppSpacing.gutter),
                                   child: InlineError(
                                       'Couldn’t load this workspace area.',
                                       onRetry: () => setState(_refresh)),
                                 )
                               : !(data?.available ?? false)
                                   ? const Padding(
-                                      padding: EdgeInsets.all(24),
+                                      padding: EdgeInsets.all(AppSpacing.gutter),
                                       child: EmptyState(
                                         title: 'Area unavailable',
                                         message:
@@ -543,12 +549,58 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         },
       );
 
+  /// The organization breadcrumb segment: pops to the organization's own
+  /// detail page if it is still on the stack, otherwise pushes it fresh
+  /// (for example when this page was reached through an Activity deep
+  /// link that never put the detail page on this stack).
+  OrgBreadcrumbSegment _organizationSegment(_Hierarchy data) => (
+        label: data.organizationName,
+        onTap: () => navigateToOrgLevel(
+          context,
+          routeName: orgOrganizationRouteName(_organizationId),
+          fallback: (_) => OrganizationWorkspacesPage(
+            repository: _repo,
+            organizationId: _organizationId,
+          ),
+        ),
+      );
+
+  /// The channel breadcrumb segment, shown only while viewing a room. See
+  /// [_organizationSegment] for the pop-or-push rule.
+  OrgBreadcrumbSegment _channelSegment(_Hierarchy data) {
+    final channelId = _channelId;
+    return (
+      label: data.channelName ?? '',
+      onTap: channelId == null
+          ? null
+          : () => navigateToOrgLevel(
+                context,
+                routeName: orgChannelRouteName(channelId),
+                fallback: (_) => OrganizationHierarchyPage(
+                  repository: _repo,
+                  organizationId: _organizationId,
+                  organizationName: data.organizationName,
+                  channelId: channelId,
+                  channelName: data.channelName,
+                ),
+              ),
+    );
+  }
+
   Widget _buildContent(_Hierarchy data) {
     final scope = data.scope;
-    final roomLabel = [
+    final ancestorNames = [
       if (data.organizationName.isNotEmpty) data.organizationName,
       if (data.channelName != null && data.channelName!.isNotEmpty)
         data.channelName!,
+    ];
+    final roomBreadcrumb = [
+      _organizationSegment(data),
+      if (data.channelName != null && data.channelName!.isNotEmpty)
+        _channelSegment(data),
+    ];
+    final roomLabel = [
+      ...ancestorNames,
       if (scope != null) scope.name,
     ].join(' / ');
     final activeChildren = data.children.where((c) => !c.archived).toList();
@@ -565,16 +617,16 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.gutter),
         children: [
           if (_isRoot) ...[
-            OrgBreadcrumb([data.organizationName]),
+            OrgBreadcrumb([_organizationSegment(data)]),
             const PageHeading(title: 'Channels'),
             const SizedBox(height: 16),
           ] else if (scope != null) ...[
             OrgBreadcrumb([
-              data.organizationName,
-              if (_roomId != null) data.channelName ?? '',
+              _organizationSegment(data),
+              if (_roomId != null) _channelSegment(data),
             ]),
             PageHeading(title: scope.name),
             if (data.scopeRole != null) ...[
@@ -584,17 +636,26 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  OrgRolePill(data.scopeRole!.label, accent: true),
+                  OrgRolePill(_effectiveRoleLabel(data), accent: true),
                   if (data.scopeRole == ScopeRole.viewer)
                     Text(
                       'View-only access',
                       style: Theme.of(context)
                           .textTheme
-                          .bodySmall
-                          ?.copyWith(fontSize: 13),
+                          .bodySmall,
                     ),
                 ],
               ),
+              if (!data.manage && !scope.archived) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _roomId == null
+                      ? 'Channel managers, and organization owners or admins, can invite members and set channel access.'
+                      : 'Room managers can invite members and set room access.',
+                  style:
+                      Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ],
             if (scope.archived) ...[
               const SizedBox(height: 14),
@@ -620,6 +681,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                               organizationId: _organizationId,
                               roomName: scope?.name,
                               roomLabel: roomLabel,
+                              breadcrumb: roomBreadcrumb,
                             )),
                   ),
                 ),
@@ -634,6 +696,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                               organizationId: _organizationId,
                               roomName: scope?.name,
                               roomLabel: roomLabel,
+                              breadcrumb: roomBreadcrumb,
                             )),
                   ),
                 ),
@@ -731,7 +794,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                           horizontal: 16, vertical: 4),
                       title: Text(invitation.email),
                       subtitle: Text(
-                          '${invitation.role.label} · ${invitation.status}'),
+                          '${invitation.role.label} · ${invitationStatusLabel(invitation.status)}'),
                       trailing: invitation.status == 'pending'
                           ? TextButton(
                               onPressed: _busy

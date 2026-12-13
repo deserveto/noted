@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/app_release.dart';
 import '../viewmodels/update_viewmodel.dart';
+import '../utils/app_tokens.dart';
+import '../widgets/noted_ui.dart';
 import '../widgets/update_dialog.dart';
 
 class UpdatesPage extends StatefulWidget {
@@ -52,7 +54,7 @@ class _UpdatesPageState extends State<UpdatesPage> {
                   child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 700),
                       child: ListView(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppSpacing.gutter),
                           children: [
                             Text(
                                 app == null
@@ -67,13 +69,17 @@ class _UpdatesPageState extends State<UpdatesPage> {
                                   child: CircularProgressIndicator(
                                       semanticsLabel: 'Checking for updates'))
                             else ...[
-                              Text(_error ??
-                                  (widget.history
-                                      ? (_releases.isEmpty
-                                          ? 'No published releases are available.'
-                                          : 'Published beta releases')
-                                      : vm.message ??
-                                          'Updates unavailable. Try again.')),
+                              if (_error != null)
+                                InlineError(_error!, onRetry: _load)
+                              else
+                                Semantics(
+                                    liveRegion: true,
+                                    child: Text(widget.history
+                                        ? (_releases.isEmpty
+                                            ? 'No published releases are available.'
+                                            : 'Published beta releases')
+                                        : vm.message ??
+                                            'Updates unavailable. Try again.')),
                               const SizedBox(height: 16),
                               if (!widget.history && vm.available != null) ...[
                                 ReleaseNotes(release: vm.available!),

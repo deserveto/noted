@@ -6,6 +6,7 @@ import '../models/note_model.dart';
 import '../models/workspace_model.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/workspace_repository.dart';
+import '../utils/error_messages.dart';
 
 enum LibraryFilter { all, favorites, live }
 
@@ -61,7 +62,7 @@ class NoteViewModel extends ChangeNotifier {
     } catch (error) {
       if (_boundUserId != uid || _isDisposed) return;
       _errorMessage =
-          'Couldn’t prepare shared notes. Check the connection and Supabase backend setup. $error';
+          friendlyError(error, fallback: 'Couldn’t prepare shared notes.');
       notifyListeners();
     }
   }
@@ -187,7 +188,8 @@ class NoteViewModel extends ChangeNotifier {
       },
       onError: (Object error) {
         if (_boundUserId != userId) return;
-        _errorMessage = error.toString();
+        _errorMessage =
+            friendlyError(error, fallback: 'Couldn’t load your notes.');
         _isLoading = false;
         notifyListeners();
       },
@@ -200,7 +202,8 @@ class NoteViewModel extends ChangeNotifier {
       },
       onError: (Object error) {
         if (_boundUserId != userId) return;
-        _errorMessage = error.toString();
+        _errorMessage =
+            friendlyError(error, fallback: 'Couldn’t load shared notes.');
         notifyListeners();
       },
     );
@@ -216,7 +219,8 @@ class NoteViewModel extends ChangeNotifier {
       onError: (Object error) {
         if (_boundUserId != userId) return;
         _workspaceStatus = WorkspaceLibraryStatus.unavailable;
-        _workspaceErrorMessage = error.toString();
+        _workspaceErrorMessage =
+            friendlyError(error, fallback: 'Couldn’t load workspaces.');
         notifyListeners();
       },
     );
@@ -416,7 +420,7 @@ class NoteViewModel extends ChangeNotifier {
     try {
       await action();
     } catch (error) {
-      _errorMessage = error.toString();
+      _errorMessage = friendlyError(error);
     }
     _isLoading = false;
     notifyListeners();

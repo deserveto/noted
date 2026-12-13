@@ -29,6 +29,7 @@ class ReferenceIcon extends StatelessWidget {
     'plus': '<path d="M12 5v14M5 12h14"/>',
     'back': '<path d="m15 5-7 7 7 7"/>',
     'next': '<path d="m9 5 7 7-7 7"/>',
+    'chevronDown': '<path d="m6 9 6 6 6-6"/>',
     'more':
         '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
     'bell':

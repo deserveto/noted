@@ -8,6 +8,7 @@ import '../views/add_edit_note_page.dart';
 import '../views/organization_hierarchy_page.dart';
 import '../views/organization_task_page.dart';
 import '../views/organization_workspaces_page.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../views/connections_page.dart';
@@ -189,7 +190,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
   Widget _activityContent() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 16, 16),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, 16, 16),
             child: Row(children: [
               Expanded(
                   child: Text('Activity',
@@ -205,7 +206,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load activity.',
                             onRetry: () => setState(() {
                                   _stream = _watch();
@@ -213,7 +214,8 @@ class _ActivitySheetState extends State<ActivitySheet> {
                   }
                   if (!snapshot.hasData) {
                     return const Padding(
-                        padding: EdgeInsets.all(24), child: NoteSkeleton());
+                        padding: EdgeInsets.all(AppSpacing.gutter),
+                        child: NoteSkeleton());
                   }
                   final docs = snapshot.data!;
                   final unreadIds = docs
@@ -236,7 +238,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
                   }
                   if (docs.isEmpty) {
                     return Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: EmptyState(
                             title: 'All caught up',
                             message: widget.organizationId == null
@@ -259,7 +261,11 @@ class _ActivitySheetState extends State<ActivitySheet> {
                     children: [
                       if (showFilter)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                          padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.sheetGutter,
+                              0,
+                              AppSpacing.sheetGutter,
+                              10),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: Wrap(
@@ -290,7 +296,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
                         ),
                       Expanded(
                         child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            padding: AppSpacing.sheet,
                             itemCount: filtered.length,
                             itemBuilder: (context, i) {
                               final data = filtered[i],
@@ -327,11 +333,13 @@ class _ActivitySheetState extends State<ActivitySheet> {
                                         ),
                                       Expanded(
                                         child: Text(title,
-                                            style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: unread
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w600)),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                    fontWeight: unread
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w600)),
                                       ),
                                     ],
                                   ),
@@ -349,8 +357,9 @@ class _ActivitySheetState extends State<ActivitySheet> {
                                                   .bodyMedium),
                                         if (body.isNotEmpty)
                                           Text(body,
-                                              style: const TextStyle(
-                                                  fontSize: 13)),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium),
                                         if (date != null)
                                           Text(relativeTime(date),
                                               style: Theme.of(context)

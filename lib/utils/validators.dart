@@ -1,7 +1,7 @@
 class Validators {
   static String? requiredText(String? value, String label) {
     if (value == null || value.trim().isEmpty) {
-      return '$label is required';
+      return '$label is required.';
     }
     return null;
   }
@@ -9,10 +9,10 @@ class Validators {
   static String? email(String? value) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) {
-      return 'Email is required';
+      return 'Enter your email address.';
     }
     if (!text.contains('@') || !text.contains('.')) {
-      return 'Enter a valid email';
+      return 'Enter a valid email address.';
     }
     return null;
   }
@@ -20,7 +20,7 @@ class Validators {
   static String? password(String? value) {
     final text = value ?? '';
     if (text.length < 6) {
-      return 'Password must be at least 6 characters';
+      return 'Password must be at least 6 characters.';
     }
     return null;
   }

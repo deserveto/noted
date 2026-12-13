@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import 'package:provider/provider.dart';
 
@@ -8,8 +9,9 @@ import '../repositories/note_repository.dart';
 import '../services/collaboration_service.dart';
 import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
+import '../views/connections_page.dart';
 import 'reference_icon.dart';
-import 'noted_ui.dart' show NotedAvatar, notedToast;
+import 'noted_ui.dart' show InlineError, NotedAvatar, notedConfirm, notedToast;
 
 class NoteShareSheet extends StatefulWidget {
   const NoteShareSheet(
@@ -80,15 +82,15 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
     final accepted = connections.acceptedConnections;
     return SafeArea(
         child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                       'Share “${widget.note.title.isEmpty ? 'Untitled' : widget.note.title}”',
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w600)),
+                      style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 16),
                   SizedBox(
                       width: double.infinity,
@@ -114,13 +116,27 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                       _live
                           ? 'Invite people into this exact note. Edits sync in real time. Conflicting edits are kept for review.'
                           : 'Each person receives their own independent copy. Their edits won’t change yours.',
-                      style: const TextStyle(fontSize: 13, height: 1.5)),
+                      style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: 12),
                   if (accepted.isEmpty)
-                    const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 20),
-                        child: Text(
-                            'Add and accept a connection before sharing notes.')),
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                  'Add and accept a connection before sharing notes.'),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                  onPressed: () {
+                                    final navigator = Navigator.of(context);
+                                    navigator.pop();
+                                    navigator.push(MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const ConnectionsPage()));
+                                  },
+                                  child: const Text('Go to Connections')),
+                            ])),
                   for (final c in accepted)
                     Builder(builder: (_) {
                       final id = c.otherUserId(uid);
@@ -189,9 +205,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                   if (_error != null)
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(_error!,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error))),
+                        child: InlineError(_error!)),
                   if (_live)
                     OutlinedButton.icon(
                       onPressed: _busy
@@ -228,9 +242,18 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                         child: TextButton(
                             onPressed: _busy
                                 ? null
-                                : () {
-                                    setState(_roles.clear);
-                                    _save();
+                                : () async {
+                                    final confirmed = await notedConfirm(
+                                        context,
+                                        title: 'Stop live sharing?',
+                                        message:
+                                            'Everyone collaborating on this note loses access right away. You can invite people again later.',
+                                        confirmLabel: 'Stop sharing',
+                                        destructive: true);
+                                    if (confirmed) {
+                                      setState(_roles.clear);
+                                      _save();
+                                    }
                                   },
                             child: Text('Stop live sharing',
                                 style: TextStyle(

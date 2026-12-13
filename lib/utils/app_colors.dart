@@ -6,6 +6,11 @@ class AppColors {
   static const controlOutline = Color(0xFF7A766E);
   static const darkControlOutline = Color(0xFF7E8680);
 
+  /// Input boundaries. At least 3:1 against background, surface and soft
+  /// fills in each theme (WCAG 1.4.11). [border] stays decorative.
+  static const fieldOutline = Color(0xFF8A867E);
+  static const darkFieldOutline = Color(0xFF767D76);
+
   static Color starFor(Brightness brightness) =>
       brightness == Brightness.dark ? darkStar : star;
   static const darkPrimary = Color(0xFF86B7A3);

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -162,29 +163,23 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        const Text(
+                        Text(
                           'Verify your email',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -.75,
-                          ),
+                          style: theme.textTheme.headlineMedium,
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'Enter the 6-digit code sent to ${widget.email}.',
-                          style: TextStyle(
-                            fontSize: 15,
+                          style: theme.textTheme.bodyLarge?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 32),
-                        const ExcludeSemantics(
+                        ExcludeSemantics(
                           child: Text(
                             'Verification code',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurface,
                             ),
                           ),
                         ),
@@ -297,7 +292,6 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
                                     : _cooldownSeconds > 0
                                         ? 'Resend code in ${_cooldownSeconds}s'
                                         : 'Resend code',
-                                style: const TextStyle(fontSize: 14),
                               ),
                             ),
                           ),
@@ -345,14 +339,12 @@ class _OtpDigitBox extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadii.controlAll,
         border: Border.all(color: borderColor, width: borderWidth),
       ),
       child: Text(
         digit,
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w600,
+        style: theme.textTheme.headlineSmall?.copyWith(
           color: theme.colorScheme.onSurface,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

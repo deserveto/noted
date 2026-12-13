@@ -111,6 +111,29 @@ class OrganizationTaskRepository {
     await _rpc('archive_organization_task', {'p_task_id': id});
   }
 
+  /// Lists archived tasks in a room. The room SELECT policy only exposes
+  /// active tasks (`archived_at IS NULL`), so this calls a manager-only RPC
+  /// that reads past that filter; a non-manager simply sees an empty list.
+  Future<List<OrganizationTask>> listArchived(String roomId) async {
+    _checkAccount();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .rpc<List<Map<String, dynamic>>>(
+                'list_archived_organization_tasks',
+                params: {'p_room_id': roomId})
+            .order('due_on', nullsFirst: false)
+            .order('id')
+            .range(start, end));
+    _checkAccount();
+    return rows.map(OrganizationTask.fromMap).toList();
+  }
+
+  /// Restores an archived task. Allowed for the same people who may
+  /// archive it: a room manager, or the member who created it.
+  Future<void> restore(String id) async {
+    await _rpc('restore_organization_task', {'p_task_id': id});
+  }
+
   Future<void> changeChecklist(
     String id,
     TaskChecklistAction action, {

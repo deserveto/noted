@@ -27,66 +27,93 @@ class RichFormattingToolbar extends StatelessWidget {
     focusNode.requestFocus();
   }
 
+  void _undo() {
+    controller.undo();
+    focusNode.requestFocus();
+  }
+
+  void _redo() {
+    controller.redo();
+    focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: controller,
       builder: (context, child) {
         final scheme = Theme.of(context).colorScheme;
+        final background = Theme.of(context).scaffoldBackgroundColor;
         final attrs = controller.getSelectionStyle().attributes;
-        Widget tool(String label, Widget icon, VoidCallback action,
-                {bool selected = false}) =>
-            IconButton(
-              tooltip: label,
-              isSelected: selected,
-              onPressed: action,
-              style: IconButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  backgroundColor:
-                      selected ? scheme.onSurface : Colors.transparent,
-                  foregroundColor: selected
-                      ? Theme.of(context).scaffoldBackgroundColor
-                      : scheme.onSurface),
-              icon: DefaultTextStyle.merge(
-                  style: TextStyle(
-                      color: selected
-                          ? Theme.of(context).scaffoldBackgroundColor
-                          : scheme.onSurface),
-                  child: icon),
-            );
+
+        Widget tool(String label, Widget icon, VoidCallback? action,
+            {bool selected = false}) {
+          final disabled = action == null;
+          final foreground = disabled
+              ? scheme.onSurface.withValues(alpha: .34)
+              : selected
+                  ? background
+                  : scheme.onSurface;
+          return IconButton(
+            tooltip: label,
+            isSelected: selected,
+            onPressed: action,
+            style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor:
+                    selected ? scheme.onSurface : Colors.transparent,
+                foregroundColor: foreground,
+                disabledForegroundColor: foreground),
+            icon: DefaultTextStyle.merge(
+                style: TextStyle(color: foreground), child: icon),
+          );
+        }
+
+        // A group stays on one line when it fits and wraps on very narrow
+        // screens instead of overflowing.
+        Widget group(List<Widget> tools) => Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center, children: tools);
+
+        Widget divider() => Container(
+            height: 24,
+            width: 1,
+            margin: const EdgeInsets.symmetric(horizontal: 1),
+            color: Theme.of(context).dividerColor);
+
+        // Two fixed groups: text (history and inline style) and block
+        // (lists, alignment, size). Phones show two rows, wide screens one.
         return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           decoration: BoxDecoration(
               color: scheme.surface,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: Theme.of(context).dividerColor)),
-          child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 0,
+            runSpacing: 2,
+            children: [
+              group([
                 tool('Close formatting', const ReferenceIcon('x', size: 18),
                     onClose),
-                Container(
-                    height: 24,
-                    width: 1,
-                    color: Theme.of(context).dividerColor),
-                tool('Highlight', const ReferenceIcon('marker', size: 19),
-                    () => _toggle(const q.BackgroundAttribute('#ffd66b')),
-                    selected: attrs['background']?.value == '#ffd66b'),
+                divider(),
+                tool('Undo', const ReferenceIcon('undo', size: 19),
+                    controller.hasUndo ? _undo : null),
                 tool(
-                    'Increase font size',
-                    const Text('A⁺',
-                        style: TextStyle(fontFamily: 'DM Sans', fontSize: 16)),
-                    () => _size(1)),
-                tool(
-                    'Decrease font size',
-                    const Text('A⁻',
-                        style: TextStyle(fontFamily: 'DM Sans', fontSize: 13)),
-                    () => _size(-1)),
+                    'Redo',
+                    Transform.flip(
+                        flipX: true,
+                        child: const ReferenceIcon('undo', size: 19)),
+                    controller.hasRedo ? _redo : null),
+                divider(),
                 tool(
                     'Bold',
                     const Text('B',
                         style: TextStyle(
                             fontFamily: 'DM Sans',
                             fontSize: 16,
-                            fontWeight: FontWeight.bold)),
+                            fontWeight: FontWeight.w700)),
                     () => _toggle(q.Attribute.bold),
                     selected: attrs['bold']?.value == true),
                 tool(
@@ -106,6 +133,8 @@ class RichFormattingToolbar extends StatelessWidget {
                             decoration: TextDecoration.underline)),
                     () => _toggle(q.Attribute.underline),
                     selected: attrs['underline']?.value == true),
+              ]),
+              group([
                 tool('Bullets', const ReferenceIcon('bullets', size: 19),
                     () => _toggle(q.Attribute.ul),
                     selected: attrs['list']?.value == 'bullet'),
@@ -118,7 +147,23 @@ class RichFormattingToolbar extends StatelessWidget {
                 tool('Align right', const ReferenceIcon('alignR', size: 19),
                     () => _toggle(q.Attribute.rightAlignment),
                     selected: attrs['align']?.value == 'right'),
-              ])),
+                divider(),
+                tool('Highlight', const ReferenceIcon('marker', size: 19),
+                    () => _toggle(const q.BackgroundAttribute('#ffd66b')),
+                    selected: attrs['background']?.value == '#ffd66b'),
+                tool(
+                    'Decrease font size',
+                    const Text('A⁻',
+                        style: TextStyle(fontFamily: 'DM Sans', fontSize: 13)),
+                    () => _size(-1)),
+                tool(
+                    'Increase font size',
+                    const Text('A⁺',
+                        style: TextStyle(fontFamily: 'DM Sans', fontSize: 16)),
+                    () => _size(1)),
+              ]),
+            ],
+          ),
         );
       });
 }

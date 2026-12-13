@@ -433,7 +433,7 @@ void main() {
         ..bindUser('user-a')
         ..syncPreferences(aiHistory: true, aiHistoryEpoch: 1);
 
-      final sendFuture = vm.send('Build study guide');
+      final sendFuture = vm.send('Draft a status update');
       final requestId = repo.asks.single.requestId;
 
       vm.syncPreferences(aiHistory: true, aiHistoryEpoch: 2);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -73,24 +74,31 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     final controller = TextEditingController(text: item?.name ?? '');
     final value = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-                title:
-                    Text(item == null ? 'New workspace' : 'Rename workspace'),
-                content: TextField(
-                    decoration:
-                        const InputDecoration(labelText: 'Workspace name'),
-                    controller: controller,
-                    autofocus: true,
-                    maxLength: 100),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () =>
-                          Navigator.pop(ctx, controller.text.trim()),
-                      child: const Text('Save'))
-                ]));
+        builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
+              final trimmed = controller.text.trim();
+              final showError = controller.text.isNotEmpty && trimmed.isEmpty;
+              return AlertDialog(
+                  title:
+                      Text(item == null ? 'New workspace' : 'Rename workspace'),
+                  content: TextField(
+                      decoration: InputDecoration(
+                          labelText: 'Workspace name',
+                          errorText: showError ? 'Name can’t be empty.' : null),
+                      controller: controller,
+                      autofocus: true,
+                      maxLength: 100,
+                      onChanged: (_) => setDialogState(() {})),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel')),
+                    FilledButton(
+                        onPressed: trimmed.isEmpty
+                            ? null
+                            : () => Navigator.pop(ctx, trimmed),
+                        child: const Text('Save'))
+                  ]);
+            }));
     controller.dispose();
     if (value == null || value.isEmpty) return;
     try {
@@ -136,13 +144,6 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Workspaces'), actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-                builder: (_) => const OrganizationWorkspacesPage()),
-          ),
-          child: const Text('Organizations'),
-        ),
         IconButton(
             tooltip: 'New workspace',
             onPressed: _edit,
@@ -156,7 +157,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                   builder: (ctx, snapshot) {
                     if (snapshot.hasError) {
                       return Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(AppSpacing.sheetGutter),
                           child: InlineError('Couldn’t load workspaces.',
                               onRetry: () => setState(_refresh)));
                     }
@@ -166,7 +167,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                               semanticsLabel: 'Loading workspaces'));
                     }
                     return ListView(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
                       children: [
                         const PageHeading(
                           title: 'Personal workspaces',
@@ -209,8 +210,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                             OrgNavTile(
                               leading: const ReferenceIcon('people'),
                               title: 'Organizations',
-                              subtitle:
-                                  'Collaborate in organization channels, rooms and tasks',
+                              subtitle: 'Team channels, rooms, notes and tasks',
                               onTap: () => Navigator.of(context).push<void>(
                                 MaterialPageRoute(
                                   builder: (_) =>

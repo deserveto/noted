@@ -47,14 +47,11 @@ class _CustomTextFieldState extends State<CustomTextField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final border = OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: theme.dividerColor));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ExcludeSemantics(
           child: Text(widget.label,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.onSurface))),
       const SizedBox(height: 6),
       Semantics(
           label: widget.label,
@@ -70,19 +67,9 @@ class _CustomTextFieldState extends State<CustomTextField> {
               autofillHints: widget.autofillHints,
               textInputAction: widget.textInputAction,
               onFieldSubmitted: widget.onFieldSubmitted,
-              style: const TextStyle(fontSize: 15),
+              style: theme.textTheme.bodyLarge,
               decoration: InputDecoration(
                   hintText: widget.hint,
-                  filled: true,
-                  fillColor: theme.colorScheme.surface,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  border: border,
-                  enabledBorder: border,
-                  focusedBorder: border.copyWith(
-                      borderSide: BorderSide(color: theme.colorScheme.primary)),
-                  errorBorder: border.copyWith(
-                      borderSide: BorderSide(color: theme.colorScheme.error)),
                   prefixIcon: widget.icon == null
                       ? null
                       : Icon(widget.icon, size: 20),

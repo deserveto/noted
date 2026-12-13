@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,6 +17,8 @@ import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/notes_page.dart';
 import 'package:noted/utils/app_theme.dart';
+
+import 'support/fonts.dart';
 
 const _uid = '11111111-1111-4111-8111-111111111111';
 
@@ -164,13 +165,7 @@ Widget _harness(NoteViewModel vm) => MultiProvider(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  setUpAll(() async {
-    for (final f in [
-      ('DM Sans', 'assets/fonts/DMSans.ttf'),
-    ]) {
-      await (FontLoader(f.$1)..addFont(rootBundle.load(f.$2))).load();
-    }
-  });
+  setUpAll(loadNotedFonts);
 
   // Render a bounded number of frames without advancing repository poll timers.
   Future<void> pumpLibrary(WidgetTester tester) async {

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +19,7 @@ import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/markdown_formatter.dart';
 
 import 'support/draft_attachment_cases.dart';
+import 'support/fonts.dart';
 
 class _Notes extends Fake implements NoteRepository {
   _Notes(this.note);
@@ -197,13 +197,7 @@ void main() {
     });
   }
 
-  setUpAll(() async {
-    for (final f in [
-      ('DM Sans', 'assets/fonts/DMSans.ttf'),
-    ]) {
-      await (FontLoader(f.$1)..addFont(rootBundle.load(f.$2))).load();
-    }
-  });
+  setUpAll(loadNotedFonts);
   testWidgets('selected text opens a contextual AI popup', (tester) async {
     final note = NoteModel.empty('owner')
         .copyWith(noteId: 'note', content: 'Selected passage here');
@@ -524,6 +518,75 @@ void main() {
     notes.dispose();
     settings.dispose();
   });
+  testWidgets(
+      'formatting toolbar tools are all reachable and hit-testable at 360dp',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final note = NoteModel.empty('owner')
+        .copyWith(noteId: 'note', content: 'Some text to format');
+    final repo = _Notes(note);
+    final auth = _Auth();
+    final notes = NoteViewModel(repo);
+    final settings = _Settings();
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+          ChangeNotifierProvider<NoteViewModel>.value(value: notes),
+          ChangeNotifierProvider<SettingsViewModel>.value(value: settings),
+        ],
+        child: MaterialApp(
+            theme: AppTheme.light,
+            localizationsDelegates: const [FlutterQuillLocalizations.delegate],
+            home: AddEditNotePage(note: note, repository: repo))));
+    await tester.pumpAndSettle();
+    final controller =
+        tester.widget<QuillEditor>(find.byType(QuillEditor)).controller;
+    controller.replaceText(
+        0, 0, 'x', const TextSelection.collapsed(offset: 1));
+    final editor = tester.widget<QuillEditor>(find.byType(QuillEditor));
+    editor.focusNode.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Formatting'));
+    await tester.pumpAndSettle();
+    const tools = [
+      'Close formatting',
+      'Undo',
+      'Redo',
+      'Bold',
+      'Italic',
+      'Underline',
+      'Bullets',
+      'Numbering',
+      'Align center',
+      'Align right',
+      'Highlight',
+      'Decrease font size',
+      'Increase font size',
+    ];
+    for (final tooltip in tools) {
+      final finder = find.byTooltip(tooltip).hitTestable();
+      expect(finder, findsOneWidget,
+          reason: 'missing or unreachable: $tooltip');
+      final rect = tester.getRect(finder);
+      expect(rect.width, greaterThanOrEqualTo(44),
+          reason: '$tooltip target too small');
+      expect(rect.height, greaterThanOrEqualTo(44),
+          reason: '$tooltip target too small');
+      expect(rect.right, lessThanOrEqualTo(360.5),
+          reason: '$tooltip clipped at 360dp');
+      expect(rect.left, greaterThanOrEqualTo(-0.5),
+          reason: '$tooltip clipped at 360dp');
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.dispose();
+    notes.dispose();
+    settings.dispose();
+  });
+
   for (final width in [360.0, 390.0, 430.0]) {
     for (final dark in [false, true]) {
       testWidgets('rich editor at $width ${dark ? 'dark' : 'light'}',

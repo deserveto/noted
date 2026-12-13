@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -21,6 +22,7 @@ import 'views/settings_page.dart';
 import 'views/sign_in_page.dart';
 import 'views/sign_up_page.dart';
 import 'views/welcome_page.dart';
+import 'widgets/organization_ui.dart' show OrgRouteTracker;
 
 class NotedApp extends StatefulWidget {
   const NotedApp({super.key});
@@ -88,7 +90,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'Noted',
       navigatorKey: _navigator,
-      navigatorObservers: [_updateNavigation],
+      navigatorObservers: [_updateNavigation, OrgRouteTracker.instance],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -103,7 +105,9 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
       supportedLocales: FlutterQuillLocalizations.supportedLocales,
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: AppTheme.systemOverlayFor(Theme.of(context).brightness),
+            child: MediaQuery(
             data: media.copyWith(
                 disableAnimations:
                     media.disableAnimations || settings.reduceMotion),
@@ -116,7 +120,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
                     recovering: auth.isPasswordRecovery || _recoveryOpen,
                     navigation: _updateNavigation,
                     navigatorKey: _navigator,
-                    child: child!)));
+                    child: child!))));
       },
       onGenerateRoute: (settings) {
         final rawRoute = settings.name ?? '';

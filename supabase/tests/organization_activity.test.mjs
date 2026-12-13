@@ -87,7 +87,7 @@ test('scheduled room activity email uses current authorization, verified email a
       async listPendingEmailNotifications(){return rows.filter(row=>!marked.includes(row.id));},
       async organizationActivityEmail(id){return id==='revoked'?null:id+'@verified.example';},
       async getRecipientContext(id){return {
-        email:'old@example.com',preferences:{nLive:id!=='muted'},timezoneOffsetMinutes:0,
+        email:'old@example.com',preferences:{nLive:id!=='muted',quietHours:false},timezoneOffsetMinutes:0,
       };},
       async markNotificationEmailDispatched(id){marked.push(id);},
       async listRecapCandidates(){return [];},

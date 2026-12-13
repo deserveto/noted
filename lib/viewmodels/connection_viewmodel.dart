@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../models/connection_model.dart';
 import '../models/user_model.dart';
 import '../repositories/connection_repository.dart';
+import '../utils/error_messages.dart';
 
 class ConnectionViewModel extends ChangeNotifier {
   ConnectionViewModel(this._repository);
@@ -134,7 +135,8 @@ class ConnectionViewModel extends ChangeNotifier {
       },
       onError: (Object error) {
         if (!isCurrent()) return;
-        _errorMessage = error.toString();
+        _errorMessage =
+            friendlyError(error, fallback: "Couldn't load your connections.");
         _errorFromRefresh = true;
         _isRefreshing = false;
         finish(false);
@@ -178,7 +180,8 @@ class ConnectionViewModel extends ChangeNotifier {
       return isCurrent();
     } catch (error) {
       if (!isCurrent()) return false;
-      _errorMessage = error.toString();
+      _errorMessage =
+          friendlyError(error, fallback: "Couldn't send the request.");
       _errorFromRefresh = false;
       _notifyListenersIfActive();
       return false;
@@ -265,7 +268,8 @@ class ConnectionViewModel extends ChangeNotifier {
       return true;
     } catch (error) {
       if (!isCurrent()) return false;
-      _errorMessage = error.toString();
+      _errorMessage =
+          friendlyError(error, fallback: "Couldn't update the connection.");
       _errorFromRefresh = false;
       _isActing = false;
       _notifyListenersIfActive();

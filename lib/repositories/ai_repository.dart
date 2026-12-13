@@ -242,11 +242,11 @@ class AiRepository {
 String detectIntent(String prompt) {
   final p = prompt.toLowerCase();
   for (final (pattern, intent) in <(String, String)>[
-    (r'flash ?card', 'flashcards'),
-    (r'study guide|revision|revise|exam prep', 'guide'),
     (r'summar|tl;?dr|ringkas|key points', 'summary'),
-    (r'question|quiz|test me|soal', 'questions'),
-    (r'action|to-?do|tasks?\b|open items|deadline', 'actions'),
+    (r'status update|draft an update|progress report|weekly update', 'update'),
+    (r'decision|trade-?off', 'decisions'),
+    (r'risk|blocker|open question', 'risks'),
+    (r'action|to-?do|tasks?\b|open items|deadline|owner', 'actions'),
     (r'related|similar|connect|link|terkait', 'related'),
     (r'organi[sz]e|group|tidy|clean up|structure', 'organize'),
     (
@@ -258,20 +258,6 @@ String detectIntent(String prompt) {
   }
   return 'ask';
 }
-
-List<Map<String, String>> extractFlashcards(List<dynamic> blocks) => [
-      for (final block in blocks.whereType<Map>())
-        if (block['t'] == 'cards')
-          for (final card
-              in ((block['items'] ?? block['cards']) as List? ?? const [])
-                  .whereType<Map>())
-            if ((card['q']?.toString().trim().isNotEmpty ?? false) &&
-                (card['a']?.toString().trim().isNotEmpty ?? false))
-              {
-                'q': card['q'].toString().trim(),
-                'a': card['a'].toString().trim()
-              }
-    ];
 
 String blocksMarkdown(List<dynamic> blocks) => blocks.whereType<Map>().map((b) {
       final t = b['t'];

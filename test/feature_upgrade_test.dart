@@ -13,7 +13,7 @@ void main() {
       ownerEmail: 'diaz@example.com',
       title: 'Data Structures',
       content: '**Stack** notes',
-      category: 'Lecture notes',
+      category: 'Meetings',
       isFavorite: false,
       sharedWithUserIds: const ['friend-1'],
       pendingSharedWithUserIds: const [],
