@@ -101,4 +101,37 @@ void main() {
     expect(find.text('Your notes are locked'), findsNothing);
     expect(calls, 1);
   });
+
+  testWidgets('a locked screen asks again after a quick background return',
+      (tester) async {
+    var calls = 0;
+    var authentication = Completer<bool>();
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>(create: (_) => LockAuth()),
+          ChangeNotifierProvider<SettingsViewModel>(
+              create: (_) => LockSettings())
+        ],
+        child: MaterialApp(
+            builder: (context, child) => AppLockGate(
+                authenticate: () {
+                  calls++;
+                  return authentication.future;
+                },
+                child: child!),
+            home: const Scaffold(body: Text('Home')))));
+    await tester.pump();
+    authentication.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Your notes are locked'), findsOneWidget);
+    expect(calls, 1);
+
+    authentication = Completer<bool>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, 2);
+    expect(find.text('Home'), findsNothing);
+  });
 }

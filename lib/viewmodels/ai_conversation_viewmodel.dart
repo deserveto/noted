@@ -285,7 +285,6 @@ class AiConversationViewModel extends ChangeNotifier {
 
     bool canOpen() =>
         _isCurrent(generation, accountGeneration) &&
-        _historyEnabled &&
         (isSelectionActive?.call() ?? true);
 
     try {

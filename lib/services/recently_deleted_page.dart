@@ -188,37 +188,41 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
             if (notes.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      onChanged: (value) => setState(() => _query = value),
-                      decoration: InputDecoration(
-                        labelText: 'Search recently deleted',
-                        isDense: true,
-                        prefixIcon: const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: ReferenceIcon('search', size: 18)),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                onPressed: () {
-                                  _search.clear();
-                                  setState(() => _query = '');
-                                },
-                                icon: const ReferenceIcon('x', size: 16)),
-                      ),
+                child: Column(children: [
+                  TextField(
+                    controller: _search,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      labelText: 'Search recently deleted',
+                      isDense: true,
+                      prefixIcon: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: ReferenceIcon('search', size: 18)),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                _search.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const ReferenceIcon('x', size: 16)),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed:
-                        _emptying ? null : () => _emptyTrash(repo, notes),
-                    style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error),
-                    child: Text(_emptying ? 'Emptying…' : 'Empty trash'),
-                  ),
+                  Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed:
+                            _emptying ? null : () => _emptyTrash(repo, filtered),
+                        style: TextButton.styleFrom(
+                            foregroundColor:
+                                Theme.of(context).colorScheme.error),
+                        child: Text(_emptying
+                            ? 'Emptying…'
+                            : query.isEmpty
+                                ? 'Empty trash'
+                                : 'Empty shown (${filtered.length})'),
+                      )),
                 ]),
               ),
             Expanded(

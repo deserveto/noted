@@ -322,12 +322,19 @@ class _HomeActivity extends StatefulWidget {
 }
 
 class _HomeActivityState extends State<_HomeActivity> {
+  Stream<List<Map<String, dynamic>>>? _stream;
+  String? _uid;
+
   @override
   Widget build(BuildContext context) {
     final uid = context.watch<AuthViewModel>().user?.uid ?? '';
     if (uid.isEmpty) return const SizedBox.shrink();
+    if (_uid != uid) {
+      _uid = uid;
+      _stream = ActivityRepository().watchNotifications(uid, limit: 3);
+    }
     return StreamBuilder<List<Map<String, dynamic>>>(
-        stream: ActivityRepository().watchNotifications(uid, limit: 3),
+        stream: _stream,
         builder: (context, snapshot) {
           if (snapshot.hasError) return const SizedBox.shrink();
           final docs = snapshot.data ?? const <Map<String, dynamic>>[];

@@ -28,6 +28,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog AS $$
     JOIN public.organization_channels c ON c.id = r.channel_id
     JOIN public.organizations o ON o.id = c.organization_id
    WHERE (t.assignee_id = auth.uid() OR t.created_by = auth.uid())
+     AND t.archived_at IS NULL
      AND public.organization_room_content_role(t.room_id) IS NOT NULL
    ORDER BY t.due_on NULLS LAST, t.updated_at DESC;
 $$;

@@ -101,19 +101,25 @@ class _NoteCardState extends State<NoteCard> {
                                                             : .78)))),
                                     if (workspace != null) ...[
                                       const SizedBox(width: 6),
-                                      Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                              color: text.withValues(alpha: .08),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                      AppRadii.pill)),
-                                          child: Text(workspace,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(color: text)))
+                                      Flexible(
+                                          child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                  color: text.withValues(
+                                                      alpha: .08),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          AppRadii.pill)),
+                                              child: Text(workspace,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(color: text))))
                                     ]
                                   ])),
                                   const SizedBox(height: 6),

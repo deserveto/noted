@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
 import '../models/workspace_model.dart';
-import '../repositories/note_repository.dart';
 import '../repositories/workspace_repository.dart';
 import '../services/recently_deleted_page.dart';
 import '../utils/app_tokens.dart';
@@ -33,7 +32,6 @@ class _NotesPageState extends State<NotesPage> {
   bool _list = false, _initialized = false;
   String _defaultView = '', _defaultSort = '';
   int? _lastObservedSearchRevision;
-  DateTime? _dateFilter;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -68,14 +66,14 @@ class _NotesPageState extends State<NotesPage> {
   void _clear() {
     _debounce?.cancel();
     context.read<NoteViewModel>().clearFilters();
-    setState(() => _dateFilter = null);
+    setState(() {});
   }
 
   Future<void> _pickDateFilter() async {
     final date = await showNotedCalendar(context, DateTime.now(),
         allowFilter: true);
     if (date == null || !mounted) return;
-    setState(() => _dateFilter = date);
+    context.read<NoteViewModel>().updateDateFilter(date);
   }
 
   void _ask() {
@@ -131,15 +129,12 @@ class _NotesPageState extends State<NotesPage> {
         );
       }
     }
-    final results = vm.filteredNotes
-        .where((note) =>
-            _dateFilter == null || sameDay(note.createdAt, _dateFilter!))
-        .toList();
+    final results = vm.filteredNotes;
     final chips = _activeChips(vm);
-    if (_dateFilter != null) {
+    if (vm.dateFilter != null) {
       chips.add((
-        'Created ${DateFormat.MMMd().format(_dateFilter!)}',
-        () => setState(() => _dateFilter = null)
+        'Created ${DateFormat.MMMd().format(vm.dateFilter!)}',
+        () => vm.updateDateFilter(null)
       ));
     }
     final countLabel = chips.isNotEmpty
@@ -285,21 +280,7 @@ class _NotesPageState extends State<NotesPage> {
   }
 
   Future<void> _newNote() async {
-    final id = await createNote(context);
-    if (!mounted || id == null || id.isEmpty) return;
-    final note = await NoteRepository().getNoteById(id);
-    if (!mounted || note == null) return;
-    final vm = context.read<NoteViewModel>();
-    if (vm.matchesActiveFilters(note)) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: const Text('The new note is hidden by the current filters.'),
-      action: SnackBarAction(
-          label: 'Show new note',
-          onPressed: () {
-            vm.clearFilters();
-            openNote(context, note);
-          }),
-    ));
+    await createNote(context);
   }
 
   Widget _empty(BuildContext context, NoteViewModel vm) {
@@ -346,7 +327,7 @@ class _NotesPageState extends State<NotesPage> {
           onAction:
               vm.workspaceSelection.isAll ? null : vm.resetWorkspaceSelection);
     }
-    if (_search.text.isNotEmpty || vm.hasActiveFilters || _dateFilter != null) {
+    if (_search.text.isNotEmpty || vm.hasActiveFilters) {
       final hiding = [
         if (vm.libraryFilter == LibraryFilter.favorites) 'Favorites',
         if (vm.libraryFilter == LibraryFilter.live) 'Live',
@@ -354,8 +335,8 @@ class _NotesPageState extends State<NotesPage> {
           'category “${vm.selectedCategory}”',
         if (!vm.workspaceSelection.isAll)
           'workspace “${vm.workspaceSelectionLabel}”',
-        if (_dateFilter != null)
-          'date ${DateFormat.MMMd().format(_dateFilter!)}',
+        if (vm.dateFilter != null)
+          'date ${DateFormat.MMMd().format(vm.dateFilter!)}',
       ];
       return EmptyState(
           title: _search.text.isNotEmpty
@@ -364,8 +345,15 @@ class _NotesPageState extends State<NotesPage> {
           message: hiding.isEmpty
               ? 'Try another word.'
               : 'Filters hide results: ${hiding.join(', ')}.',
-          actionLabel: 'Clear filters',
-          onAction: _clear);
+          actionLabel:
+              _search.text.isEmpty ? 'Clear filters' : 'Clear search',
+          onAction: _search.text.isEmpty
+              ? _clear
+              : () {
+                  _search.clear();
+                  context.read<NoteViewModel>().updateSearch('');
+                  setState(() {});
+                });
     }
     return EmptyState(
         title: 'No notes here',
@@ -457,11 +445,10 @@ class _NotesPageState extends State<NotesPage> {
                       Expanded(
                           child: Text('Filters',
                               style: Theme.of(context).textTheme.titleLarge)),
-                      if (vm.hasActiveFilters || _dateFilter != null)
+                      if (vm.hasActiveFilters)
                         TextButton(
                             onPressed: () {
                               vm.clearFilters();
-                              setState(() => _dateFilter = null);
                             },
                             child: const Text('Clear filters'))
                     ]),

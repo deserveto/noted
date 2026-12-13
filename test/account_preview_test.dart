@@ -43,6 +43,10 @@ class _PreviewNotes extends ChangeNotifier implements NoteViewModel {
   @override
   String? workspaceNameFor(String noteId) => null;
   @override
+  DateTime? get dateFilter => null;
+  @override
+  void updateDateFilter(DateTime? value) {}
+  @override
   int workspaceNoteCount(String workspaceId) => 0;
   @override
   List<NoteModel> get notes => [

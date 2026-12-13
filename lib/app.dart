@@ -60,7 +60,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
     final uid = auth.user?.uid;
-    if (_authUid != null && _authUid != uid) {
+    if (uid != null && _authUid != uid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _authUid != uid) return;
         final navigator = _navigator.currentState;

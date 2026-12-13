@@ -51,6 +51,13 @@ class _MyTasksSectionState extends State<MyTasksSection> {
             return const SizedBox.shrink();
           }
           if (snapshot.hasError) {
+            final message = snapshot.error.toString();
+            if (message.contains('PGRST202') ||
+                message.contains('Could not find the function')) {
+              // An older backend without the cross-team task RPC simply has no
+              // task inbox yet; do not show a scary error for a missing feature.
+              return const SizedBox.shrink();
+            }
             return Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: InlineError('Couldn’t load your tasks.', onRetry: _retry));
@@ -62,8 +69,12 @@ class _MyTasksSectionState extends State<MyTasksSection> {
           final theme = Theme.of(context);
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SectionHeader(
-                tasks.length == 1 ? 'My tasks · 1 open' : 'My tasks · ${tasks.length} open',
-                action: tasks.length > widget.limit ? 'See all' : null,
+                tasks.length == 1
+                    ? 'My tasks · 1 open'
+                    : 'My tasks · ${tasks.length} open',
+                action: tasks.length > widget.limit && widget.onSeeAll != null
+                    ? 'See all'
+                    : null,
                 onAction: widget.onSeeAll),
             SurfacePanel(
                 padding: EdgeInsets.zero,

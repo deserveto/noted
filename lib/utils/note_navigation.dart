@@ -20,10 +20,11 @@ void openNote(BuildContext context, NoteModel note) {
           : AddEditNotePage(note: note)));
 }
 
-Future<String?> createNote(BuildContext context, {DateTime? date}) {
+Future<String?> createNote(BuildContext context, {DateTime? date}) async {
   final user = context.read<AuthViewModel>().user;
-  if (user == null) return Future<String?>.value(null);
+  if (user == null) return null;
   final s = context.read<SettingsViewModel>().settings;
+  final vm = context.read<NoteViewModel>();
   final now = DateTime.now();
   final created = date == null ||
           (date.year == now.year &&
@@ -36,11 +37,31 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) {
           .copyWith(
               category: s.defaultCat,
               color: s.defaultColor == 'auto'
-                  ? AppColors
-                      .colorKeys[context.read<NoteViewModel>().totalNotes % 6]
+                  ? AppColors.colorKeys[vm.totalNotes % 6]
                   : s.defaultColor,
               createdAt: created);
-  return Navigator.of(context).push<String>(MaterialPageRoute<String>(
+  final id = await Navigator.of(context).push<String>(MaterialPageRoute<String>(
       settings: const RouteSettings(name: '/notes/new'),
       builder: (_) => AddEditNotePage(note: note)));
+  if (!context.mounted || id == null || id.isEmpty) return id;
+  // A note saved under an active filter can otherwise disappear right away.
+  NoteModel? saved;
+  for (final candidate in vm.notes) {
+    if (candidate.noteId == id) {
+      saved = candidate;
+      break;
+    }
+  }
+  if (saved != null && !vm.matchesActiveFilters(saved)) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('The new note is hidden by the current filters.'),
+      action: SnackBarAction(
+          label: 'Show new note',
+          onPressed: () {
+            vm.clearFilters();
+            openNote(context, saved!);
+          }),
+    ));
+  }
+  return id;
 }

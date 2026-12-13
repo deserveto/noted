@@ -924,7 +924,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       final leave = await notedConfirm(context,
           title: 'Leave while this upload is running?',
           message:
-              'The upload stops and the attachment is not added to the note.',
+              'The attachment is not added to the note. The upload may finish in the background and is not attached.',
           confirmLabel: 'Leave',
           destructive: true);
       if (!leave || !mounted) return;
@@ -1105,7 +1105,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           return Semantics(
               liveRegion: true,
               button: rejected || queued,
-              excludeSemantics: rejected || queued,
+              excludeSemantics: true,
               label: rejected || queued
                   ? '$label. Open pending changes.'
                   : label,
@@ -1280,7 +1280,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
+    try {
+      await const OfflineNoteStore().removeOpsForNote(uid, note.noteId);
+    } catch (_) {
+      if (mounted) notedToast(context, 'Couldn’t discard these changes.');
+      return;
+    }
     if (!mounted) return;
     if (neverSaved) {
       Navigator.pop(context);
@@ -1362,22 +1367,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                       _save();
                     },
                     icon: const ReferenceIcon('check', size: 20)),
-              if (!_isRoom)
-                IconButton(
-                    tooltip: note.isFavorite
-                        ? 'Remove from favorites'
-                        : 'Add to favorites',
-                    onPressed: _toggleFavorite,
-                    icon: ReferenceIcon('star',
-                        filled: note.isFavorite,
-                        color: note.isFavorite
-                            ? AppColors.starFor(Theme.of(context).brightness)
-                            : null)),
-              if (!_isRoom)
-                IconButton(
-                    tooltip: 'Share',
-                    onPressed: note.isOwner(_uid) ? _share : null,
-                    icon: const ReferenceIcon('share')),
               PopupMenuButton<String>(
                   tooltip: 'More actions',
                   icon: const ReferenceIcon('more'),
@@ -1387,6 +1376,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                             value: 'focus',
                             child: Text(
                                 _focusMode ? 'Exit focus mode' : 'Focus mode')),
+                        if (!_isRoom)
+                          PopupMenuItem(
+                              value: 'favorite',
+                              child: Text(note.isFavorite
+                                  ? 'Remove from favorites'
+                                  : 'Add to favorites')),
+                        if (!_isRoom)
+                          PopupMenuItem(
+                              value: 'share',
+                              enabled: note.isOwner(_uid),
+                              child: const Text('Share')),
                         if (!_isRoom)
                           const PopupMenuItem(
                               value: 'duplicate', child: Text('Duplicate')),
@@ -1729,9 +1729,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   onMove: _editable
                                                       ? _startInlineImageMove
                                                       : null,
-                                                  onAction: _editable
-                                                      ? _inlineImageAction
-                                                      : null,
+                                                  onAction: _inlineImageAction,
                                                 )
                                               ],
                                               unknownEmbedBuilder:
@@ -2763,6 +2761,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       await Clipboard.setData(ClipboardData(
           text:
               '${_title.text}\n\n${MarkdownFormatter.toPlainText(_body.text)}'));
+      return;
+    }
+    if (action == 'favorite') {
+      await _toggleFavorite();
+      return;
+    }
+    if (action == 'share') {
+      await _share();
       return;
     }
     if (action == 'date') {

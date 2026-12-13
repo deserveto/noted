@@ -61,7 +61,7 @@ Tabs: Home, Notes, AI, Teams, Profile. AI can be disabled in Settings. Favorites
 
 Where things live: editors and settings are routes; multi-field forms (task editor, note editor) are routes; calendar, share, AI, recording, drawing and pick-one flows are sheets through `notedSheet`; dialogs hold at most a title, one or two fields or a confirmation.
 
-One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `NotesMasonry`, `CategoryChips`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
+One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `NotesMasonry`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
 
 Cards show category, title, plain-text preview, relative edit time, favorite star, workspace badge, and real collaborator avatars. The coloured edge on "Continue where you left off" is the note's own colour. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features, drawn from work (meetings, launches, reviews); card metadata starts with “Example”.
 

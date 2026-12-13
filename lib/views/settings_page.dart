@@ -237,13 +237,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 size: 16,
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 8),
-            Semantics(
-                header: true,
-                child: Text(title.toUpperCase(),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        letterSpacing: 1,
-                        color:
-                            Theme.of(context).colorScheme.onSurfaceVariant)))
+            Expanded(
+                child: Semantics(
+                    header: true,
+                    child: Text(title.toUpperCase(),
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                                letterSpacing: 1,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant))))
           ])),
       Container(
           clipBehavior: Clip.antiAlias,
@@ -270,6 +273,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final auth = context.watch<AuthViewModel>(),
         vm = context.watch<SettingsViewModel>();
     final s = vm.settings, user = auth.user;
+    final updates = context.watch<UpdateViewModel?>();
     final notes = context.watch<NoteViewModel>().notes;
     return Scaffold(
         appBar: AppBar(
@@ -741,8 +745,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   }))
                         ),
                         ('Version', _row('Version', null, value: _version)),
-                        if (context.watch<UpdateViewModel?>()
-                            case final updates?) ...[
+                        if (updates != null && updates.enabled) ...[
                           (
                             'Check for updates',
                             _row(
@@ -799,6 +802,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _removeDownloadedData() async {
     final uid = context.read<AuthViewModel>().user?.uid ?? '';
     if (uid.isEmpty) return;
+    await const OfflineNoteStore().loadOutbox(uid);
+    if (!mounted) return;
     if ((OfflineNoteStore.pendingWrites.value[uid] ?? 0) > 0) {
       _toast('Changes are waiting to sync. Upload them before removing data.');
       return;
@@ -821,6 +826,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _logOut() async {
     final auth = context.read<AuthViewModel>();
     final uid = auth.user?.uid ?? '';
+    if (uid.isNotEmpty) {
+      await const OfflineNoteStore().loadOutbox(uid);
+    }
+    if (!mounted) return;
     final pending = OfflineNoteStore.pendingWrites.value[uid] ?? 0;
     final remove = await showModalBottomSheet<bool>(
         context: context,

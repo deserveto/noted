@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/deserveto/noted/releases/tag/v2.0.0">Download for Android</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">What's new in 2.0.0</a> &nbsp;·&nbsp;
+  <a href="https://github.com/deserveto/noted/releases">Download for Android</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp;
   <a href="https://github.com/deserveto/noted/issues/new/choose">Report an issue</a>
 </p>
 

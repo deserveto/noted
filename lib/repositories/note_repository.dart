@@ -124,6 +124,8 @@ class NoteRepository implements NoteEditorStore {
   /// attempt one flush. Other notes' rejected writes stay parked.
   Future<void> retryRejectedOutbox(String userId, {String? noteId}) async {
     await _offlineStore.retryRejected(userId, noteId: noteId);
+    final active = _outboxFlushes[userId];
+    if (active != null) await active;
     await flushOfflineOutbox(userId);
   }
 

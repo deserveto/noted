@@ -402,6 +402,8 @@ class OfflineNoteStore {
             queuedAt: op.queuedAt,
             local: op.local!.copyWith(noteId: op.noteId),
             base: prev.base ?? prev.local,
+            state: prev.state,
+            lastError: prev.lastError,
           );
           await _writeOutbox(uid, current);
           return;
@@ -413,6 +415,8 @@ class OfflineNoteStore {
             queuedAt: op.queuedAt,
             local: op.local,
             base: prev.base ?? op.base,
+            state: prev.state,
+            lastError: prev.lastError,
           );
           await _writeOutbox(uid, current);
           return;
@@ -479,6 +483,7 @@ class OfflineNoteStore {
 
   Future<void> removeOpsForNote(String uid, String noteId) {
     if (uid.isEmpty) return Future<void>.value();
+    _bumpLibraryVersion(uid);
     return _mutate(uid, () async {
       final current = await loadOutbox(uid);
       await _writeOutbox(

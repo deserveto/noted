@@ -80,9 +80,9 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     } catch (_) {}
     if (!mounted) return;
     final controller = TextEditingController(text: item?.name ?? '');
-    String? nameError(String value) {
+    String? validate(String value) {
       final trimmed = value.trim();
-      if (trimmed.isEmpty) return 'Name can’t be empty.';
+      if (trimmed.isEmpty) return null;
       if (trimmed.toLowerCase() == 'default') return 'Default is reserved.';
       if (existing.any((workspace) =>
           workspace.id != item?.id &&
@@ -95,7 +95,8 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     final value = await showDialog<String>(
         context: context,
         builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
-              final error = nameError(controller.text);
+              final error = validate(controller.text);
+              final trimmed = controller.text.trim();
               return AlertDialog(
                   title:
                       Text(item == null ? 'New workspace' : 'Rename workspace'),
@@ -105,15 +106,16 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                       controller: controller,
                       autofocus: true,
                       maxLength: 100,
-                      onChanged: (_) => setDialogState(() {})),
+                      onChanged: (_) => setDialogState(() {}),
+                  ),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('Cancel')),
                     FilledButton(
-                        onPressed: error != null
+                        onPressed: trimmed.isEmpty || error != null
                             ? null
-                            : () => Navigator.pop(ctx, controller.text.trim()),
+                            : () => Navigator.pop(ctx, trimmed),
                         child: const Text('Save'))
                   ]);
             }));

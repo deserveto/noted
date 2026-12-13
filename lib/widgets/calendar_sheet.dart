@@ -101,7 +101,8 @@ class _CalendarSheetState extends State<CalendarSheet> {
       ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
     return Focus(
         onKeyEvent: _key,
-        child: Column(children: [
+        child: SingleChildScrollView(
+            child: Column(children: [
           Padding(
               padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, 12, 12),
               child: Row(children: [
@@ -296,7 +297,8 @@ class _CalendarSheetState extends State<CalendarSheet> {
                         foregroundColor: theme.colorScheme.onPrimary),
                     icon: const ReferenceIcon('plus', size: 18))
               ])),
-          Expanded(
+          SizedBox(
+              height: 280,
               child: dayNotes.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(AppSpacing.gutter),
@@ -339,6 +341,6 @@ class _CalendarSheetState extends State<CalendarSheet> {
                               openNote(context, n);
                             });
                       })),
-        ]));
+        ])));
   }
 }

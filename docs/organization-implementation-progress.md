@@ -48,7 +48,7 @@ See the architecture and permission documents for design decisions.
 ## Phase 4 checkpoint
 
 - Added room-owned notes with revision checks, category filters, and archive with Undo. The room repository feeds the existing rich editor without using the personal library, offline outbox, export, sharing, or AI entry points.
-- Notes retain their contents when contributor attribution is removed. Membership and parent archival gate each read, write, and upload. Room media lives in a private bucket with server-side signing capped at five minutes. Already-issued links remain valid until expiry. Scheduled maintenance removes detached or abandoned uploads after a 24-hour grace period.
+- Notes retain their contents when contributor attribution is removed. Membership and parent archival gate each read, write, and upload. Room media lives in a private bucket with server-side signing valid for one hour. Already-issued links remain valid until expiry. Scheduled maintenance removes detached or abandoned uploads after a 24-hour grace period.
 - The PGlite suite and Flutter repository test cover room isolation, revisions and retry-stable creation. The media Edge Function test covers authorization and the signing limit. The isolated Supabase Storage API accepted an authorized upload, rejected direct signing and uploads after revocation, and retained the shared asset when the contributor account was removed.
 - Validation passed with 344 Flutter tests, 153 backend tests, clean analysis and a Deno check of the media entry point.
 - Apply migration 20261211000005 and serve the organization-media function in the same isolated environment before testing the Flutter attachment route. Verify image, drawing and audio capture on a device. No production deployment was performed.

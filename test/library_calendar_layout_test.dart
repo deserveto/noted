@@ -23,6 +23,7 @@ class LayoutNotes extends ChangeNotifier implements NoteViewModel {
   LibraryFilter filter = LibraryFilter.all;
   NoteSort sorting = NoteSort.lastEdited;
   WorkspaceSelection workspace = WorkspaceSelection.all;
+  DateTime? date;
   @override
   final notes = [
     NoteModel.empty('fixture').copyWith(
@@ -166,6 +167,15 @@ class LayoutNotes extends ChangeNotifier implements NoteViewModel {
 
   @override
   String? workspaceNameFor(String noteId) => null;
+
+  @override
+  DateTime? get dateFilter => date;
+
+  @override
+  void updateDateFilter(DateTime? value) {
+    date = value;
+    notifyListeners();
+  }
 
   @override
   int workspaceNoteCount(String workspaceId) => 0;

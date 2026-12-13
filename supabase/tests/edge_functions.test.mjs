@@ -152,6 +152,7 @@ test('noted-ai enforces auth, OpenRouter 400 json_object fallback, source subset
 test('note-sharing copies private media independently and rolls back copied blobs on failure', async () => {
   const storageObjects = new Set([`users/${ALICE.uid}/notes/n_src/1_chart.png`, `users/${ALICE.uid}/notes/n_src/2_audio.m4a`]);
   let failOnSecondCopy = false;
+  const notifications = [];
 
   const storage = {
     from() {
@@ -238,7 +239,7 @@ test('note-sharing copies private media independently and rolls back copied blob
         ? { id: ALICE.uid, email: ALICE.email, name: 'Alice' }
         : { id: BOB.uid, email: BOB.email, name: 'Bob' };
     },
-    async insertNotification() { return 'notif_1'; },
+    async insertNotification(notification) { notifications.push(notification); return 'notif_1'; },
   };
 
   // 1. Failure on second attachment rolls back first copied object!
@@ -258,6 +259,7 @@ test('note-sharing copies private media independently and rolls back copied blob
   );
   assert.equal(okRes.status, 200);
   const { noteId: copyId } = await okRes.json();
+  assert.equal(notifications.find((n) => n.type === 'copy')?.noteId, 'n_src');
   const copyRow = notes.get(copyId);
   assert.equal(copyRow.user_id, BOB.uid);
   assert.equal(copyRow.is_favorite, false);

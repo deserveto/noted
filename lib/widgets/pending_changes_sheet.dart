@@ -108,6 +108,8 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
     final copy = source.copyWith(
       noteId: '',
       userId: widget.uid,
+      sourceOwnerId: '',
+      sourceNoteId: '',
       title: title.isEmpty
           ? 'Untitled copy'
           : '${title.length > 980 ? title.substring(0, 980) : title} (copy)',
@@ -122,11 +124,14 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
   }
 
   Future<void> _discard(String noteId) async {
+    final neverSaved = (_groups[noteId] ?? const [])
+        .any((op) => op.kind == PendingNoteOpKind.create);
     final confirmed = await notedConfirm(context,
-        title: 'Discard these changes?',
-        message:
-            'The queued upload is removed. A queued deletion keeps the note in your library.',
-        confirmLabel: 'Discard',
+        title: neverSaved ? 'Discard this new note?' : 'Discard these changes?',
+        message: neverSaved
+            ? 'This note was never uploaded. Discarding removes it from this device.'
+            : 'The queued upload is removed. A queued deletion keeps the note in your library.',
+        confirmLabel: neverSaved ? 'Discard note' : 'Discard',
         destructive: true);
     if (!confirmed || !mounted) return;
     await _run(
