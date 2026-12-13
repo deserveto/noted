@@ -49,7 +49,7 @@ Use Theme text roles, not raw sizes:
 | labelMedium | 12 / 600 / +0.6 | Short uppercase labels (category, settings groups) |
 | labelSmall | 12 / 500 | Navigation and chip labels |
 
-Functional text is never below 12px. Editor body uses the user's 14–20px preference with line height 1.7; H1 28, H2 23, H3 19, all 600; quotes keep 1.7.
+Functional text is never below 12px; the one exception is the 11px bottom navigation labels, which always sit under an icon. Editor body uses the user's 14–20px preference with line height 1.7; H1 28, H2 23, H3 19, all 600; quotes keep 1.7.
 
 Use `lib/utils/app_tokens.dart`: `AppSpacing` (gutter 24, sheet gutter 20, `fabClearance`, `maxContentWidth` 700), `AppRadii` (icon button 12, control and note 16, surface 18, dialog 20, sheet top 28), `AppMotion`. Pills are fully rounded. Targets are 44px minimum. The shell FAB is 56px with radius 18px, and scrolling content under it ends with `AppSpacing.fabClearance`.
 

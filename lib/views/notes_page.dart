@@ -306,9 +306,9 @@ class _NotesPageState extends State<NotesPage> {
                   selectedCategory: vm.selectedCategory,
                   onSelected: vm.updateCategory),
               const SizedBox(height: 12),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
                 Padding(
-                    padding: const EdgeInsets.only(top: 12, right: 8),
+                    padding: const EdgeInsets.only(right: 8),
                     child: Semantics(
                         liveRegion: true,
                         child: Text(pluralize(results.length, 'note'),

@@ -378,7 +378,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                   ])))
                       ],
                       if (uid.isNotEmpty) _EmailInvitations(uid: uid),
-                      const SectionHeader('Organizations'),
+                      const SectionHeader('Teams'),
                       OrgSectionCard(
                         children: [
                           OrgNavTile(

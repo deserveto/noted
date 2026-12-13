@@ -59,7 +59,9 @@ class RichFormattingToolbar extends StatelessWidget {
             onPressed: action,
             style: IconButton.styleFrom(
                 minimumSize: const Size(44, 44),
-                backgroundColor: selected ? scheme.onSurface : Colors.transparent,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor:
+                    selected ? scheme.onSurface : Colors.transparent,
                 foregroundColor: foreground,
                 disabledForegroundColor: foreground),
             icon: DefaultTextStyle.merge(
@@ -67,8 +69,10 @@ class RichFormattingToolbar extends StatelessWidget {
           );
         }
 
-        Widget group(List<Widget> tools) =>
-            Row(mainAxisSize: MainAxisSize.min, children: tools);
+        // A group stays on one line when it fits and wraps on very narrow
+        // screens instead of overflowing.
+        Widget group(List<Widget> tools) => Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center, children: tools);
 
         Widget divider() => Container(
             height: 24,
@@ -76,10 +80,10 @@ class RichFormattingToolbar extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 1),
             color: Theme.of(context).dividerColor);
 
-        // Grouped so no single group can overflow a 360dp screen: close and
-        // history, then inline style, then lists/align, then size/highlight.
+        // Two fixed groups: text (history and inline style) and block
+        // (lists, alignment, size). Phones show two rows, wide screens one.
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
           decoration: BoxDecoration(
               color: scheme.surface,
               borderRadius: BorderRadius.circular(28),
@@ -93,26 +97,23 @@ class RichFormattingToolbar extends StatelessWidget {
               group([
                 tool('Close formatting', const ReferenceIcon('x', size: 18),
                     onClose),
-              ]),
-              divider(),
-              group([
+                divider(),
                 tool('Undo', const ReferenceIcon('undo', size: 19),
                     controller.hasUndo ? _undo : null),
                 tool(
                     'Redo',
                     Transform.flip(
-                        flipX: true, child: const ReferenceIcon('undo', size: 19)),
+                        flipX: true,
+                        child: const ReferenceIcon('undo', size: 19)),
                     controller.hasRedo ? _redo : null),
-              ]),
-              divider(),
-              group([
+                divider(),
                 tool(
                     'Bold',
                     const Text('B',
                         style: TextStyle(
                             fontFamily: 'DM Sans',
                             fontSize: 16,
-                            fontWeight: FontWeight.bold)),
+                            fontWeight: FontWeight.w700)),
                     () => _toggle(q.Attribute.bold),
                     selected: attrs['bold']?.value == true),
                 tool(
@@ -133,7 +134,6 @@ class RichFormattingToolbar extends StatelessWidget {
                     () => _toggle(q.Attribute.underline),
                     selected: attrs['underline']?.value == true),
               ]),
-              divider(),
               group([
                 tool('Bullets', const ReferenceIcon('bullets', size: 19),
                     () => _toggle(q.Attribute.ul),
@@ -147,9 +147,7 @@ class RichFormattingToolbar extends StatelessWidget {
                 tool('Align right', const ReferenceIcon('alignR', size: 19),
                     () => _toggle(q.Attribute.rightAlignment),
                     selected: attrs['align']?.value == 'right'),
-              ]),
-              divider(),
-              group([
+                divider(),
                 tool('Highlight', const ReferenceIcon('marker', size: 19),
                     () => _toggle(const q.BackgroundAttribute('#ffd66b')),
                     selected: attrs['background']?.value == '#ffd66b'),

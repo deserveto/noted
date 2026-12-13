@@ -157,19 +157,19 @@ class AppTheme {
         segmentedButtonTheme: SegmentedButtonThemeData(
             style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
-          backgroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? surface : soft),
-          foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.disabled)
+          backgroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.selected) ? surface : soft),
+          foregroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.disabled)
                   ? muted
                   : s.contains(WidgetState.selected)
                       ? text
                       : muted),
-          iconColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? text : muted),
+          iconColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.selected) ? text : muted),
           side: WidgetStatePropertyAll(BorderSide(color: border)),
-          textStyle: WidgetStatePropertyAll(
-              tt.labelLarge?.copyWith(fontSize: 14)),
+          textStyle:
+              WidgetStatePropertyAll(tt.labelLarge?.copyWith(fontSize: 14)),
           shape: const WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
         )),
@@ -222,103 +222,37 @@ class AppTheme {
             elevation: 0,
             surfaceTintColor: Colors.transparent,
             indicatorColor: AppColors.noteColorFor(brightness, 2),
-            labelTextStyle: WidgetStateProperty.resolveWith((s) => tt.labelSmall
-                ?.copyWith(
-                    fontWeight: s.contains(WidgetState.selected)
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: s.contains(WidgetState.selected) ? text : muted))),
-        bottomSheetTheme: BottomSheetThemeData(
-            backgroundColor: bg,
-            surfaceTintColor: Colors.transparent,
-            showDragHandle: true,
-            dragHandleColor: controlOutline,
-            shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(AppRadii.sheetTop)))),
-        dialogTheme: DialogThemeData(
-            backgroundColor: surface,
-            surfaceTintColor: Colors.transparent,
-            titleTextStyle: tt.titleLarge,
-            contentTextStyle: tt.bodyMedium?.copyWith(color: muted),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.dialog))),
-        cardTheme: CardThemeData(
-            color: surface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            margin: EdgeInsets.zero,
-            shape: roundedSurface),
-        popupMenuTheme: PopupMenuThemeData(
-            color: surface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 3,
-            shadowColor: Colors.black.withValues(alpha: dark ? .5 : .12),
-            textStyle: tt.bodyMedium,
-            labelTextStyle: WidgetStatePropertyAll(tt.bodyMedium),
-            shape: RoundedRectangleBorder(
-                borderRadius: AppRadii.controlAll,
-                side: BorderSide(color: border))),
-        menuTheme: MenuThemeData(
-            style: MenuStyle(
-                backgroundColor: WidgetStatePropertyAll(surface),
-                surfaceTintColor:
-                    const WidgetStatePropertyAll(Colors.transparent),
-                shape: WidgetStatePropertyAll(RoundedRectangleBorder(
-                    borderRadius: AppRadii.controlAll,
-                    side: BorderSide(color: border))))),
-        listTileTheme: ListTileThemeData(
-            iconColor: muted,
-            textColor: text,
-            titleTextStyle: tt.bodyLarge,
-            subtitleTextStyle: tt.bodySmall?.copyWith(fontSize: 13),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            minLeadingWidth: 24),
-        tooltipTheme: TooltipThemeData(
-            decoration: BoxDecoration(
-                color: text, borderRadius: BorderRadius.circular(8)),
-            textStyle: tt.bodySmall?.copyWith(color: bg),
-            waitDuration: const Duration(milliseconds: 400)),
-        datePickerTheme: DatePickerThemeData(
-            backgroundColor: surface,
-            surfaceTintColor: Colors.transparent,
-            headerBackgroundColor: surface,
-            headerForegroundColor: text,
-            dividerColor: border,
-            todayBorder: BorderSide(color: sage),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.dialog))),
-        timePickerTheme: TimePickerThemeData(
-            backgroundColor: surface,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.dialog))),
+            // 11px is the one exception to the 12px floor: every label sits
+            // under an icon, and "Connections" must fit five tabs at 360dp.
+            labelTextStyle: WidgetStateProperty.resolveWith((s) => tt.labelSmall?.copyWith(
+                fontSize: 11,
+                fontVariations: const [FontVariation('opsz', 11)],
+                color: s.contains(WidgetState.selected) ? text : muted))),
+        bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent, showDragHandle: true, dragHandleColor: controlOutline, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheetTop)))),
+        dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, titleTextStyle: tt.titleLarge, contentTextStyle: tt.bodyMedium?.copyWith(color: muted), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
+        cardTheme: CardThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 0, margin: EdgeInsets.zero, shape: roundedSurface),
+        popupMenuTheme: PopupMenuThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 3, shadowColor: Colors.black.withValues(alpha: dark ? .5 : .12), textStyle: tt.bodyMedium, labelTextStyle: WidgetStatePropertyAll(tt.bodyMedium), shape: RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))),
+        menuTheme: MenuThemeData(style: MenuStyle(backgroundColor: WidgetStatePropertyAll(surface), surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent), shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))))),
+        listTileTheme: ListTileThemeData(iconColor: muted, textColor: text, titleTextStyle: tt.bodyLarge, subtitleTextStyle: tt.bodySmall?.copyWith(fontSize: 13), contentPadding: const EdgeInsets.symmetric(horizontal: 16), minLeadingWidth: 24),
+        tooltipTheme: TooltipThemeData(decoration: BoxDecoration(color: text, borderRadius: BorderRadius.circular(8)), textStyle: tt.bodySmall?.copyWith(color: bg), waitDuration: const Duration(milliseconds: 400)),
+        datePickerTheme: DatePickerThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, headerBackgroundColor: surface, headerForegroundColor: text, dividerColor: border, todayBorder: BorderSide(color: sage), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
+        timePickerTheme: TimePickerThemeData(backgroundColor: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
         dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
-        textSelectionTheme: TextSelectionThemeData(
-            cursorColor: sage,
-            selectionHandleColor: sage,
-            selectionColor: sage.withValues(alpha: .25)),
-        snackBarTheme: SnackBarThemeData(
-            backgroundColor: text,
-            behavior: SnackBarBehavior.floating,
-            actionTextColor: dark ? AppColors.primary : AppColors.darkPrimary,
-            contentTextStyle: tt.bodyMedium?.copyWith(color: bg),
-            shape: const RoundedRectangleBorder(
-                borderRadius: AppRadii.controlAll)),
+        textSelectionTheme: TextSelectionThemeData(cursorColor: sage, selectionHandleColor: sage, selectionColor: sage.withValues(alpha: .25)),
+        snackBarTheme: SnackBarThemeData(backgroundColor: text, behavior: SnackBarBehavior.floating, actionTextColor: dark ? AppColors.primary : AppColors.darkPrimary, contentTextStyle: tt.bodyMedium?.copyWith(color: bg), shape: const RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
         progressIndicatorTheme: ProgressIndicatorThemeData(color: sage),
         checkboxTheme: CheckboxThemeData(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-          side: WidgetStateBorderSide.resolveWith((states) => states
-                  .contains(WidgetState.selected)
-              ? BorderSide.none
-              : BorderSide(
-                  color: states.contains(WidgetState.disabled)
-                      ? border
-                      : controlOutline,
-                  width: 2)),
+          side: WidgetStateBorderSide.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: states.contains(WidgetState.disabled)
+                          ? border
+                          : controlOutline,
+                      width: 2)),
         ),
-        radioTheme: RadioThemeData(
-            fillColor: WidgetStateProperty.resolveWith((s) =>
-                s.contains(WidgetState.selected) ? sage : controlOutline)),
+        radioTheme: RadioThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? sage : controlOutline)),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.disabled)

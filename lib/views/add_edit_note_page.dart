@@ -984,7 +984,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   Border(left: BorderSide(color: scheme.primary, width: 3)))),
       paragraph: quill.DefaultTextBlockStyle(
           TextStyle(
-              fontFamily: 'DM Sans', fontSize: textSize, height: 1.7, color: scheme.onSurface),
+              fontFamily: 'DM Sans',
+              fontSize: textSize,
+              height: 1.7,
+              color: scheme.onSurface),
           const quill.HorizontalSpacing(0, 0),
           const quill.VerticalSpacing(0, 9),
           const quill.VerticalSpacing(0, 0),
@@ -1116,9 +1119,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   itemBuilder: (_) => [
                         PopupMenuItem(
                             value: 'focus',
-                            child: Text(_focusMode
-                                ? 'Exit focus mode'
-                                : 'Focus mode')),
+                            child: Text(
+                                _focusMode ? 'Exit focus mode' : 'Focus mode')),
                         if (!_isRoom)
                           const PopupMenuItem(
                               value: 'duplicate', child: Text('Duplicate')),
@@ -1282,53 +1284,49 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                 ActionChip(
                                                     label:
                                                         const Text('Workspace'),
-                                                    onPressed: note.noteId.isEmpty
-                                                        ? null
-                                                        : () async {
-                                                            final workspace =
-                                                                await pickWorkspace(
-                                                                    context,
-                                                                    noteId: note
-                                                                        .noteId);
-                                                            if (workspace ==
-                                                                null) {
-                                                              return;
-                                                            }
-                                                            try {
-                                                              await WorkspaceRepository()
-                                                                  .assign(
+                                                    onPressed:
+                                                        note.noteId.isEmpty
+                                                            ? null
+                                                            : () async {
+                                                                final workspace =
+                                                                    await pickWorkspace(
+                                                                        context,
+                                                                        noteId:
+                                                                            note.noteId);
+                                                                if (workspace ==
+                                                                    null) {
+                                                                  return;
+                                                                }
+                                                                try {
+                                                                  await WorkspaceRepository().assign(
                                                                       note.noteId,
                                                                       workspace);
-                                                              if (context
-                                                                  .mounted) {
-                                                                ScaffoldMessenger.of(
-                                                                        context)
-                                                                    .showSnackBar(
-                                                                        const SnackBar(
+                                                                  if (context
+                                                                      .mounted) {
+                                                                    ScaffoldMessenger.of(
+                                                                            context)
+                                                                        .showSnackBar(const SnackBar(
                                                                             content:
                                                                                 Text('Workspace updated')));
-                                                              }
-                                                            } catch (_) {
-                                                              if (context
-                                                                  .mounted) {
-                                                                ScaffoldMessenger.of(
-                                                                        context)
-                                                                    .showSnackBar(
-                                                                        const SnackBar(
+                                                                  }
+                                                                } catch (_) {
+                                                                  if (context
+                                                                      .mounted) {
+                                                                    ScaffoldMessenger.of(
+                                                                            context)
+                                                                        .showSnackBar(const SnackBar(
                                                                             content:
                                                                                 Text('Could not update workspace.')));
-                                                              }
-                                                            }
-                                                          }),
+                                                                  }
+                                                                }
+                                                              }),
                                               TextButton.icon(
-                                                  onPressed:
-                                                      _editable && !_isRoom
-                                                          ? _date
-                                                          : null,
+                                                  onPressed: _editable && !_isRoom
+                                                      ? _date
+                                                      : null,
                                                   style: TextButton.styleFrom(
                                                       padding:
-                                                          const EdgeInsets
-                                                              .symmetric(
+                                                          const EdgeInsets.symmetric(
                                                               horizontal: 8),
                                                       minimumSize:
                                                           const Size(0, 36)),
@@ -1342,24 +1340,23 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                               note.createdAt),
                                                       style: TextStyle(
                                                           fontSize: 12,
-                                                          color: scheme
-                                                              .onSurfaceVariant))),
+                                                          color: scheme.onSurfaceVariant))),
                                               if (settings.wordCount)
                                                 ValueListenableBuilder<
                                                     TextEditingValue>(
                                                   valueListenable: _body,
-                                                  builder:
-                                                      (context, value, _) {
-                                                    final words = MarkdownFormatter
-                                                            .toPlainText(
-                                                                value.text)
-                                                        .trim()
-                                                        .split(RegExp(r'\s+'))
-                                                        .where((w) =>
-                                                            w.isNotEmpty)
-                                                        .length;
-                                                    return Text(
-                                                        '$words words',
+                                                  builder: (context, value, _) {
+                                                    final words =
+                                                        MarkdownFormatter
+                                                                .toPlainText(
+                                                                    value.text)
+                                                            .trim()
+                                                            .split(
+                                                                RegExp(r'\s+'))
+                                                            .where((w) =>
+                                                                w.isNotEmpty)
+                                                            .length;
+                                                    return Text('$words words',
                                                         style: TextStyle(
                                                             fontSize: 12,
                                                             color: scheme
@@ -1515,19 +1512,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       ]..removeAt(removedAt);
                                                       _changeNote(note.copyWith(
                                                           attachments: items));
-                                                      notedUndoSnackBar(
-                                                          context,
+                                                      notedUndoSnackBar(context,
                                                           'Attachment removed',
                                                           onUndo: () {
                                                         final restored = [
                                                           ..._note!.attachments
                                                         ]..insert(
-                                                                removedAt.clamp(
-                                                                    0,
-                                                                    _note!
-                                                                        .attachments
-                                                                        .length),
-                                                                attachment);
+                                                            removedAt.clamp(
+                                                                0,
+                                                                _note!
+                                                                    .attachments
+                                                                    .length),
+                                                            attachment);
                                                         _changeNote(_note!
                                                             .copyWith(
                                                                 attachments:
@@ -1623,7 +1619,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                         }),
                                                       ]))),
                                     if (!writing || !_editable) const Spacer(),
-                                    if (settings.aiEnabled && !_isRoom) ...[
+                                    if (settings.aiEnabled &&
+                                        !_isRoom &&
+                                        !(_format && writing && _editable)) ...[
                                       const SizedBox(width: 8),
                                       IconButton.filled(
                                           tooltip: 'Ask Noted AI',
@@ -2119,8 +2117,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       NoteImageDocument.insertImage(_rich, anchor.offset, reference);
       await _save();
     } else if (mounted) {
-      _changeNote(
-          _note!.copyWith(attachments: [..._note!.attachments, item]));
+      _changeNote(_note!.copyWith(attachments: [..._note!.attachments, item]));
       await _save();
     }
     if (mounted) setState(() => _pendingAttachmentUpload = null);
