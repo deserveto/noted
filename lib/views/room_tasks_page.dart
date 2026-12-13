@@ -457,7 +457,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                               ),
                             ),
                           ),
-                        if (role == ScopeRole.manager) ...[
+                        if (role != ScopeRole.viewer) ...[
                           SectionHeader(
                             'Archived',
                             action: _showArchived ? 'Hide' : 'Show',

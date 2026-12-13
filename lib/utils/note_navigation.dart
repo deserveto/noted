@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
+import '../repositories/note_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -20,10 +21,13 @@ void openNote(BuildContext context, NoteModel note) {
           : AddEditNotePage(note: note)));
 }
 
-void createNote(BuildContext context, {DateTime? date}) {
+Future<String?> createNote(BuildContext context, {DateTime? date}) async {
   final user = context.read<AuthViewModel>().user;
-  if (user == null) return;
+  if (user == null) return null;
   final s = context.read<SettingsViewModel>().settings;
+  final vm = context.read<NoteViewModel>();
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
   final now = DateTime.now();
   final created = date == null ||
           (date.year == now.year &&
@@ -36,11 +40,38 @@ void createNote(BuildContext context, {DateTime? date}) {
           .copyWith(
               category: s.defaultCat,
               color: s.defaultColor == 'auto'
-                  ? AppColors
-                      .colorKeys[context.read<NoteViewModel>().totalNotes % 6]
+                  ? AppColors.colorKeys[vm.totalNotes % 6]
                   : s.defaultColor,
               createdAt: created);
-  Navigator.of(context).push(MaterialPageRoute<void>(
+  final id = await navigator.push<String>(MaterialPageRoute<String>(
       settings: const RouteSettings(name: '/notes/new'),
       builder: (_) => AddEditNotePage(note: note)));
+  if (id == null || id.isEmpty) return id;
+  // A note saved under an active filter can otherwise disappear right away.
+  NoteModel? saved;
+  try {
+    saved = await NoteRepository().getNoteById(id);
+  } catch (_) {}
+  if (saved == null) {
+    for (final candidate in vm.notes) {
+      if (candidate.noteId == id) {
+        saved = candidate;
+        break;
+      }
+    }
+  }
+  if (saved != null && !vm.matchesActiveFilters(saved)) {
+    final note = saved;
+    messenger.showSnackBar(SnackBar(
+      content: const Text('The new note is hidden by the current filters.'),
+      action: SnackBarAction(
+          label: 'Show new note',
+          onPressed: () {
+            vm.clearFilters();
+            navigator.push(MaterialPageRoute<void>(
+                builder: (_) => AddEditNotePage(note: note)));
+          }),
+    ));
+  }
+  return id;
 }

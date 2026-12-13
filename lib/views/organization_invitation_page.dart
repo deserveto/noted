@@ -23,6 +23,9 @@ class OrganizationInvitationPage extends StatefulWidget {
   final String token;
   final OrganizationRepository? repository;
 
+  /// Survives sign-in or an account switch so the invitation stays open.
+  static String? pendingToken;
+
   @override
   State<OrganizationInvitationPage> createState() =>
       _OrganizationInvitationPageState();
@@ -35,6 +38,22 @@ class _OrganizationInvitationPageState
   String? _loadedUid;
   Future<OrganizationInvitationPreview>? _preview;
   bool _submitting = false;
+
+  void _openWithAccount({required bool createAccount}) {
+    OrganizationInvitationPage.pendingToken = widget.token;
+    Navigator.pushNamed(
+        context, createAccount ? AppRoutes.signUp : AppRoutes.signIn,
+        arguments: 'pendingLink');
+  }
+
+  Future<void> _useAnotherAccount() async {
+    OrganizationInvitationPage.pendingToken = widget.token;
+    try {
+      await context.read<AuthViewModel>().signOut();
+    } catch (_) {
+      if (mounted) notedToast(context, 'Couldn’t sign out. Try again.');
+    }
+  }
 
   void _reload(String uid) {
     _loadedUid = uid;
@@ -183,8 +202,8 @@ class _OrganizationInvitationPageState
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed: () => Navigator.of(context)
-                                .pushNamed(AppRoutes.signIn),
+                            onPressed: () =>
+                                _openWithAccount(createAccount: false),
                             child: const Text('Sign in'),
                           ),
                         ),
@@ -192,8 +211,8 @@ class _OrganizationInvitationPageState
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton(
-                            onPressed: () => Navigator.of(context)
-                                .pushNamed(AppRoutes.signUp),
+                            onPressed: () =>
+                                _openWithAccount(createAccount: true),
                             child: const Text('Create account'),
                           ),
                         ),
@@ -263,11 +282,17 @@ class _OrganizationInvitationPageState
                 spacing: 12,
                 runSpacing: 10,
                 children: [
-                  if (!isPermission)
+                  if (isPermission)
+                    FilledButton(
+                      onPressed: _useAnotherAccount,
+                      child: const Text('Use another account'),
+                    )
+                  else
                     FilledButton(
                       onPressed: () => setState(() => _reload(uid)),
                       child: const Text('Retry'),
                     ),
+                  const SizedBox(height: 10),
                   OutlinedButton(
                     onPressed: () {
                       final navigator = Navigator.of(context);

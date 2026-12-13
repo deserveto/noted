@@ -35,8 +35,11 @@ class UpdateViewModel extends ChangeNotifier {
   String get _installKey => 'updates.$channel.installed';
   String get _pendingKey => 'updates.$channel.upgraded';
   String get _reminderKey => 'updates.$_uid.$channel.${available?.build}.later';
+  String get _skipKey => 'updates.$_uid.$channel.${available?.build}.skipped';
+  bool _skipped = false;
   bool get shouldPrompt =>
       available != null &&
+      !_skipped &&
       (_remindAfter == null || !_now().isBefore(_remindAfter!));
 
   void _emit() {
@@ -51,6 +54,7 @@ class UpdateViewModel extends ChangeNotifier {
     message = null;
     downloadError = null;
     _lastCheck = _remindAfter = null;
+    _skipped = false;
     _emit();
   }
 
@@ -113,6 +117,7 @@ class UpdateViewModel extends ChangeNotifier {
       final remind = prefs.getInt(_reminderKey);
       _remindAfter =
           remind == null ? null : DateTime.fromMillisecondsSinceEpoch(remind);
+      _skipped = prefs.getBool(_skipKey) ?? false;
       message = available == null
           ? 'You’re up to date.'
           : 'A beta update is available.';
@@ -145,6 +150,15 @@ class UpdateViewModel extends ChangeNotifier {
       await (await SharedPreferences.getInstance())
           .setInt(key, after.millisecondsSinceEpoch);
     } catch (_) {/* Keep the session reminder even if preferences fail. */}
+    _emit();
+  }
+
+  Future<void> skipBuild() async {
+    if (available == null) return;
+    _skipped = true;
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_skipKey, true);
+    } catch (_) {}
     _emit();
   }
 

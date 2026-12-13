@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleOrganizationMediaRequest } from '../functions/organization-media/handler.ts';
 
-test('room media signs for authorized users with a fixed five minute lifetime', async () => {
+test('room media signs for authorized users with a five minute lifetime', async () => {
   const room = 'b0000000-0000-4000-8000-000000000001';
   const note = 'b0000000-0000-4000-8000-000000000002';
   const path = room + '/' + note + '/image.png';

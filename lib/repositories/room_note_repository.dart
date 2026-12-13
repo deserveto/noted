@@ -54,6 +54,21 @@ class RoomNoteRepository implements NoteEditorStore {
     return rows.map(_fromRow).toList();
   }
 
+  Future<List<NoteModel>> listArchived() async {
+    await refreshRole();
+    if (_role == null) throw StateError('Room is unavailable.');
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .rpc<List<Map<String, dynamic>>>(
+                'list_archived_organization_room_notes',
+                params: {'p_room_id': roomId})
+            .order('updated_at', ascending: false)
+            .order('note_id')
+            .range(start, end));
+    _checkAccount();
+    return rows.map(_fromRow).toList();
+  }
+
   Future<NoteModel?> find(String noteId) async {
     await refreshRole();
     if (_role == null) return null;

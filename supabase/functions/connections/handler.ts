@@ -340,9 +340,55 @@ export async function handleConnectionsRequest(
         throw new AppError('invalid-argument', 'Enter a valid email address.');
       }
 
-      // Existing accounts receive no signup invitation; return the same response
-      // regardless of their privacy settings to avoid disclosing registration.
-      if (await deps.store.findProfileByEmail(email)) return jsonResponse({ ok: true });
+      // Existing accounts get a connection request instead of a signup email.
+      // The response stays the same shape either way.
+      const existing = await deps.store.findProfileByEmail(email);
+      if (existing) {
+        if (existing.id === caller.uid) return jsonResponse({ ok: true });
+        const id = await deterministicPairId(caller.uid, existing.id);
+        const conn = await deps.store.getConnection(id);
+        if (!conn || conn.status === 'rejected') {
+          try {
+            await enforceRequestPrivacy(deps.store, caller.uid, existing.id);
+          } catch (err) {
+            // Respect the recipient's privacy setting without revealing it.
+            if (err instanceof AppError && err.code === 'permission-denied') {
+              return jsonResponse({ ok: true });
+            }
+            throw err;
+          }
+          const me = await deps.store.getProfile(caller.uid);
+          const now = new Date().toISOString();
+          await deps.store.upsertConnection({
+            connection_id: id,
+            from_user_id: caller.uid,
+            from_name: me?.name ?? '',
+            from_email: me?.email ?? caller.email ?? '',
+            to_user_id: existing.id,
+            to_name: existing.name ?? '',
+            to_email: email,
+            status: 'pending',
+            created_at: now,
+            updated_at: now,
+          });
+          const { preferences } = await deps.store.getUserSettings(
+            existing.id,
+          );
+          if (preferences.nRequests !== false) {
+            const actorName = me?.name || caller.email || 'Someone';
+            await deps.store.insertNotification({
+              userId: existing.id,
+              type: 'request',
+              title: `${actorName} wants to connect`,
+              body: 'Open Collaborators to accept or decline.',
+              actorId: caller.uid,
+              actorName,
+              emailDispatched: false,
+            });
+          }
+        }
+        return jsonResponse({ ok: true });
+      }
 
       const appUrl = deps.env.appUrl?.trim().replace(/\/+$/, '') ?? '';
       if (!appUrl.startsWith('https://')) {

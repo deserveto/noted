@@ -49,7 +49,7 @@ class _FakeAuthRepo extends AuthRepository {
   Future<UserModel?> loadCurrentUser() => profiles[active]!.future;
 
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool removeDownloadedNotes = false}) async {
     if (logout != null) {
       await logout!.future;
     } else {

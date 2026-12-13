@@ -64,18 +64,29 @@ export function buildNotificationEmailHtml(params: {
 }): string {
   const baseUrl = params.appUrl?.trim().replace(/\/+$/, '') ?? '';
   const hasHttps = baseUrl.startsWith('https://');
-  const openUrl = hasHttps
+  const webUrl = hasHttps
     ? params.noteId
       ? `${baseUrl}/notes/${encodeURIComponent(params.noteId)}`
       : baseUrl
     : '';
+  const nativeUrl = params.noteId
+    ? `noted://app/notes/${encodeURIComponent(params.noteId)}`
+    : '';
+  const links = [
+    nativeUrl
+      ? `<a href="${escapeHtml(nativeUrl)}" style="color:#2D6A4F;font-weight:600">Open in Noted</a>`
+      : '',
+    webUrl
+      ? `<a href="${escapeHtml(webUrl)}" style="color:#57534E">Open on the web</a>`
+      : '',
+  ].filter(Boolean);
 
   return (
     `<div style="font-family:Georgia,serif;color:#1C1917;line-height:1.6;max-width:480px">` +
     `<p style="font-size:18px;margin:0 0 8px"><strong>${escapeHtml(params.title)}</strong></p>` +
     `<p style="color:#57534E;margin:0 0 18px">${escapeHtml(params.body)}</p>` +
-    (openUrl
-      ? `<p><a href="${escapeHtml(openUrl)}" style="color:#2D6A4F;font-weight:600">Open Noted</a></p>`
+    (links.length
+      ? `<p>${links.join('<span style="color:#A8A29E"> &middot; </span>')}</p>`
       : '') +
     `</div>`
   );

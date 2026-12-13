@@ -73,7 +73,7 @@ test('archived tasks are listed and restored only by a room manager or the task 
 
   const archived = (uid) => call(uid, 'select id from public.list_archived_organization_tasks($1)', [room]);
   assert.equal((await archived(owner)).rows.length, 2);
-  assert.equal((await archived(member)).rows.length, 0);
+  assert.equal((await archived(member)).rows.length, 1);
   assert.equal((await archived(viewer)).rows.length, 0);
   assert.equal((await archived(outsider)).rows.length, 0);
 

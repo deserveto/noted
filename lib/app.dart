@@ -4,6 +4,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'services/analytics_service.dart';
+import 'services/editor_session.dart';
 import 'services/update_coordinator.dart';
 import 'viewmodels/update_viewmodel.dart';
 import 'repositories/note_repository.dart';
@@ -30,7 +31,30 @@ class NotedApp extends StatefulWidget {
   State<NotedApp> createState() => _NotedAppState();
 }
 
+/// A link opened from a signed-out page marks its sign-in route so backing out
+/// can discard the pending link instead of replaying it on a later sign-in.
+class _PendingLinkObserver extends NavigatorObserver {
+  bool signedIn = false;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final fromLink = route.settings.arguments == 'pendingLink';
+    final name = route.settings.name;
+    if (!signedIn &&
+        fromLink &&
+        (name == AppRoutes.signIn || name == AppRoutes.signUp)) {
+      _NotedAppState.clearPendingLinks();
+    }
+  }
+}
+
 class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
+  static void clearPendingLinks() {
+    OrganizationInvitationPage.pendingToken = null;
+    NoteLinkPage.pendingNoteId = null;
+  }
+
+  final _pendingLinkObserver = _PendingLinkObserver();
   @override
   void initState() {
     super.initState();
@@ -60,11 +84,43 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
     final uid = auth.user?.uid;
-    if (_authUid != null && _authUid != uid) {
+    _pendingLinkObserver.signedIn = uid != null;
+    final signedOut = uid == null && _authUid != null;
+    final signedIn = uid != null && _authUid != uid;
+    if (signedOut || signedIn) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _authUid == uid) {
-          _navigator.currentState?.popUntil((route) => route.isFirst);
+        if (!mounted) return;
+        void finish() {
+          if (!mounted) return;
+          final navigator = _navigator.currentState;
+          navigator?.popUntil((route) => route.isFirst);
+          if (signedOut) clearPendingLinks();
+          if (navigator == null || !signedIn) return;
+          final inviteToken = OrganizationInvitationPage.pendingToken;
+          if (inviteToken != null) {
+            clearPendingLinks();
+            navigator.push(MaterialPageRoute<void>(
+                settings:
+                    const RouteSettings(name: organizationInviteRouteName),
+                builder: (_) =>
+                    OrganizationInvitationPage(token: inviteToken)));
+            return;
+          }
+          final noteId = NoteLinkPage.pendingNoteId;
+          if (noteId != null) {
+            clearPendingLinks();
+            navigator.push(MaterialPageRoute<void>(
+                builder: (_) => NoteLinkPage(noteId: noteId)));
+          }
         }
+
+        // An open editor can hold an unsaved conflict draft that the outbox
+        // cannot recover. Wait for it to close, then finish the navigation.
+        if (EditorSession.active > 0) {
+          EditorSession.onIdle = finish;
+          return;
+        }
+        finish();
       });
     }
     _authUid = uid;
@@ -90,7 +146,11 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'Noted',
       navigatorKey: _navigator,
-      navigatorObservers: [_updateNavigation, OrgRouteTracker.instance],
+      navigatorObservers: [
+        _updateNavigation,
+        OrgRouteTracker.instance,
+        _pendingLinkObserver
+      ],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -141,6 +201,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
         AppRoutes.signIn: (_) => const SignInPage(),
         AppRoutes.signUp: (_) => const SignUpPage(),
         AppRoutes.main: (_) => const AuthGate(),
+        AppRoutes.authCallback: (_) => const AuthGate(),
         '/settings': (_) => const SettingsPage()
       },
     );

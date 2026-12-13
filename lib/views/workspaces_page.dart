@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../models/workspace_model.dart';
 import '../repositories/workspace_repository.dart';
+import '../viewmodels/note_viewmodel.dart';
+import '../views/main_shell.dart';
 import 'organization_workspaces_page.dart';
 
 Future<String?> pickWorkspace(BuildContext context, {String? noteId}) async {
@@ -71,29 +74,46 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   }
 
   Future<void> _edit([PersonalWorkspace? item]) async {
+    List<PersonalWorkspace> existing = const [];
+    try {
+      existing = await WorkspaceRepository().list();
+    } catch (_) {}
+    if (!mounted) return;
     final controller = TextEditingController(text: item?.name ?? '');
+    String? validate(String value) {
+      final trimmed = value.trim();
+      if (trimmed.isEmpty) return null;
+      if (trimmed.toLowerCase() == 'default') return 'Default is reserved.';
+      if (existing.any((workspace) =>
+          workspace.id != item?.id &&
+          workspace.name.trim().toLowerCase() == trimmed.toLowerCase())) {
+        return 'You already have a workspace with this name.';
+      }
+      return null;
+    }
+
     final value = await showDialog<String>(
         context: context,
         builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
+              final error = validate(controller.text);
               final trimmed = controller.text.trim();
-              final showError = controller.text.isNotEmpty && trimmed.isEmpty;
               return AlertDialog(
                   title:
                       Text(item == null ? 'New workspace' : 'Rename workspace'),
                   content: TextField(
                       decoration: InputDecoration(
-                          labelText: 'Workspace name',
-                          errorText: showError ? 'Name can’t be empty.' : null),
+                          labelText: 'Workspace name', errorText: error),
                       controller: controller,
                       autofocus: true,
                       maxLength: 100,
-                      onChanged: (_) => setDialogState(() {})),
+                      onChanged: (_) => setDialogState(() {}),
+                  ),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(ctx),
                         child: const Text('Cancel')),
                     FilledButton(
-                        onPressed: trimmed.isEmpty
+                        onPressed: trimmed.isEmpty || error != null
                             ? null
                             : () => Navigator.pop(ctx, trimmed),
                         child: const Text('Save'))
@@ -141,50 +161,67 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
     }
   }
 
+  void _openWorkspace(NoteViewModel vm, WorkspaceSelection selection) {
+    vm.clearFilters();
+    vm.updateSearch('');
+    vm.updateWorkspaceSelection(selection);
+    MainShell.tabRequests.value = 1;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Workspaces'), actions: [
-        IconButton(
-            tooltip: 'New workspace',
-            onPressed: _edit,
-            icon: const ReferenceIcon('plus'))
-      ]),
-      body: Center(
-          child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 700),
-              child: FutureBuilder<List<PersonalWorkspace>>(
-                  future: _items,
-                  builder: (ctx, snapshot) {
-                    if (snapshot.hasError) {
-                      return Padding(
-                          padding: const EdgeInsets.all(AppSpacing.sheetGutter),
-                          child: InlineError('Couldn’t load workspaces.',
-                              onRetry: () => setState(_refresh)));
-                    }
-                    if (!snapshot.hasData) {
-                      return const Center(
-                          child: CircularProgressIndicator(
-                              semanticsLabel: 'Loading workspaces'));
-                    }
-                    return ListView(
-                      padding: const EdgeInsets.all(AppSpacing.gutter),
-                      children: [
-                        const PageHeading(
-                          title: 'Personal workspaces',
-                          metadata: 'Private to your account',
-                        ),
-                        const SizedBox(height: 16),
-                        OrgSectionCard(
-                          children: [
-                            const OrgNavTile(
+  Widget build(BuildContext context) {
+    final vm = context.watch<NoteViewModel>();
+    return Scaffold(
+        appBar: AppBar(title: const Text('Workspaces'), actions: [
+          IconButton(
+              tooltip: 'New workspace',
+              onPressed: _edit,
+              icon: const ReferenceIcon('plus'))
+        ]),
+        body: Center(
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 700),
+                child: FutureBuilder<List<PersonalWorkspace>>(
+                    future: _items,
+                    builder: (ctx, snapshot) {
+                      if (snapshot.hasError) {
+                        return Padding(
+                            padding:
+                                const EdgeInsets.all(AppSpacing.sheetGutter),
+                            child: InlineError('Couldn’t load workspaces.',
+                                onRetry: () => setState(_refresh)));
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(
+                            child: CircularProgressIndicator(
+                                semanticsLabel: 'Loading workspaces'));
+                      }
+                      return ListView(
+                        padding: const EdgeInsets.all(AppSpacing.gutter),
+                        children: [
+                          const PageHeading(
+                            title: 'Personal workspaces',
+                            metadata: 'Private to your account',
+                          ),
+                          const SizedBox(height: 16),
+                          OrgSectionCard(children: [
+                            OrgNavTile(
                               title: 'Default',
-                              subtitle: 'Notes without another workspace',
-                              leading: ReferenceIcon('notes'),
+                              subtitle:
+                                  '${vm.workspaceNoteCount(WorkspaceSelection.defaultWorkspaceId)} notes without another workspace',
+                              leading: const ReferenceIcon('notes'),
+                              onTap: () => _openWorkspace(
+                                  vm, WorkspaceSelection.defaultWorkspace),
                             ),
                             for (final item in snapshot.data!)
                               OrgNavTile(
                                 title: item.name,
+                                subtitle:
+                                    '${vm.workspaceNoteCount(item.id)} notes',
                                 leading: const ReferenceIcon('layers'),
+                                onTap: () => _openWorkspace(
+                                    vm, WorkspaceSelection.named(item.id)),
                                 trailing: PopupMenuButton<String>(
                                   tooltip: 'Manage ${item.name}',
                                   onSelected: (action) => action == 'rename'
@@ -202,15 +239,14 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                   ],
                                 ),
                               ),
-                          ],
-                        ),
-                        const SectionHeader('Shared spaces'),
-                        OrgSectionCard(
-                          children: [
+                          ]),
+                          const SectionHeader('Shared spaces'),
+                          OrgSectionCard(children: [
                             OrgNavTile(
                               leading: const ReferenceIcon('people'),
                               title: 'Organizations',
-                              subtitle: 'Team channels, rooms, notes and tasks',
+                              subtitle:
+                                  'Team channels, rooms, notes and tasks',
                               onTap: () => Navigator.of(context).push<void>(
                                 MaterialPageRoute(
                                   builder: (_) =>
@@ -218,9 +254,9 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      ],
-                    );
-                  }))));
+                          ]),
+                        ],
+                      );
+                    }))));
+  }
 }

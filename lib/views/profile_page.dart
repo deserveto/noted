@@ -30,11 +30,12 @@ class ProfilePage extends StatelessWidget {
         .where((c) => memberIds.contains(c.otherUserId(user?.uid ?? '')))
         .toList();
     final now = DateTime.now();
-    final month = notes
+    final monthNotes = notes
         .where((n) =>
             n.createdAt.year == now.year && n.createdAt.month == now.month)
-        .length;
-    final words = notes.fold<int>(
+        .toList();
+    final month = monthNotes.length;
+    final words = monthNotes.fold<int>(
         0,
         (sum, n) =>
             sum +
@@ -49,7 +50,7 @@ class ProfilePage extends StatelessWidget {
     }
     final sorted = categories.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final max = sorted.isEmpty ? 1 : sorted.first.value;
+    final total = notes.isEmpty ? 1 : notes.length;
     final theme = Theme.of(context);
     void open(Widget page) =>
         Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
@@ -100,7 +101,7 @@ class ProfilePage extends StatelessWidget {
                               onTap: () => open(const SettingsPage())),
                           const SectionHeader('Writing summary'),
                           Text(
-                              '${pluralize(month, 'note')} this month · ${pluralize(words, 'word')} written',
+                              '${pluralize(month, 'note')} this month · ${pluralize(words, 'word')} written this month',
                               style: theme.textTheme.bodyMedium),
                           const SectionHeader('What you write about'),
                           if (sorted.isEmpty)
@@ -109,7 +110,7 @@ class ProfilePage extends StatelessWidget {
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant)),
                           ...sorted.map((cat) {
-                            final percent = (cat.value / max * 100).round();
+                            final percent = (cat.value / total * 100).round();
                             return Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: Semantics(
@@ -132,7 +133,7 @@ class ProfilePage extends StatelessWidget {
                                               borderRadius:
                                                   BorderRadius.circular(10),
                                               child: LinearProgressIndicator(
-                                                  value: cat.value / max,
+                                                  value: cat.value / total,
                                                   minHeight: 8,
                                                   backgroundColor: theme
                                                       .colorScheme

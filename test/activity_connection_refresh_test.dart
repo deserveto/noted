@@ -106,6 +106,25 @@ class _NoNotes extends ChangeNotifier implements NoteViewModel {
   List<NoteModel> get liveNotes => const [];
 
   @override
+  bool get hasActiveFilters => false;
+
+  @override
+  void clearFilters() {}
+
+  @override
+  bool matchesActiveFilters(NoteModel note) => true;
+
+  @override
+  String? workspaceNameFor(String noteId) => null;
+  @override
+  DateTime? get dateFilter => null;
+  @override
+  void updateDateFilter(DateTime? value, {bool edited = false}) {}
+
+  @override
+  int workspaceNoteCount(String workspaceId) => 0;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

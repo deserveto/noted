@@ -186,6 +186,23 @@ class _RoomNotesPageState extends State<RoomNotesPage>
               onPressed: _opening ? null : () => _open(null),
               icon: const ReferenceIcon('plus'),
             ),
+          if (_repository.canEdit)
+            PopupMenuButton<String>(
+                tooltip: 'Room note actions',
+                icon: const ReferenceIcon('more'),
+                onSelected: (value) {
+                  if (value == 'archived') {
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                            builder: (_) => _ArchivedRoomNotesPage(
+                                repository: _repository)));
+                  }
+                },
+                itemBuilder: (_) => const [
+                      PopupMenuItem(
+                          value: 'archived', child: Text('Archived notes'))
+                    ]),
         ],
       ),
       body: Center(
@@ -199,20 +216,22 @@ class _RoomNotesPageState extends State<RoomNotesPage>
               : FutureBuilder<_RoomNotesData>(
                   future: _notes,
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
+                    final previous = snapshot.data;
+                    if (previous == null &&
+                        snapshot.connectionState != ConnectionState.done) {
                       return const Padding(
                         padding: EdgeInsets.all(AppSpacing.gutter),
                         child: NoteSkeleton(),
                       );
                     }
-                    if (snapshot.hasError) {
+                    if (previous == null && snapshot.hasError) {
                       return Padding(
                         padding: const EdgeInsets.all(AppSpacing.gutter),
                         child: InlineError('Couldn’t load notes in this room.',
                             onRetry: () => setState(_refresh)),
                       );
                     }
-                    final data = snapshot.data!;
+                    final data = previous!;
                     final notes = data.notes;
                     final categories = notes
                         .map((note) => note.category)
@@ -477,4 +496,78 @@ class _RoomNotesPageState extends State<RoomNotesPage>
       ),
     );
   }
+}
+
+class _ArchivedRoomNotesPage extends StatefulWidget {
+  const _ArchivedRoomNotesPage({required this.repository});
+  final RoomNoteRepository repository;
+  @override
+  State<_ArchivedRoomNotesPage> createState() => _ArchivedRoomNotesPageState();
+}
+
+class _ArchivedRoomNotesPageState extends State<_ArchivedRoomNotesPage> {
+  late Future<List<NoteModel>> _items = widget.repository.listArchived();
+
+  void _reload() {
+    setState(() => _items = widget.repository.listArchived());
+  }
+
+  Future<void> _restore(NoteModel note) async {
+    try {
+      await widget.repository.restoreNote(note.noteId);
+      if (mounted) {
+        notedToast(context, 'Note restored');
+        _reload();
+      }
+    } catch (_) {
+      if (mounted) notedToast(context, 'Couldn’t restore this note.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Archived room notes')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: FutureBuilder<List<NoteModel>>(
+              future: _items,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Padding(
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      child: InlineError('Couldn’t load archived notes.',
+                          onRetry: _reload));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(
+                      child: CircularProgressIndicator(
+                          semanticsLabel: 'Loading archived notes'));
+                }
+                final notes = snapshot.data!;
+                if (notes.isEmpty) {
+                  return const Padding(
+                      padding: EdgeInsets.all(AppSpacing.gutter),
+                      child: EmptyState(
+                          title: 'Nothing archived',
+                          message:
+                              'Notes archived from this room appear here.'));
+                }
+                return ListView(
+                    padding: const EdgeInsets.all(AppSpacing.gutter),
+                    children: [
+                      for (final note in notes)
+                        OrgNavTile(
+                            title: note.title.isEmpty ? 'Untitled' : note.title,
+                            subtitle: 'Archived',
+                            leading: const ReferenceIcon('notes'),
+                            trailing: TextButton(
+                                onPressed: () => _restore(note),
+                                child: const Text('Restore')))
+                    ]);
+              },
+            ),
+          ),
+        ),
+      );
 }

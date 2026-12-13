@@ -26,6 +26,7 @@ class DelayedAuth extends AuthRepository {
   final login = Completer<UserModel>();
   Completer<void>? logout;
   Completer<void>? deletion;
+  bool? removeDownloadedNotes;
   String? active;
 
   void emit(String? uid) {
@@ -42,7 +43,8 @@ class DelayedAuth extends AuthRepository {
   @override
   Future<UserModel?> loadCurrentUser() => profiles[active]!.future;
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool removeDownloadedNotes = false}) async {
+    this.removeDownloadedNotes = removeDownloadedNotes;
     if (logout != null) {
       await logout!.future;
     } else {
@@ -118,6 +120,16 @@ void main() {
     repo.profileUpdate.complete(account('alice'));
     await edit;
     expect(vm.user?.uid, 'bob');
+    vm.dispose();
+    await repo.changes.close();
+  });
+
+  test('sign-out forwards the downloaded-data choice', () async {
+    final repo = DelayedAuth();
+    final vm = AuthViewModel(repo);
+    await vm.initialize();
+    await vm.signOut(removeDownloadedNotes: true);
+    expect(repo.removeDownloadedNotes, isTrue);
     vm.dispose();
     await repo.changes.close();
   });

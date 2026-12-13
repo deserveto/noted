@@ -129,13 +129,21 @@ class AuthViewModel extends ChangeNotifier {
     });
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({bool removeDownloadedNotes = false}) async {
     final uid = _user?.uid ?? _sessionUid;
     final epoch = ++_sessionEpoch;
     _syncGeneration++;
     _isLoading = true;
     notifyListeners();
-    await _repository.signOut();
+    try {
+      await _repository.signOut(removeDownloadedNotes: removeDownloadedNotes);
+    } catch (_) {
+      if (!_disposed && epoch == _sessionEpoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
+      rethrow;
+    }
     if (_disposed ||
         (_sessionUid != null &&
             (_sessionUid != uid || epoch != _sessionEpoch))) {

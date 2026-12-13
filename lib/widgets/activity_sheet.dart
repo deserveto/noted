@@ -79,7 +79,6 @@ class ActivitySheet extends StatefulWidget {
 
 class _ActivitySheetState extends State<ActivitySheet> {
   late Stream<List<Map<String, dynamic>>> _stream;
-  final _marked = <String>{};
   String _filter = 'all';
   @override
   void initState() {
@@ -147,6 +146,15 @@ class _ActivitySheetState extends State<ActivitySheet> {
   }
 
   Future<void> _open(Map<String, dynamic> data) async {
+    final notificationId = data['id'] as String? ?? '';
+    if (notificationId.isNotEmpty && data['read'] != true) {
+      try {
+        await ActivityRepository().markAsRead(widget.uid, [notificationId]);
+      } catch (_) {
+        // Opening the destination still works when marking read fails.
+      }
+    }
+    if (!mounted) return;
     if (data['type'] == 'organization') {
       await _openOrganizationActivity(data['id'] as String? ?? '');
       return;
@@ -221,21 +229,9 @@ class _ActivitySheetState extends State<ActivitySheet> {
                   final unreadIds = docs
                       .where((d) =>
                           d['read'] != true &&
-                          (d['id'] as String? ?? '').isNotEmpty &&
-                          !_marked.contains(d['id']))
+                          (d['id'] as String? ?? '').isNotEmpty)
                       .map((d) => d['id'] as String)
                       .toList();
-                  if (unreadIds.isNotEmpty) {
-                    _marked.addAll(unreadIds);
-                    WidgetsBinding.instance.addPostFrameCallback((_) async {
-                      try {
-                        await ActivityRepository()
-                            .markAsRead(widget.uid, unreadIds);
-                      } catch (_) {
-                        _marked.removeAll(unreadIds);
-                      }
-                    });
-                  }
                   if (docs.isEmpty) {
                     return Padding(
                         padding: const EdgeInsets.all(AppSpacing.gutter),
@@ -259,6 +255,29 @@ class _ActivitySheetState extends State<ActivitySheet> {
                           .toList();
                   return Column(
                     children: [
+                      if (unreadIds.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.sheetGutter, 0, AppSpacing.gutter, 4),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await ActivityRepository()
+                                      .markAsRead(widget.uid, unreadIds);
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    notedToast(context,
+                                        'Couldn’t mark activity read.');
+                                  }
+                                }
+                              },
+                              icon: const ReferenceIcon('check', size: 16),
+                              label: const Text('Mark all read'),
+                            ),
+                          ),
+                        ),
                       if (showFilter)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(

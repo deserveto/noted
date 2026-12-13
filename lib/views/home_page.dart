@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/note_model.dart';
+import '../repositories/activity_repository.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_tokens.dart';
 import '../utils/markdown_formatter.dart';
@@ -10,17 +12,23 @@ import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/calendar_sheet.dart';
 import '../widgets/empty_state.dart';
-import '../widgets/note_card.dart';
+import '../widgets/my_tasks_section.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/activity_sheet.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage(
-      {super.key, this.onNavigate, this.onProfile, this.onConnections});
+      {super.key,
+      this.onNavigate,
+      this.onProfile,
+      this.onConnections,
+      this.onTeams});
   final ValueChanged<String>? onNavigate;
   final VoidCallback? onProfile;
   final VoidCallback? onConnections;
+  final VoidCallback? onTeams;
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<NoteViewModel>(),
@@ -50,7 +58,6 @@ class HomePage extends StatelessWidget {
             : 'Good evening';
     final first = user?.name.trim().split(' ').first ?? '';
     final recent = vm.notes;
-    final hasMoreThanOne = recent.length > 1;
     final bottomPadding =
         AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
@@ -76,18 +83,16 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 28),
               Text(DateFormat('EEEE, MMMM d').format(now).toUpperCase(),
                   style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: .96)),
+                      fontWeight: FontWeight.w600, letterSpacing: .96)),
               const SizedBox(height: 8),
-              Text.rich(
-                  TextSpan(text: first.isEmpty ? '$greet.' : '$greet, $first.'),
+              Text(first.isEmpty ? '$greet.' : '$greet, $first.',
                   style: theme.textTheme.headlineMedium),
               const SizedBox(height: 24),
               SurfacePanel(
                   padding: const EdgeInsets.all(AppSpacing.sm),
                   child: Column(children: [
                     Padding(
-                        padding: const EdgeInsets.only(left: 8, right: 0),
+                        padding: const EdgeInsets.only(left: 8),
                         child: Row(children: [
                           Expanded(
                               child: Text.rich(
@@ -143,17 +148,14 @@ class HomePage extends StatelessWidget {
                                   onPressed: () =>
                                       showNotedCalendar(context, d),
                                   child: Column(children: [
-                                    Text(
-                                        DateFormat.E()
-                                            .format(d)
-                                            .substring(0, 1),
+                                    Text(DateFormat.E().format(d).substring(0, 1),
                                         style: theme.textTheme.labelSmall
                                             ?.copyWith(
                                                 color: today
-                                                ? theme.scaffoldBackgroundColor
-                                                    .withValues(alpha: .7)
-                                                : theme.colorScheme
-                                                    .onSurfaceVariant)),
+                                                    ? theme.scaffoldBackgroundColor
+                                                        .withValues(alpha: .7)
+                                                    : theme.colorScheme
+                                                        .onSurfaceVariant)),
                                     const SizedBox(height: 3),
                                     Text('${d.day}',
                                         style: theme.textTheme.titleSmall
@@ -161,8 +163,8 @@ class HomePage extends StatelessWidget {
                                                 color: today
                                                     ? theme
                                                         .scaffoldBackgroundColor
-                                                    : theme.colorScheme
-                                                        .onSurface)),
+                                                    : theme
+                                                        .colorScheme.onSurface)),
                                     const SizedBox(height: 4),
                                     ActivityDots(n,
                                         selected: today,
@@ -179,177 +181,204 @@ class HomePage extends StatelessWidget {
                 const SizedBox(height: 24),
                 const NoteSkeleton()
               ] else if (recent.isEmpty) ...[
-                const SectionHeader('Your library'),
+                const SectionHeader('Continue writing'),
                 EmptyState(
                     title: 'A blank page',
                     message: 'Capture your first idea.',
                     actionLabel: 'New note',
                     onAction: () => createNote(context))
               ] else ...[
-                const SectionHeader('Continue where you left off'),
-                Material(
-                    color: theme.colorScheme.surface,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: AppRadii.surfaceAll,
-                        side: BorderSide(color: theme.dividerColor)),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                        onTap: () => openNote(context, recent.first),
-                        child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.lg),
-                            child: IntrinsicHeight(
-                                child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                  Container(
-                                      width: 6,
-                                      decoration: BoxDecoration(
-                                          color: AppColors.noteColor(
-                                              theme.brightness,
-                                              recent.first.color),
-                                          borderRadius:
-                                              BorderRadius.circular(10))),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        Wrap(
-                                            spacing: 5,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            children: [
-                                              Text(
-                                                  '${recent.first.category} · edited ${relativeTime(recent.first.updatedAt).toLowerCase()}',
-                                                  style: theme
-                                                      .textTheme.bodySmall),
-                                              if (recent.first.isLive)
-                                                const LiveBadge()
-                                            ]),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                            recent.first.title.isEmpty
-                                                ? 'Untitled'
-                                                : recent.first.title,
-                                            style: theme.textTheme.titleMedium
-                                                ?.copyWith(
-                                                    letterSpacing: -.17)),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                            MarkdownFormatter.toPlainText(
-                                                recent.first.content),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                                    color: theme.colorScheme
-                                                        .onSurfaceVariant))
-                                      ])),
-                                  const SizedBox(width: 8),
-                                  const Center(
-                                      child: ReferenceIcon('next', size: 18))
-                                ]))))),
+                const SectionHeader('Continue writing'),
+                _ContinueCard(note: recent.first, theme: theme),
+                MyTasksSection(onSeeAll: onTeams),
                 if (recent.length > 1) ...[
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: [
-                      for (final n in recent.skip(1).take(4))
-                        Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: OutlinedButton(
-                                onPressed: () => openNote(context, n),
-                                style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12),
-                                    textStyle: theme.textTheme.labelSmall),
-                                child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                          width: 8,
-                                          height: 8,
-                                          decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: AppColors.noteColor(
-                                                  theme.brightness, n.color))),
-                                      const SizedBox(width: 8),
-                                      ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                              maxWidth: 160),
-                                          child: Text(
-                                              n.title.isEmpty
-                                                  ? 'Untitled'
-                                                  : n.title,
-                                              maxLines: 1,
-                                              overflow:
-                                                  TextOverflow.ellipsis))
-                                    ]))),
-                    ]),
-                  )
+                  SectionHeader('Recent',
+                      action: 'See all', onAction: () => onNavigate?.call('All')),
+                  SurfacePanel(
+                      padding: EdgeInsets.zero,
+                      child: Column(children: [
+                        for (var i = 0; i < recent.skip(1).take(4).length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          _RecentRow(note: recent.skip(1).take(4).elementAt(i))
+                        ]
+                      ]))
                 ],
-                const SectionHeader('Your library'),
-                SurfacePanel(
-                    padding: EdgeInsets.zero,
-                    color: theme.scaffoldBackgroundColor,
-                    child: IntrinsicHeight(
-                        child: Row(children: [
-                      for (var i = 0; i < 3; i++) ...[
-                        if (i > 0)
-                          VerticalDivider(color: theme.dividerColor, width: 1),
-                        Expanded(
-                            child: Material(
-                                color: Colors.transparent,
-                                clipBehavior: Clip.antiAlias,
-                                borderRadius: AppRadii.surfaceAll,
-                                child: InkWell(
-                                    onTap: () => onNavigate
-                                        ?.call(['All', 'Favorites', 'Live'][i]),
-                                    borderRadius: AppRadii.surfaceAll,
-                                    child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 14, vertical: 14),
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                  '${[
-                                                    vm.totalNotes,
-                                                    vm.totalFavorites,
-                                                    vm.totalLive
-                                                  ][i]}',
-                                                  style: theme.textTheme
-                                                      .headlineSmall),
-                                              const SizedBox(height: 2),
-                                              Row(children: [
-                                                Flexible(
-                                                    child: Text(
-                                                        [
-                                                          'All notes',
-                                                          'Favorites',
-                                                          'Live'
-                                                        ][i],
-                                                        style: theme.textTheme
-                                                            .bodySmall)),
-                                                const ReferenceIcon('next',
-                                                    size: 12)
-                                              ])
-                                            ]))))),
-                      ]
-                    ]))),
-                if (hasMoreThanOne) ...[
-                  SectionHeader('Recent notes',
-                      action: 'See all',
-                      onAction: () => onNavigate?.call('All')),
-                  NotesMasonry(
-                      notes: recent.skip(1).take(4).toList(),
-                      onOpen: (n) => openNote(context, n),
-                      onFavorite: vm.toggleFavorite),
-                ],
+                _HomeActivity(onConnections: onConnections),
               ],
             ]));
+  }
+}
+
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({required this.note, required this.theme});
+  final NoteModel note;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+        color: theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.surfaceAll,
+            side: BorderSide(color: theme.dividerColor)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+            onTap: () => openNote(context, note),
+            child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: IntrinsicHeight(
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                      Container(
+                          width: 6,
+                          decoration: BoxDecoration(
+                              color: AppColors.noteColor(
+                                  theme.brightness, note.color),
+                              borderRadius: BorderRadius.circular(10))),
+                      const SizedBox(width: 16),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Wrap(
+                                spacing: 5,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                      '${note.category} · edited ${relativeTime(note.updatedAt).toLowerCase()}',
+                                      style: theme.textTheme.bodySmall),
+                                  if (note.isLive) const LiveBadge()
+                                ]),
+                            const SizedBox(height: 4),
+                            Text(
+                                note.title.isEmpty
+                                    ? 'Untitled'
+                                    : note.title,
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(letterSpacing: -.17)),
+                            const SizedBox(height: 4),
+                            Text(
+                                MarkdownFormatter.toPlainText(
+                                    note.content),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant))
+                          ])),
+                      const SizedBox(width: 8),
+                      const Center(child: ReferenceIcon('next', size: 18))
+                    ])))));
+  }
+}
+
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.note});
+  final NoteModel note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+        onTap: () => openNote(context, note),
+        child: Padding(
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg, vertical: 14),
+            child: Row(children: [
+              Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.noteColor(
+                          theme.brightness, note.color))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(
+                        note.title.isEmpty
+                            ? 'Untitled'
+                            : note.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                        '${note.category} · ${relativeTime(note.updatedAt).toLowerCase()}',
+                        style: theme.textTheme.bodySmall)
+                  ])),
+              const ReferenceIcon('next', size: 16)
+            ])));
+  }
+}
+
+class _HomeActivity extends StatefulWidget {
+  const _HomeActivity({this.onConnections});
+  final VoidCallback? onConnections;
+  @override
+  State<_HomeActivity> createState() => _HomeActivityState();
+}
+
+class _HomeActivityState extends State<_HomeActivity> {
+  Stream<List<Map<String, dynamic>>>? _stream;
+  String? _uid;
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = context.watch<AuthViewModel>().user?.uid ?? '';
+    if (uid.isEmpty) return const SizedBox.shrink();
+    if (_uid != uid) {
+      _uid = uid;
+      _stream = ActivityRepository().watchNotifications(uid, limit: 3);
+    }
+    return StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _stream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const SizedBox.shrink();
+          final docs = snapshot.data ?? const <Map<String, dynamic>>[];
+          if (docs.isEmpty) return const SizedBox.shrink();
+          final theme = Theme.of(context);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SectionHeader('Activity',
+                action: 'See all',
+                onAction: () => notedSheet<void>(context,
+                    label: 'Activity',
+                    tall: true,
+                    builder: (_) => ActivitySheet(
+                        uid: uid, onConnections: widget.onConnections))),
+            SurfacePanel(
+                padding: EdgeInsets.zero,
+                child: Column(children: [
+                  for (var i = 0; i < docs.take(3).length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    Builder(builder: (context) {
+                      final row = docs[i];
+                      final createdAt = row['createdAt'] as DateTime?;
+                      return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg, vertical: 2),
+                          leading: const ReferenceIcon('bell', size: 18),
+                          title: Text(row['title']?.toString() ?? 'Activity',
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                              createdAt == null
+                                  ? row['body']?.toString() ?? ''
+                                  : relativeTime(createdAt),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall),
+                          onTap: () => notedSheet<void>(context,
+                              label: 'Activity',
+                              tall: true,
+                              builder: (_) => ActivitySheet(
+                                  uid: uid,
+                                  onConnections: widget.onConnections)));
+                    })
+                  ]
+                ]))
+          ]);
+        });
   }
 }

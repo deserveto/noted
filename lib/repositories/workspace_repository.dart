@@ -65,6 +65,17 @@ class WorkspaceRepository {
         WorkspaceSelection.defaultWorkspaceId;
   }
 
+  Future<String?> nameFor(String id) async {
+    if (id == WorkspaceSelection.defaultWorkspaceId) return 'Default';
+    try {
+      final items = await list();
+      for (final item in items) {
+        if (item.id == id) return item.name;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> assign(String noteId, String workspaceId) async {
     final uid = _uid;
     if (workspaceId == WorkspaceSelection.defaultWorkspaceId) {

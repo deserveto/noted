@@ -576,7 +576,7 @@ void main() {
     await _addImage(tester);
     expect(harness.attachments.uploads, isEmpty);
     expect(NoteImageDocument.images(controller.document), isEmpty);
-    expect(find.text('Could not save.'), findsOneWidget);
+    expect(find.text('Needs attention'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     harness.dispose();
   });

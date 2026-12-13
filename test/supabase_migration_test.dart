@@ -36,7 +36,7 @@ class _FakeAuthRepository extends Fake implements AuthRepository {
   }
 
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool removeDownloadedNotes = false}) async {
     signedOut = true;
     MediaUrlResolver.clearCache();
   }

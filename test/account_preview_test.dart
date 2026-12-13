@@ -35,6 +35,20 @@ class _PreviewAuth extends ChangeNotifier implements AuthViewModel {
 
 class _PreviewNotes extends ChangeNotifier implements NoteViewModel {
   @override
+  bool get hasActiveFilters => false;
+  @override
+  void clearFilters() {}
+  @override
+  bool matchesActiveFilters(NoteModel note) => true;
+  @override
+  String? workspaceNameFor(String noteId) => null;
+  @override
+  DateTime? get dateFilter => null;
+  @override
+  void updateDateFilter(DateTime? value, {bool edited = false}) {}
+  @override
+  int workspaceNoteCount(String workspaceId) => 0;
+  @override
   List<NoteModel> get notes => [
         for (var i = 0; i < 6; i++)
           NoteModel.empty('preview').copyWith(

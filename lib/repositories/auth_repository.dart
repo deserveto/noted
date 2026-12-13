@@ -230,20 +230,32 @@ class AuthRepository {
     }
   }
 
-  Future<void> signOut() async {
-    final uid = _maybeClient?.auth.currentUser?.id;
+  Future<void> signOut({bool removeDownloadedNotes = false}) async {
+    final client = _maybeClient;
+    final uid = client?.auth.currentUser?.id;
+    // Sign out before touching local data: a failed sign-out must not wipe
+    // drafts or the outbox for an account that is still signed in.
+    if (client != null) {
+      try {
+        await client.auth.signOut();
+      } catch (_) {
+        // gotrue clears the local session before its network call. If the
+        // session is gone, treat sign-out as successful on this device.
+      }
+      if (client.auth.currentUser != null) {
+        throw const AuthException(
+            'Could not sign out. Check your connection and try again.');
+      }
+    }
     MediaUrlResolver.clearCache();
     if (uid != null && uid.isNotEmpty) {
       await const RoomDraftStore().clearUser(uid);
+      if (removeDownloadedNotes) {
+        await const OfflineNoteStore().clearUser(uid);
+        await const WorkspaceCacheStore().clearUser(uid);
+      }
     } else {
       await const RoomDraftStore().clearAll();
-    }
-    final client = _maybeClient;
-    if (client != null) {
-      await client.auth.signOut();
-      if (client.auth.currentUser == null) {
-        MediaUrlResolver.clearCache();
-      }
     }
   }
 

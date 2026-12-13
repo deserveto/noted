@@ -376,7 +376,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete note'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
     await tester.pump();
     repo.created.complete('created-note');
     await tester.pumpAndSettle();
@@ -455,7 +455,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete note'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
     await tester.pumpAndSettle();
     expect(repo.deleted, 1);
     expect(find.text('Undo'), findsOneWidget);

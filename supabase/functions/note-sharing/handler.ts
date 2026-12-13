@@ -404,7 +404,7 @@ export async function handleNoteSharingRequest(
         type: 'copy',
         title: 'Copy accepted',
         body: `${actorName} added ${note.title || 'your note'}.`,
-        noteId: newNoteId,
+        noteId: noteId,
         actorId: caller.uid,
         actorName,
       }).catch(() => undefined);

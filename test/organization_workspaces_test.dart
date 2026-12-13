@@ -196,7 +196,7 @@ void main() {
     expect(ids.toSet(), hasLength(1));
   });
 
-  test('creator task writes omit assignment and keep the room note reference',
+  test('creator task writes self-assign and keep the room note reference',
       () async {
     final client = _client(MockClient((request) async {
       expect(request.url.path, '/rest/v1/rpc/save_organization_task');
@@ -207,6 +207,7 @@ void main() {
         'description': 'Draft',
         'note_id': _owner,
         'due_on': '2026-12-20',
+        'assignee_id': _actor,
       });
       return _json(_actor, request);
     }));

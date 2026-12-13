@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../viewmodels/note_viewmodel.dart';
 import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import '../utils/markdown_formatter.dart';
@@ -22,10 +23,12 @@ class NoteCard extends StatefulWidget {
       required this.onFavoritePressed,
       this.compact = false,
       this.tall = false,
-      this.list = false});
+      this.list = false,
+      this.onLongPress});
   final NoteModel note;
   final Color? color;
   final VoidCallback onTap, onFavoritePressed;
+  final VoidCallback? onLongPress;
   final bool compact, tall, list;
   @override
   State<NoteCard> createState() => _NoteCardState();
@@ -41,6 +44,13 @@ class _NoteCardState extends State<NoteCard> {
         widget.color ?? AppColors.noteColor(theme.brightness, note.color);
     final text = theme.colorScheme.onSurface;
     final settings = context.watch<SettingsViewModel>().settings;
+    String? workspace;
+    try {
+      workspace = context.select<NoteViewModel, String?>(
+          (vm) => vm.workspaceNameFor(note.noteId));
+    } catch (_) {
+      workspace = null;
+    }
     final compact = widget.compact || settings.density == 'compact';
     return MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
@@ -57,6 +67,7 @@ class _NoteCardState extends State<NoteCard> {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                   onTap: widget.onTap,
+                  onLongPress: widget.onLongPress,
                   onHighlightChanged: (v) => setState(() => _pressed = v),
                   child: Semantics(
                       button: true,
@@ -72,18 +83,45 @@ class _NoteCardState extends State<NoteCard> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Padding(
-                                      padding: const EdgeInsets.only(right: 22),
-                                      child: Text(note.category.toUpperCase(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                  letterSpacing: .88,
+                                      padding:
+                                          const EdgeInsets.only(right: 22),
+                                      child: Row(children: [
+                                        Flexible(
+                                        child: Text(
+                                            note.category.toUpperCase(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                    letterSpacing: .88,
+                                                    color: text.withValues(
+                                                        alpha: theme.brightness ==
+                                                                Brightness.dark
+                                                            ? .72
+                                                            : .78)))),
+                                    if (workspace != null) ...[
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                          child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
                                                   color: text.withValues(
-                                                      alpha: theme.brightness ==
-                                                              Brightness.dark
-                                                          ? .72
-                                                          : .78)))),
+                                                      alpha: .08),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          AppRadii.pill)),
+                                              child: Text(workspace,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(color: text))))
+                                    ]
+                                  ])),
                                   const SizedBox(height: 6),
                                   Padding(
                                       padding: const EdgeInsets.only(right: 16),
@@ -169,9 +207,11 @@ class NotesMasonry extends StatelessWidget {
       required this.notes,
       required this.onOpen,
       required this.onFavorite,
+      this.onLongPress,
       this.list = false});
   final List<NoteModel> notes;
   final ValueChanged<NoteModel> onOpen, onFavorite;
+  final ValueChanged<NoteModel>? onLongPress;
   final bool list;
   @override
   Widget build(BuildContext context) {
@@ -180,6 +220,9 @@ class NotesMasonry extends StatelessWidget {
         tall: (i ~/ 2 + i % 2).isEven,
         list: list,
         onTap: () => onOpen(notes[i]),
+        onLongPress: onLongPress == null
+            ? null
+            : () => onLongPress!(notes[i]),
         onFavoritePressed: () => onFavorite(notes[i]));
     if (list) {
       return Column(children: [

@@ -6,12 +6,15 @@ import '../utils/app_tokens.dart';
 import 'reference_icon.dart';
 
 typedef NoteImageMoveCallback = void Function(String reference, int index);
+typedef NoteImageActionCallback = void Function(String reference, int index);
 
 /// Keeps imported documents readable when they contain inline media.
 class RichNoteEmbed extends quill.EmbedBuilder {
-  const RichNoteEmbed({this.onMove, this.requiredMediaPrefix});
+  const RichNoteEmbed(
+      {this.onMove, this.onAction, this.requiredMediaPrefix});
 
   final NoteImageMoveCallback? onMove;
+  final NoteImageActionCallback? onAction;
   final String? requiredMediaPrefix;
 
   @override
@@ -25,6 +28,7 @@ class RichNoteEmbed extends quill.EmbedBuilder {
       type: embed.type,
       index: embedContext.node.documentOffset,
       onMove: embedContext.readOnly ? null : onMove,
+      onAction: embedContext.readOnly ? null : onAction,
       requiredMediaPrefix: requiredMediaPrefix,
     );
   }
@@ -37,6 +41,7 @@ class NoteImageEmbed extends StatelessWidget {
     required this.type,
     required this.index,
     this.onMove,
+    this.onAction,
     this.requiredMediaPrefix,
     super.key,
   });
@@ -45,6 +50,7 @@ class NoteImageEmbed extends StatelessWidget {
   final String type;
   final int index;
   final NoteImageMoveCallback? onMove;
+  final NoteImageActionCallback? onAction;
   final String? requiredMediaPrefix;
 
   @override
@@ -93,20 +99,40 @@ class NoteImageEmbed extends StatelessWidget {
         },
       );
     }
-    if (onMove == null) return image;
+    if (onMove == null && onAction == null) return image;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        image,
+        if (onAction != null)
+          GestureDetector(
+              onTap: () => onAction!(raw, index),
+              child: Semantics(
+                  button: true,
+                  label: 'Image actions',
+                  child: image))
+        else
+          image,
         Positioned(
           right: 4,
           top: 4,
-          child: IconButton.filledTonal(
-            tooltip: 'Move image',
-            onPressed: () => onMove!(raw, index),
-            style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
-            icon: const ReferenceIcon('target', size: 18),
-          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (onAction != null)
+              IconButton.filledTonal(
+                tooltip: 'Image actions',
+                onPressed: () => onAction!(raw, index),
+                style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+                icon: const ReferenceIcon('more', size: 18),
+              ),
+            if (onMove != null) ...[
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                tooltip: 'Move image',
+                onPressed: () => onMove!(raw, index),
+                style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+                icon: const ReferenceIcon('target', size: 18),
+              ),
+            ]
+          ]),
         ),
       ],
     );

@@ -6,6 +6,56 @@ import '../models/organization_task.dart';
 import '../services/supabase_service.dart';
 import 'paginated_query.dart';
 
+/// A task from any team, with the names needed for a label and navigation.
+class MyTask {
+  const MyTask({
+    required this.id,
+    required this.roomId,
+    required this.roomName,
+    required this.channelId,
+    required this.channelName,
+    required this.organizationId,
+    required this.organizationName,
+    required this.title,
+    required this.status,
+    required this.dueOn,
+    required this.createdBy,
+    required this.assigneeId,
+    required this.archivedAt,
+    required this.revision,
+  });
+
+  final String id, roomId, roomName, channelId, channelName;
+  final String organizationId, organizationName, title, status;
+  final DateTime? dueOn;
+  final String? createdBy, assigneeId;
+  final DateTime? archivedAt;
+  final int revision;
+
+  bool get isOverdue =>
+      dueOn != null &&
+      status != 'completed' &&
+      dueOn!.isBefore(DateTime(DateTime.now().year, DateTime.now().month,
+          DateTime.now().day));
+
+  factory MyTask.fromMap(Map<String, dynamic> row) => MyTask(
+        id: row['id'].toString(),
+        roomId: row['room_id'].toString(),
+        roomName: row['room_name']?.toString() ?? 'Room',
+        channelId: row['channel_id'].toString(),
+        channelName: row['channel_name']?.toString() ?? '',
+        organizationId: row['organization_id'].toString(),
+        organizationName: row['organization_name']?.toString() ?? 'Team',
+        title: row['title']?.toString() ?? 'Untitled task',
+        status: row['status']?.toString() ?? 'todo',
+        dueOn: DateTime.tryParse(row['due_on']?.toString() ?? ''),
+        createdBy: row['created_by']?.toString(),
+        assigneeId: row['assignee_id']?.toString(),
+        archivedAt: DateTime.tryParse(row['archived_at']?.toString() ?? ''),
+        revision: (row['revision'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class OrganizationTaskRepository {
   OrganizationTaskRepository({SupabaseClient? client})
       : _override = client,
@@ -38,6 +88,18 @@ class OrganizationTaskRepository {
     });
     _checkAccount();
     return rows.map(OrganizationTask.fromMap).toList();
+  }
+
+  Future<List<MyTask>> myTasks() async {
+    _checkAccount();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .rpc<List<Map<String, dynamic>>>('my_organization_tasks')
+            .order('due_on', nullsFirst: false)
+            .order('id')
+            .range(start, end));
+    _checkAccount();
+    return rows.map(MyTask.fromMap).toList();
   }
 
   Future<OrganizationTask?> find(String id) async {
@@ -98,6 +160,8 @@ class OrganizationTaskRepository {
               ? null
               : DateFormat('yyyy-MM-dd').format(draft.dueOn!),
           if (assign) 'assignee_id': draft.assigneeId,
+          if (!assign && existing == null && userId != null)
+            'assignee_id': userId,
           if (existing != null) 'expected_revision': existing.revision,
         },
       })) as String;

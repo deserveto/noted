@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/note_model.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../utils/app_tokens.dart';
@@ -9,24 +10,35 @@ import '../utils/note_navigation.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
-Future<void> showNotedCalendar(BuildContext context, DateTime initial) =>
-    notedSheet<void>(context,
+Future<({DateTime date, bool edited})?> showNotedCalendar(
+        BuildContext context, DateTime initial,
+        {bool allowFilter = false}) =>
+    notedSheet<({DateTime date, bool edited})>(context,
         label: 'Calendar',
         tall: true,
-        builder: (_) => CalendarSheet(initial: initial));
+        builder: (_) =>
+            CalendarSheet(initial: initial, allowFilter: allowFilter));
 
 class CalendarSheet extends StatefulWidget {
-  const CalendarSheet({super.key, required this.initial, this.today});
+  const CalendarSheet(
+      {super.key,
+      required this.initial,
+      this.today,
+      this.allowFilter = false});
   final DateTime? today;
   final DateTime initial;
+  final bool allowFilter;
   @override
   State<CalendarSheet> createState() => _CalendarSheetState();
 }
 
 class _CalendarSheetState extends State<CalendarSheet> {
   late DateTime _month, _selected;
+  bool _edited = false;
   final _days = <String, FocusNode>{};
   DateTime? _focused;
+
+  DateTime _dateOf(NoteModel note) => _edited ? note.updatedAt : note.createdAt;
   @override
   void dispose() {
     for (final node in _days.values) {
@@ -75,22 +87,23 @@ class _CalendarSheetState extends State<CalendarSheet> {
     final now = widget.today ?? DateTime.now(), theme = Theme.of(context);
     final offset = monday ? (_month.weekday - 1) % 7 : _month.weekday % 7;
     final count = DateTime(_month.year, _month.month + 1, 0).day;
-    final rows = ((offset + count) / 7).ceil().clamp(5, 6);
+    final rows = ((offset + count) / 7).ceil().clamp(4, 6);
     final start = DateTime(_month.year, _month.month, 1 - offset);
     final days = List.generate(7, (i) => start.add(Duration(days: i)));
     final monthNotes = notes
         .where((n) =>
-            n.createdAt.year == _month.year &&
-            n.createdAt.month == _month.month)
+            _dateOf(n).year == _month.year &&
+            _dateOf(n).month == _month.month)
         .toList();
-    final active = monthNotes.map((n) => dayKey(n.createdAt)).toSet().length;
+    final active = monthNotes.map((n) => dayKey(_dateOf(n))).toSet().length;
     final dayNotes = notes
-        .where((n) => sameDay(n.createdAt, _selected))
+        .where((n) => sameDay(_dateOf(n), _selected))
         .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
     return Focus(
         onKeyEvent: _key,
-        child: Column(children: [
+        child: SingleChildScrollView(
+            child: Column(children: [
           Padding(
               padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, 12, 12),
               child: Row(children: [
@@ -133,6 +146,24 @@ class _CalendarSheetState extends State<CalendarSheet> {
                         () => _month = DateTime(_month.year, _month.month + 1)),
                     icon: const ReferenceIcon('next', size: 18)),
               ])),
+          const SizedBox(height: 8),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+              child: Row(children: [
+                Expanded(
+                    child: Text('Show notes by',
+                        style: theme.textTheme.labelLarge)),
+                SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Created')),
+                      ButtonSegment(value: true, label: Text('Edited'))
+                    ],
+                    selected: {_edited},
+                    onSelectionChanged: (value) =>
+                        setState(() => _edited = value.first))
+              ])),
+          const SizedBox(height: 8),
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(children: [
@@ -157,7 +188,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                             selected = sameDay(d, _selected),
                             today = sameDay(d, now);
                         final n =
-                            notes.where((n) => sameDay(n.createdAt, d)).length;
+                            notes.where((n) => sameDay(_dateOf(n), d)).length;
                         return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Semantics(
@@ -248,9 +279,14 @@ class _CalendarSheetState extends State<CalendarSheet> {
                       Text(
                           dayNotes.isEmpty
                               ? 'Nothing written'
-                              : '${pluralize(dayNotes.length, 'note')} created',
+                              : '${pluralize(dayNotes.length, 'note')} ${_edited ? 'edited' : 'created'}',
                           style: theme.textTheme.bodySmall)
                     ])),
+                if (widget.allowFilter)
+                  TextButton(
+                      onPressed: () => Navigator.pop(
+                          context, (date: _selected, edited: _edited)),
+                      child: const Text('Filter notes')),
                 IconButton.filled(
                     tooltip: 'New note on this day',
                     onPressed: () {
@@ -263,7 +299,8 @@ class _CalendarSheetState extends State<CalendarSheet> {
                         foregroundColor: theme.colorScheme.onPrimary),
                     icon: const ReferenceIcon('plus', size: 18))
               ])),
-          Expanded(
+          SizedBox(
+              height: 280,
               child: dayNotes.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(AppSpacing.gutter),
@@ -293,7 +330,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelLarge),
                             subtitle: Text(
-                                '${n.category} · ${DateFormat.jm().format(n.createdAt)}',
+                                '${n.category} · ${DateFormat.jm().format(_dateOf(n))}',
                                 style: theme.textTheme.bodySmall),
                             trailing: n.isLive
                                 ? const LiveBadge()
@@ -306,6 +343,6 @@ class _CalendarSheetState extends State<CalendarSheet> {
                               openNote(context, n);
                             });
                       })),
-        ]));
+        ])));
   }
 }

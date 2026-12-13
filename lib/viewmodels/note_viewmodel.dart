@@ -42,6 +42,8 @@ class NoteViewModel extends ChangeNotifier {
   List<PersonalWorkspace> _workspaces = [];
   Map<String, String> _workspaceAssignments = const {};
   WorkspaceSelection _workspaceSelection = WorkspaceSelection.all;
+  DateTime? _dateFilter;
+  bool _dateFilterByEdited = false;
   WorkspaceSelection? _pendingWorkspaceSelection;
   WorkspaceLibraryStatus _workspaceStatus = WorkspaceLibraryStatus.loading;
   String? _workspaceErrorMessage;
@@ -71,6 +73,8 @@ class NoteViewModel extends ChangeNotifier {
   NoteSort get sort => _sort;
   List<PersonalWorkspace> get workspaces => List.unmodifiable(_workspaces);
   WorkspaceSelection get workspaceSelection => _workspaceSelection;
+  DateTime? get dateFilter => _dateFilter;
+  bool get dateFilterByEdited => _dateFilterByEdited;
   WorkspaceLibraryStatus get workspaceStatus => _workspaceStatus;
   String? get workspaceErrorMessage => _workspaceErrorMessage;
   bool get workspaceAssignmentsKnown => _workspaceAssignmentsKnown;
@@ -117,6 +121,10 @@ class NoteViewModel extends ChangeNotifier {
       return _workspaceMatches(note) &&
           _categoryMatches(note) &&
           _searchMatches(note) &&
+          (_dateFilter == null ||
+              _sameDay(
+                  _dateFilterByEdited ? note.updatedAt : note.createdAt,
+                  _dateFilter!)) &&
           filterMatches;
     }).toList()
       ..sort((a, b) => switch (_sort) {
@@ -145,6 +153,107 @@ class NoteViewModel extends ChangeNotifier {
   int get totalNotes => _notes.length;
   int get totalFavorites => favoriteNotes.length;
 
+  bool matchesActiveFilters(NoteModel note) {
+    final filterMatches = switch (_libraryFilter) {
+      LibraryFilter.all => true,
+      LibraryFilter.favorites => note.isFavorite,
+      LibraryFilter.live => note.isLive,
+    };
+    return _workspaceMatches(note) &&
+        _categoryMatches(note) &&
+        _searchMatches(note) &&
+        (_dateFilter == null || _sameDay(note.createdAt, _dateFilter!)) &&
+        filterMatches;
+  }
+
+  bool get hasActiveFilters =>
+      _libraryFilter != LibraryFilter.all ||
+      _selectedCategory != 'All' ||
+      !_workspaceSelection.isAll ||
+      _dateFilter != null;
+
+  /// The workspace name shown on a card, or null for Default.
+  String? workspaceNameFor(String noteId) {
+    if (!_workspaceAssignmentsKnown) return null;
+    final id = _workspaceAssignments[noteId] ??
+        WorkspaceSelection.defaultWorkspaceId;
+    if (id == WorkspaceSelection.defaultWorkspaceId) return null;
+    for (final workspace in _workspaces) {
+      if (workspace.id == id) return workspace.name;
+    }
+    return null;
+  }
+
+  int workspaceNoteCount(String workspaceId) => _notes.where((note) {
+        final assigned = _workspaceAssignments[note.noteId] ??
+            WorkspaceSelection.defaultWorkspaceId;
+        return assigned == workspaceId;
+      }).length;
+
+  static String normalizeCategory(String raw) {
+    final collapsed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (collapsed.isEmpty) return '';
+    return collapsed[0].toUpperCase() + collapsed.substring(1);
+  }
+
+  String canonicalCategory(String raw) {
+    final normalized = normalizeCategory(raw);
+    if (normalized.isEmpty) return '';
+    for (final existing in categories) {
+      if (existing.toLowerCase() == normalized.toLowerCase()) return existing;
+    }
+    return normalized;
+  }
+
+  Future<void> renameCategory(String from, String to) async {
+    final target = canonicalCategory(to);
+    if (from == target ||
+        target.isEmpty ||
+        target.toLowerCase() == 'all') {
+      return;
+    }
+    final affected =
+        _notes.where((note) => note.category == from).toList(growable: false);
+    if (affected.isEmpty) return;
+    final updated = {
+      for (final note in affected) note.noteId: note.copyWith(category: target)
+    };
+    _notes = [
+      for (final note in _notes) updated[note.noteId] ?? note,
+    ];
+    notifyListeners();
+    for (final note in affected) {
+      try {
+        await _repository.updateNote(note.copyWith(category: target));
+      } catch (_) {
+        // The stream reports the real state; one failed row keeps its category.
+      }
+    }
+  }
+
+  Future<void> deleteCategory(String name, {String fallback = 'Personal'}) =>
+      renameCategory(name, fallback);
+
+  void clearFilters() {
+    _libraryFilter = LibraryFilter.all;
+    _selectedCategory = 'All';
+    _workspaceSelection = WorkspaceSelection.all;
+    _pendingWorkspaceSelection = null;
+    _dateFilter = null;
+    _dateFilterByEdited = false;
+    _persistWorkspaceSelection();
+    notifyListeners();
+  }
+
+  void updateDateFilter(DateTime? date, {bool edited = false}) {
+    _dateFilter = date;
+    _dateFilterByEdited = date == null ? false : edited;
+    notifyListeners();
+  }
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   void bindUser(String? userId) {
     if (_boundUserId == userId && userId != null) {
       return;
@@ -167,6 +276,8 @@ class NoteViewModel extends ChangeNotifier {
     _searchRevision++;
     _selectedCategory = 'All';
     _libraryFilter = LibraryFilter.all;
+    _dateFilter = null;
+    _dateFilterByEdited = false;
     _sort = NoteSort.lastEdited;
     _isLoading = false;
     _errorMessage = null;
@@ -365,7 +476,25 @@ class NoteViewModel extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(NoteModel note) async {
-    await _runAction(() => _repository.toggleFavorite(note));
+    final index = _notes.indexWhere((n) => n.noteId == note.noteId);
+    final previous = index < 0 ? null : _notes[index];
+    if (previous != null) {
+      _notes = List<NoteModel>.of(_notes)
+        ..[index] = previous.copyWith(isFavorite: !previous.isFavorite);
+      notifyListeners();
+    }
+    try {
+      await _repository.toggleFavorite(note);
+    } catch (error) {
+      if (previous != null) {
+        final current = _notes.indexWhere((n) => n.noteId == note.noteId);
+        if (current >= 0) {
+          _notes = List<NoteModel>.of(_notes)..[current] = previous;
+        }
+      }
+      _errorMessage = friendlyError(error, fallback: 'Couldn’t update favorite.');
+      notifyListeners();
+    }
   }
 
   Future<void> shareNote(

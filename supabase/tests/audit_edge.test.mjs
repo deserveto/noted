@@ -89,9 +89,17 @@ const request = payload => new Request('https://local',{method:'POST',headers:{A
 const verify = async()=>({uid:user,email:'me@example.com'});
 
 test('direct invitations do not email existing accounts', async()=>{
- let sent=0;
- const response=await handleConnectionsRequest(request({action:'inviteByEmail',email:'other@example.com'}),{verifyToken:verify,store:{checkRateLimit:async()=>true,findProfileByEmail:async()=>({id:target})},env:{appUrl:'https://noted.example'},fetchImpl:async()=>{sent++;return new Response('{}')}});
- assert.equal(response.status,200);assert.equal(sent,0);
+ let sent=0; let connections=0;
+ const response=await handleConnectionsRequest(request({action:'inviteByEmail',email:'other@example.com'}),{verifyToken:verify,store:{
+   checkRateLimit:async()=>true,
+   findProfileByEmail:async()=>({id:target,name:'Other',email:'other@example.com'}),
+   getConnection:async()=>null,
+   getUserSettings:async()=>({preferences:{},timezoneOffsetMinutes:0}),
+   getProfile:async()=>({name:'Me',email:'me@example.com'}),
+   upsertConnection:async()=>{connections++},
+   insertNotification:async()=> 'n',
+ },env:{appUrl:'https://noted.example'},fetchImpl:async()=>{sent++;return new Response('{}')}});
+ assert.equal(response.status,200);assert.equal(sent,0);assert.equal(connections,1);
 });
 
 test('unchanged sharing requests do not notify',async()=>{

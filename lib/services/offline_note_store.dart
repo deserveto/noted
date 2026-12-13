@@ -14,6 +14,10 @@ enum PendingNoteOpKind {
   toggleFavorite,
 }
 
+/// A queued write is either still waiting for the server or was rejected and
+/// needs a person to choose retry, copy or discard.
+enum PendingNoteOpState { queued, rejected }
+
 class PendingNoteOperation {
   const PendingNoteOperation({
     required this.opId,
@@ -23,6 +27,8 @@ class PendingNoteOperation {
     this.local,
     this.base,
     this.favoriteValue,
+    this.state = PendingNoteOpState.queued,
+    this.lastError,
   });
 
   final String opId;
@@ -32,6 +38,30 @@ class PendingNoteOperation {
   final NoteModel? local;
   final NoteModel? base;
   final bool? favoriteValue;
+  final PendingNoteOpState state;
+
+  /// Friendly text for the person, never a raw exception. Set when rejected.
+  final String? lastError;
+
+  bool get rejected => state == PendingNoteOpState.rejected;
+
+  PendingNoteOperation copyWith({
+    PendingNoteOpState? state,
+    String? lastError,
+    bool clearError = false,
+  }) {
+    return PendingNoteOperation(
+      opId: opId,
+      kind: kind,
+      noteId: noteId,
+      queuedAt: queuedAt,
+      local: local,
+      base: base,
+      favoriteValue: favoriteValue,
+      state: state ?? this.state,
+      lastError: clearError ? null : lastError ?? this.lastError,
+    );
+  }
 
   factory PendingNoteOperation.fromJson(Map<String, dynamic> json) {
     return PendingNoteOperation(
@@ -50,6 +80,11 @@ class PendingNoteOperation {
           ? NoteModel.fromMap(Map<String, dynamic>.from(json['base'] as Map))
           : null,
       favoriteValue: json['favoriteValue'] as bool?,
+      state: PendingNoteOpState.values.firstWhere(
+        (s) => s.name == json['state'],
+        orElse: () => PendingNoteOpState.queued,
+      ),
+      lastError: json['lastError'] as String?,
     );
   }
 
@@ -62,6 +97,8 @@ class PendingNoteOperation {
       if (local != null) 'local': local!.toMap(),
       if (base != null) 'base': base!.toMap(),
       if (favoriteValue != null) 'favoriteValue': favoriteValue,
+      if (state != PendingNoteOpState.queued) 'state': state.name,
+      if (lastError != null) 'lastError': lastError,
     };
   }
 }
@@ -80,6 +117,17 @@ class OfflineNoteStore {
   /// is read or written, so the UI can say when changes are waiting to sync.
   static final pendingWrites = ValueNotifier<Map<String, int>>(const {});
 
+  /// Outbox state per note id and account, so the editor can say "Waiting to
+  /// sync" or "Needs attention" without guessing from a transient error.
+  static final pendingNotes =
+      ValueNotifier<Map<String, Map<String, PendingNoteOpState>>>(const {});
+
+  /// Rejected writes per account, for an honest banner count.
+  static final rejectedWrites = ValueNotifier<Map<String, int>>(const {});
+
+  static PendingNoteOpState? statusFor(String uid, String noteId) =>
+      pendingNotes.value[uid]?[noteId];
+
   static void _publishPending(String uid, int count) {
     final current = pendingWrites.value;
     if ((current[uid] ?? 0) == count) return;
@@ -90,6 +138,34 @@ class OfflineNoteStore {
       next[uid] = count;
     }
     pendingWrites.value = Map.unmodifiable(next);
+  }
+
+  static void _publishStatus(String uid, List<PendingNoteOperation> operations) {
+    final next = <String, PendingNoteOpState>{};
+    var rejected = 0;
+    for (final op in operations) {
+      if (op.noteId.isEmpty) continue;
+      final current = next[op.noteId];
+      if (op.rejected || current == null) {
+        next[op.noteId] = op.state;
+      }
+      if (op.rejected) rejected++;
+    }
+    final all = Map<String, Map<String, PendingNoteOpState>>.of(
+        pendingNotes.value);
+    if (next.isEmpty) {
+      all.remove(uid);
+    } else {
+      all[uid] = Map.unmodifiable(next);
+    }
+    pendingNotes.value = Map.unmodifiable(all);
+    final counts = Map<String, int>.of(rejectedWrites.value);
+    if (rejected == 0) {
+      counts.remove(uid);
+    } else {
+      counts[uid] = rejected;
+    }
+    rejectedWrites.value = Map.unmodifiable(counts);
   }
 
   /// Monotonic per-account revision incremented synchronously whenever active
@@ -263,6 +339,7 @@ class OfflineNoteStore {
               PendingNoteOperation.fromJson(Map<String, dynamic>.from(e)))
           .toList();
       _publishPending(uid, operations.length);
+      _publishStatus(uid, operations);
       return operations;
     } catch (_) {
       return const [];
@@ -287,6 +364,7 @@ class OfflineNoteStore {
     if (operations.isEmpty) {
       await prefs.remove(_outboxKey(uid));
       _publishPending(uid, 0);
+      _publishStatus(uid, const []);
       return;
     }
     await prefs.setString(
@@ -294,6 +372,7 @@ class OfflineNoteStore {
       jsonEncode(operations.map((op) => op.toJson()).toList()),
     );
     _publishPending(uid, operations.length);
+    _publishStatus(uid, operations);
   }
 
   Future<void> enqueue(String uid, PendingNoteOperation op) {
@@ -323,6 +402,8 @@ class OfflineNoteStore {
             queuedAt: op.queuedAt,
             local: op.local!.copyWith(noteId: op.noteId),
             base: prev.base ?? prev.local,
+            state: op.state,
+            lastError: op.lastError,
           );
           await _writeOutbox(uid, current);
           return;
@@ -334,6 +415,8 @@ class OfflineNoteStore {
             queuedAt: op.queuedAt,
             local: op.local,
             base: prev.base ?? op.base,
+            state: op.state,
+            lastError: op.lastError,
           );
           await _writeOutbox(uid, current);
           return;
@@ -357,6 +440,57 @@ class OfflineNoteStore {
       uid,
       current.where((e) => e.opId != opId).toList(),
     );
+  }
+
+  /// Parks a rejected write with friendly text. Auto replay skips it until a
+  /// person asks to retry, so one rejected change cannot retry forever.
+  Future<void> markRejected(String uid, String opId, String message) {
+    if (uid.isEmpty) return Future<void>.value();
+    return _mutate(uid, () async {
+      final current = await loadOutbox(uid);
+      await _writeOutbox(uid, [
+        for (final op in current)
+          if (op.opId == opId && !op.rejected)
+            op.copyWith(state: PendingNoteOpState.rejected, lastError: message)
+          else
+            op
+      ]);
+    });
+  }
+
+  Future<void> retryRejected(String uid, {String? noteId}) {
+    if (uid.isEmpty) return Future<void>.value();
+    return _mutate(uid, () async {
+      final current = await loadOutbox(uid);
+      final matches = current.any((op) =>
+          op.rejected && (noteId == null || op.noteId == noteId));
+      if (!matches) return;
+      await _writeOutbox(uid, [
+        for (final op in current)
+          if (op.rejected && (noteId == null || op.noteId == noteId))
+            op.copyWith(state: PendingNoteOpState.queued, clearError: true)
+          else
+            op
+      ]);
+    });
+  }
+
+  Future<List<PendingNoteOperation>> opsForNote(
+      String uid, String noteId) async {
+    final outbox = await loadOutbox(uid);
+    return outbox.where((op) => op.noteId == noteId).toList();
+  }
+
+  Future<void> removeOpsForNote(String uid, String noteId) {
+    if (uid.isEmpty) return Future<void>.value();
+    _bumpLibraryVersion(uid);
+    return _mutate(uid, () async {
+      final current = await loadOutbox(uid);
+      await _writeOutbox(
+        uid,
+        current.where((op) => op.noteId != noteId).toList(),
+      );
+    });
   }
 
   /// Overlays queued local mutations onto `notes` so offline changes survive restarts.
@@ -484,5 +618,6 @@ class OfflineNoteStore {
     await prefs.remove(_outboxKey(uid));
     await prefs.remove(_trashKey(uid));
     _publishPending(uid, 0);
+    _publishStatus(uid, const []);
   }
 }

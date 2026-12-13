@@ -35,7 +35,11 @@ test('room tasks enforce assignment, checklist, archive and room boundaries', as
     "select public.manage_organization_task_checklist($1,$2,$3,$4,$5) as value",[task,item,action,text,checked]);
   const fields = {title:'Ship',description:'Release notes',due_on:'2026-12-20',note_id:noteId};
   const task=await save(owner,null,{...fields,assignee_id:member});
-  await assert.rejects(save(member,null,{...fields,assignee_id:member}),{code:'42501'});
+  const memberFields={title:'Draft',description:'',due_on:'2026-12-20'};
+  await assert.rejects(save(member,task,{...memberFields,assignee_id:member}),{code:'42501'});
+  const memberTask=await save(member,null,{...memberFields,assignee_id:member});
+  await assert.rejects(save(member,memberTask,{...memberFields,assignee_id:owner}),{code:'42501'});
+  await call(member,'select public.archive_organization_task($1)',[memberTask]);
   await assert.rejects(save(viewer,null,fields),{code:'42501'});
   await assert.rejects(save(owner,task,{...fields,assignee_id:viewer}),{code:'42501'});
   await assert.rejects(save(owner,null,fields,sibling),{code:'42501'});
@@ -61,3 +65,6 @@ test('room tasks enforce assignment, checklist, archive and room boundaries', as
   assert.equal((await call(owner,'select id from public.organization_tasks')).rows.length,0);
   assert.equal((await call(owner,'select id from public.organization_task_checklist')).rows.length,0);
 });
+
+
+

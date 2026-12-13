@@ -134,12 +134,13 @@ class AiConversationViewModel extends ChangeNotifier {
   }) {
     if (_isDisposed) return;
     final cleared = _historyEpoch != null && _historyEpoch != aiHistoryEpoch;
-    final disabled = _historyEnabled && !aiHistory;
     final historyChanged = _historyEnabled != aiHistory;
     _historyEpoch = aiHistoryEpoch;
     _historyEnabled = aiHistory;
 
-    if (cleared || disabled) {
+    // Turning history off stops new saves. Existing chats stay until the
+    // person uses the separate Clear AI chat history action.
+    if (cleared) {
       _cancelActiveRequestInBackground();
       _requestGeneration++;
       _busy = false;
@@ -263,7 +264,7 @@ class AiConversationViewModel extends ChangeNotifier {
 
   Stream<List<Map<String, dynamic>>> watchHistory() {
     final uid = _boundUserId;
-    if (_isDisposed || uid == null || !_historyEnabled) {
+    if (_isDisposed || uid == null) {
       return Stream<List<Map<String, dynamic>>>.value(const []);
     }
     return _repository.history(uid);
@@ -284,7 +285,6 @@ class AiConversationViewModel extends ChangeNotifier {
 
     bool canOpen() =>
         _isCurrent(generation, accountGeneration) &&
-        _historyEnabled &&
         (isSelectionActive?.call() ?? true);
 
     try {
@@ -319,6 +319,20 @@ class AiConversationViewModel extends ChangeNotifier {
     final accountGeneration = _accountGeneration;
     try {
       await _repository.rename(uid, chatId, trimmed);
+      return true;
+    } catch (_) {
+      return _isDisposed || accountGeneration != _accountGeneration;
+    }
+  }
+
+  Future<bool> deleteChat(String chatId) async {
+    final uid = _boundUserId;
+    if (_isDisposed || uid == null || chatId.isEmpty) return true;
+    final accountGeneration = _accountGeneration;
+    try {
+      await _repository.deleteChat(uid, chatId);
+      if (_isDisposed || accountGeneration != _accountGeneration) return true;
+      if (chatId == _chatId) newChat();
       return true;
     } catch (_) {
       return _isDisposed || accountGeneration != _accountGeneration;
