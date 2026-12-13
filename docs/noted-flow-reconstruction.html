@@ -1,0 +1,1675 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noted flow reconstruction: before and after</title>
+<style>
+@font-face{font-family:"DM Sans";src:url("../assets/fonts/DMSans-Regular.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("../assets/fonts/DMSans-Medium.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("../assets/fonts/DMSans-SemiBold.ttf") format("truetype");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("../assets/fonts/DMSans-Bold.ttf") format("truetype");font-weight:700;font-style:normal;font-display:swap}
+
+:root{
+  --paper:#F8F7F2;
+  --surface:#FFFFFF;
+  --ink:#2F2F2F;
+  --muted:#666662;
+  --border:#E4E0D7;
+  --field:#8A867E;
+  --sage:#497665;
+  --sage-ink:#FFFFFF;
+  --soft:#EFEDE5;
+  --danger:#B83B3B;
+  --amber:#9A6200;
+  --amber-bg:#FFF1CC;
+  --blue:#CFE6FF;
+  --pink:#FFC5D7;
+  --mint:#D6F8D4;
+  --yellow:#FFEDAD;
+  --peach:#FFD5C8;
+  --lav:#D9CCFF;
+  --shadow:0 8px 28px rgba(47,47,47,.07);
+  --radius:18px;
+  --font:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+html[data-theme="dark"]{
+  --paper:#1B1E1C;
+  --surface:#242926;
+  --ink:#F1EEE4;
+  --muted:#A3A89F;
+  --border:#343A36;
+  --field:#767D76;
+  --sage:#86B7A3;
+  --sage-ink:#1B1E1C;
+  --soft:#2C322E;
+  --danger:#E57373;
+  --amber:#E8A93A;
+  --amber-bg:#3A3322;
+  --blue:#2F3C48;
+  --pink:#47343B;
+  --mint:#2F4232;
+  --yellow:#45402B;
+  --peach:#48372F;
+  --lav:#3A3549;
+  --shadow:none;
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--font);
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+img,svg{display:block}
+a{color:var(--sage);text-underline-offset:3px}
+button{font:inherit}
+::selection{background:var(--soft);color:var(--ink)}
+
+.wrap{width:min(1180px,calc(100% - 48px));margin:0 auto}
+.skip{position:absolute;left:-9999px;top:0;background:var(--surface);color:var(--ink);padding:10px 14px;border:1px solid var(--border);border-radius:10px;z-index:99}
+.skip:focus{left:16px;top:12px}
+
+/* ---------- hero ---------- */
+.hero{padding:64px 0 36px;border-bottom:1px solid var(--border)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr);gap:56px;align-items:end}
+.eyebrow{
+  margin:0 0 14px;
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+h1{
+  margin:0;
+  max-width:840px;
+  font-size:clamp(38px,5.2vw,62px);
+  line-height:1.04;
+  letter-spacing:-.035em;
+  font-weight:600;
+}
+.lede{
+  margin:20px 0 0;
+  max-width:720px;
+  font-size:18px;
+  line-height:1.65;
+  color:var(--muted);
+}
+.hero-aside{
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:var(--radius);
+  padding:18px;
+}
+.hero-aside p{margin:0 0 12px;font-size:12px;color:var(--muted)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--paper)}
+.stat b{display:block;font-size:28px;line-height:1.1;letter-spacing:-.03em}
+.stat span{display:block;margin-top:4px;font-size:11px;color:var(--muted);line-height:1.35}
+
+/* ---------- nav ---------- */
+.toc{
+  position:sticky;top:0;z-index:30;
+  background:var(--paper);
+  border-bottom:1px solid var(--border);
+}
+.toc-inner{display:flex;align-items:center;gap:8px;min-height:56px;overflow-x:auto;scrollbar-width:none}
+.toc-inner::-webkit-scrollbar{display:none}
+.toc a{
+  flex:0 0 auto;
+  text-decoration:none;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:500;
+  padding:7px 10px;
+  border-radius:9px;
+}
+.toc a:hover{background:var(--soft);color:var(--ink)}
+.toc .spacer{flex:1}
+.theme-btn{
+  flex:0 0 auto;
+  display:inline-flex;align-items:center;gap:7px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--ink);
+  border-radius:10px;
+  padding:7px 10px;
+  cursor:pointer;
+  font-size:12px;
+}
+.theme-btn:hover{background:var(--soft)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--sage);outline-offset:3px}
+
+/* ---------- sections ---------- */
+section{padding:56px 0 8px}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:26px}
+h2{margin:0;font-size:clamp(28px,3vw,36px);line-height:1.15;letter-spacing:-.03em;font-weight:600}
+h3{margin:0 0 10px;font-size:19px;line-height:1.25;letter-spacing:-.015em;font-weight:600}
+.kicker{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.section-head p{margin:0;max-width:560px;font-size:14px;color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted);margin:14px 0 0}
+.hr{height:1px;background:var(--border);margin:44px 0}
+
+/* ---------- generic surfaces ---------- */
+.panel{
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:var(--radius);
+  padding:20px;
+}
+.panel.tight{padding:14px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.split-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+
+/* ---------- nav compare ---------- */
+.nav-compare{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-bottom:22px}
+.nav-strip{
+  display:grid;grid-template-columns:repeat(5,1fr);
+  gap:4px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:16px;
+  padding:7px;
+}
+.nav-strip .tab{
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  padding:8px 2px 7px;border-radius:11px;color:var(--muted);
+  font-size:10px;font-weight:500;
+}
+.nav-strip .tab .icon{width:18px;height:18px}
+.nav-strip .tab.active{color:var(--ink);background:var(--soft)}
+.nav-strip .tab.active .icon{color:var(--sage)}
+
+/* ---------- trees ---------- */
+.tree{
+  margin:0;
+  font-family:var(--mono);
+  font-size:11.5px;
+  line-height:1.62;
+  color:var(--muted);
+  white-space:pre;
+  overflow:auto;
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:16px;
+  padding:16px;
+}
+.tree b{color:var(--ink);font-weight:600}
+.tree .bad{color:var(--danger)}
+
+/* ---------- compare phones ---------- */
+.compare{display:grid;grid-template-columns:minmax(0,390px) minmax(0,390px);justify-content:center;gap:56px;align-items:start;margin-top:8px}
+.phone-wrap{min-width:0;max-width:390px;margin:0 auto}
+.phone-label{display:flex;align-items:center;gap:8px;margin-bottom:9px;font-size:12px;font-weight:600}
+.phone-label .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.phone-label.before .dot{background:var(--danger)}
+.phone-label.after .dot{background:var(--sage)}
+.phone-label .tag{margin-left:6px;font-weight:500;color:var(--muted);font-size:10px;border:1px solid var(--border);border-radius:5px;padding:1px 5px}
+.phone{
+  position:relative;
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:28px;
+  padding:9px;
+  box-shadow:var(--shadow);
+}
+.screen{
+  position:relative;
+  height:720px;
+  overflow:hidden;
+  background:var(--paper);
+  border-radius:20px;
+  display:flex;
+  flex-direction:column;
+}
+.screen.compact{height:640px}
+.screen.short{height:560px}
+.screen-body{flex:1;min-height:0;overflow:hidden;padding:8px 12px 0}
+.statusbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 12px 2px;font-size:9px;color:var(--muted);
+}
+.statusbar .dots{display:flex;gap:3px}
+.statusbar .dots i{width:4px;height:4px;background:var(--muted);border-radius:50%;display:block}
+.fade{
+  position:absolute;left:0;right:0;bottom:43px;height:44px;
+  background:linear-gradient(to bottom,transparent,var(--paper));
+  pointer-events:none;
+}
+.tabbar{
+  display:grid;grid-template-columns:repeat(5,1fr);
+  gap:2px;border-top:1px solid var(--border);
+  padding:7px 4px 8px;background:var(--paper);
+  margin-top:auto;
+}
+.tabbar .tab{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  font-size:8.5px;color:var(--muted);font-weight:500;
+}
+.tabbar .tab .icon{width:17px;height:17px}
+.tabbar .tab.active{color:var(--ink)}
+.tabbar .tab.active .icon{color:var(--sage)}
+.tabbar .tab.active .icon-wrap{background:var(--soft);border-radius:9px;padding:3px 8px;margin:-3px 0 -1px}
+
+/* ---------- phone UI atoms ---------- */
+.icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.icon.sm{width:14px;height:14px}
+.icon.lg{width:22px;height:22px}
+.icon.filled{fill:currentColor;stroke:none}
+.icon-wrap{display:inline-flex;align-items:center;justify-content:center}
+
+.brandrow{display:flex;align-items:center;justify-content:space-between;padding:4px 0 8px}
+.brand{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;letter-spacing:-.02em}
+.brand .mark{width:24px;height:24px;border:1.5px solid var(--ink);border-radius:7px;display:grid;place-items:center}
+.brand .mark .icon{width:14px;height:14px}
+.icon-row{display:flex;align-items:center;gap:2px}
+.icon-btn{
+  width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  color:var(--ink);position:relative;
+}
+.icon-btn .icon{width:17px;height:17px}
+.icon-btn .badge{position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--danger);border:1.5px solid var(--paper)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;font-size:10px;font-weight:600;color:#2F2F2F}
+
+.date-upper{font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:8px 0 4px}
+.greeting{font-size:19px;line-height:1.18;letter-spacing:-.025em;font-weight:600;margin:0 0 11px}
+.greeting .muted{color:var(--muted);font-weight:400}
+
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:6px;margin-bottom:10px}
+.week .day{border-radius:8px;padding:5px 2px 4px;text-align:center;color:var(--muted);font-size:8px}
+.week .day b{display:block;font-size:11px;color:var(--ink);font-weight:500;margin-top:2px}
+.week .day.today{background:var(--ink);color:var(--paper)}
+.week .day.today b{color:var(--paper)}
+.week .day .dot{width:3px;height:3px;border-radius:50%;background:var(--sage);margin:3px auto 0}
+.week .day.today .dot{background:var(--yellow)}
+
+.panel-phone{border:1px solid var(--border);background:var(--surface);border-radius:13px;padding:9px}
+.rowline{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.label-sm{font-size:9px;font-weight:600;color:var(--ink)}
+.label-xs{font-size:8px;color:var(--muted)}
+.link-sm{font-size:9px;color:var(--sage);font-weight:600}
+
+.continue{
+  display:flex;gap:9px;border:1px solid var(--border);background:var(--surface);
+  border-radius:13px;padding:10px;margin-top:7px;
+}
+.continue .edge{width:4px;border-radius:4px;background:var(--yellow);flex:0 0 auto}
+.continue .meta{font-size:8px;color:var(--muted);margin-bottom:2px}
+.continue .title{font-size:12px;font-weight:600;line-height:1.25;letter-spacing:-.01em}
+.continue .preview{font-size:9.5px;color:var(--muted);line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{
+  display:inline-flex;align-items:center;gap:4px;
+  border:1px solid var(--border);background:var(--surface);
+  border-radius:100px;padding:4px 8px;font-size:8.5px;color:var(--ink);white-space:nowrap;
+}
+.chip .dot{width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.chip.selected{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chip.sage{background:var(--soft);border-color:var(--border)}
+
+.counts{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--border);background:var(--surface);border-radius:12px;overflow:hidden}
+.counts div{padding:8px;border-right:1px solid var(--border)}
+.counts div:last-child{border-right:0}
+.counts b{display:block;font-size:15px;letter-spacing:-.02em;line-height:1.1}
+.counts span{display:block;font-size:8px;color:var(--muted);margin-top:2px}
+
+.search{
+  display:flex;align-items:center;gap:6px;border:1px solid var(--field);
+  border-radius:10px;padding:7px 9px;background:var(--surface);font-size:9.5px;color:var(--muted);
+}
+.search .icon{width:13px;height:13px}
+.search .right{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:8.5px;font-weight:600;color:var(--ink)}
+.segment{display:flex;gap:2px;background:var(--soft);border-radius:9px;padding:2px;margin:7px 0}
+.segment .seg{flex:1;text-align:center;padding:5px 3px;border-radius:7px;font-size:8.5px;color:var(--muted);white-space:nowrap}
+.segment .seg.active{background:var(--surface);color:var(--ink);font-weight:600}
+
+.toolrow{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:7px 0 5px}
+.toolrow .left{font-size:8.5px;color:var(--muted)}
+.toolrow .right{display:flex;gap:7px;color:var(--muted)}
+.toolrow .icon{width:13px;height:13px}
+
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:7px;align-items:start}
+.note-card{border-radius:11px;padding:8px;color:#2F2F2F;position:relative;min-height:72px}
+.note-card.tall{min-height:104px}
+.note-card .cat{font-size:6.8px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;opacity:.72;padding-right:12px}
+.note-card .title{font-size:10px;font-weight:600;line-height:1.25;margin-top:4px;padding-right:10px;letter-spacing:-.01em}
+.note-card .preview{font-size:8px;line-height:1.35;margin-top:3px;opacity:.76;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.note-card .star{position:absolute;right:6px;top:6px;color:var(--amber)}
+.note-card .star .icon{width:10px;height:10px}
+.note-card .time{font-size:7.5px;opacity:.72;margin-top:6px}
+html[data-theme="dark"] .note-card{color:var(--ink)}
+
+.appbar{display:flex;align-items:center;gap:3px;padding:4px 0 7px}
+.appbar .title{flex:1;min-width:0;font-size:9.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:4px}
+.appbar .title .icon{width:12px;height:12px}
+.appbar .status{display:inline-flex;align-items:center;gap:4px;font-size:8.5px;font-weight:600;color:var(--sage)}
+.appbar .status.waiting{color:var(--amber)}
+.appbar .status.alert{color:var(--danger)}
+.appbar .actions{display:flex;align-items:center;gap:0}
+.appbar .icon-btn{width:25px;height:25px}
+.appbar .icon-btn .icon{width:14px;height:14px}
+
+.editor-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 7px}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:3px 6px;font-size:8px;background:var(--soft);color:var(--ink)}
+.pill.outline{background:transparent;border:1px solid var(--border)}
+.pill .dot{width:4px;height:4px;border-radius:50%;background:var(--yellow)}
+.editor-title{font-size:18px;line-height:1.15;letter-spacing:-.03em;font-weight:600;margin:3px 0 8px}
+.editor-body{font-size:10px;line-height:1.7;color:var(--ink)}
+.editor-body h4{font-size:10px;margin:7px 0 5px;font-weight:600}
+.check{display:flex;align-items:flex-start;gap:6px;margin:3px 0;font-size:10px;line-height:1.5}
+.check .box{width:10px;height:10px;border:1.2px solid var(--field);border-radius:3px;flex:0 0 auto;margin-top:2px;display:grid;place-items:center;color:var(--sage)}
+.check.done .box{background:var(--sage);border-color:var(--sage);color:var(--white,#fff)}
+.check.done .box .icon{width:7px;height:7px;stroke-width:2.4}
+.check.done span{color:var(--muted);text-decoration:line-through}
+.editor-note{font-size:8.5px;color:var(--muted);margin-top:8px}
+
+.editor-bar{
+  display:flex;align-items:center;gap:5px;margin-top:auto;
+  border:1px solid var(--border);background:var(--surface);
+  border-radius:100px;padding:5px 6px;
+}
+.editor-bar .tool{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+.editor-bar .tool .icon{width:14px;height:14px}
+.editor-bar .spacer{flex:1}
+.editor-bar .ai{width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center}
+.editor-bar .ai .icon{width:15px;height:15px}
+.bottom-zone{padding:8px 0 10px}
+
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.list-card{border:1px solid var(--border);background:var(--surface);border-radius:11px;padding:8px}
+.list-card .head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:8.5px;font-weight:600}
+.list-card .item{display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid var(--border);font-size:8.5px}
+.list-card .item:last-child{border-bottom:0;padding-bottom:0}
+.list-card .item .icon{width:12px;height:12px;color:var(--muted)}
+.list-card .item .grow{flex:1;min-width:0}
+.list-card .item b{display:block;font-size:8.5px;font-weight:600}
+.list-card .item span{display:block;font-size:7.5px;color:var(--muted)}
+
+.team-tabs{display:flex;gap:2px;background:var(--soft);border-radius:9px;padding:2px;margin:3px 0 8px}
+.team-tabs .t{flex:1;text-align:center;font-size:8px;padding:5px 2px;border-radius:7px;color:var(--muted)}
+.team-tabs .t.active{background:var(--surface);color:var(--ink);font-weight:600}
+
+.org-card{border:1px solid var(--border);background:var(--surface);border-radius:11px;padding:8px;margin-bottom:7px}
+.org-card .org{display:flex;align-items:center;gap:7px}
+.org-card .org .badge{width:24px;height:24px;border-radius:7px;background:var(--soft);display:grid;place-items:center;color:var(--sage)}
+.org-card .org .badge .icon{width:13px;height:13px}
+.org-card .org b{display:block;font-size:9px}
+.org-card .org span{display:block;font-size:7.5px;color:var(--muted)}
+
+.settings-group{margin:7px 0 0}
+.settings-group .g-title{display:flex;align-items:center;gap:5px;font-size:7.5px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:9px 0 3px}
+.settings-group .g-title .icon{width:10px;height:10px}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding:7px 0;font-size:9px}
+.setting-row:last-child{border-bottom:0}
+.setting-row .val{font-size:8px;color:var(--muted);max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setting-row .icon{width:12px;height:12px;color:var(--muted)}
+.settings-card{border:1px solid var(--border);background:var(--surface);border-radius:11px;padding:9px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.settings-card .sicon{width:26px;height:26px;border-radius:8px;background:var(--soft);display:grid;place-items:center;color:var(--sage)}
+.settings-card .sicon .icon{width:14px;height:14px}
+.settings-card b{display:block;font-size:9px}
+.settings-card span{display:block;font-size:7.5px;color:var(--muted)}
+.settings-card .count{margin-left:auto;font-size:7.5px;color:var(--muted)}
+
+/* ---------- share sheet ---------- */
+.sheet-scene{position:relative;height:100%;background:var(--paper)}
+.sheet-backdrop{position:absolute;inset:0;background:rgba(47,47,47,.28)}
+.sheet{
+  position:absolute;left:0;right:0;bottom:0;
+  background:var(--surface);border-radius:20px 20px 0 0;
+  padding:12px 12px 16px;border-top:1px solid var(--border);
+}
+.sheet .handle{width:34px;height:3px;border-radius:3px;background:var(--border);margin:0 auto 10px}
+.sheet h4{margin:0 0 3px;font-size:13px;letter-spacing:-.015em}
+.sheet p{margin:0 0 9px;font-size:8.5px;color:var(--muted);line-height:1.45}
+.sheet .person{display:flex;align-items:center;gap:6px;padding:5px 0;font-size:9px}
+.sheet .person .avatar{width:22px;height:22px;font-size:8px}
+.sheet .person .grow{flex:1}
+.sheet .person .role{font-size:8px;color:var(--sage);font-weight:600}
+.sheet .primary{width:100%;border:0;border-radius:9px;background:var(--ink);color:var(--paper);padding:8px;font-size:9px;font-weight:600;margin-top:8px}
+.sheet .secondary{width:100%;border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--ink);padding:8px;font-size:9px;font-weight:600;margin-top:5px}
+.sheet .quiet{width:100%;border:0;background:transparent;color:var(--muted);padding:6px;font-size:8.5px;margin-top:2px}
+
+/* ---------- annotations / highlight ---------- */
+.annotation{font-size:11.5px;line-height:1.5;color:var(--muted);margin:8px 0 0}
+.hl-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  border:1px solid var(--border);background:var(--surface);color:var(--ink);
+  border-radius:9px;padding:5px 9px;font-size:11px;font-weight:500;cursor:pointer;margin-bottom:8px;
+}
+.hl-btn:hover{background:var(--soft)}
+.hl-btn[aria-pressed="true"]{background:var(--soft);border-color:var(--field)}
+.dup-zone,.stack-zone,.hidden-zone,.deep-zone{position:relative;border-radius:8px}
+.screen.hl .dup-zone,.screen.hl .stack-zone,.screen.hl .hidden-zone,.screen.hl .deep-zone{outline:2px dashed var(--danger);outline-offset:3px}
+
+/* ---------- flow ---------- */
+.flow-pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:10px 0 22px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.node{
+  border:1px solid var(--border);background:var(--surface);border-radius:10px;
+  padding:7px 9px;font-size:11px;line-height:1.3;
+}
+.node.bad{border-color:var(--danger);color:var(--danger)}
+.node.good{border-color:var(--sage);color:var(--sage)}
+.arrow{color:var(--muted);font-size:12px}
+.flow-caption{font-size:11.5px;color:var(--muted);margin-top:8px}
+
+/* ---------- tables ---------- */
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45;min-width:760px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--border)}
+th{
+  position:sticky;top:0;background:var(--surface);z-index:1;
+  font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600;
+}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;color:var(--muted);width:34px}
+td.fix{font-weight:600}
+td.before{color:var(--muted)}
+td.after{color:var(--sage)}
+.pill-status{
+  display:inline-flex;align-items:center;gap:5px;border-radius:100px;
+  padding:2px 7px;font-size:10px;font-weight:600;white-space:nowrap;
+  border:1px solid var(--border);background:var(--paper);color:var(--ink);
+}
+.pill-status.strong{background:var(--soft);border-color:var(--sage);color:var(--sage)}
+.pill-status.partial{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+.pill-status.stale{background:var(--paper);border-color:var(--danger);color:var(--danger)}
+.pill-status.works{background:var(--paper);border-color:var(--field);color:var(--ink)}
+.phase-badge{display:inline-block;border:1px solid var(--border);border-radius:7px;padding:1px 5px;font-size:10px;color:var(--muted);white-space:nowrap}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.filter-btn{
+  border:1px solid var(--border);background:var(--surface);color:var(--muted);
+  border-radius:100px;padding:5px 9px;font-size:11px;cursor:pointer;
+}
+.filter-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.empty-row td{text-align:center;color:var(--muted);padding:24px}
+
+/* ---------- phases ---------- */
+.phase-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.phase-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:16px}
+.phase-card .num{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.08em}
+.phase-card h3{font-size:16px;margin:6px 0 6px}
+.phase-card p{margin:0;font-size:12px;color:var(--muted);line-height:1.5}
+.phase-card .effort{display:inline-block;margin-top:10px;border:1px solid var(--border);border-radius:7px;padding:1px 6px;font-size:10px;color:var(--muted)}
+
+/* ---------- callout / footer ---------- */
+.callout{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:18px}
+.callout h3{font-size:16px;margin-bottom:6px}
+.callout p{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
+footer{border-top:1px solid var(--border);margin-top:52px;padding:26px 0 44px;color:var(--muted);font-size:12px}
+footer .foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+
+/* ---------- responsive ---------- */
+@media (max-width:960px){
+  .hero-grid{grid-template-columns:1fr;gap:28px}
+  .compare,.flow-pair,.nav-compare,.split,.split-3,.phase-grid{grid-template-columns:1fr}
+  .screen{height:660px}
+  .screen.short{height:520px}
+  .section-head{display:block}
+  .section-head p{margin-top:8px}
+  h1{font-size:clamp(34px,8vw,48px)}
+}
+@media (max-width:560px){
+  .wrap{width:min(100% - 28px,1180px)}
+  .hero{padding-top:40px}
+  .stat-grid{grid-template-columns:1fr 1fr}
+  .screen{height:620px}
+  .screen.compact{height:580px}
+  .screen.short{height:480px}
+  .toc-inner{min-height:50px}
+  th,td{padding:9px 10px}
+  table{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-notes" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5M14 20c0-2.2 1.7-4 4-4 2 0 3.5 1.2 3.5 3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M5 8l3-3 3 3M16 19V5M13 16l3 3 3-3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5L5 19"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l4 4"/></symbol>
+  <symbol id="i-checklist" viewBox="0 0 24 24"><path d="M4 6l2 2 3-3M4 12l2 2 3-3M4 18l2 2 3-3M12 7h8M12 13h8M12 19h8"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M8 19h8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17.5 18z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M8 11l4 4 4-4M5 21h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 3-2-1a1.7 1.7 0 0 0-1.8.1 1.7 1.7 0 0 0-.8 1.5V21h-3v-2.4a1.7 1.7 0 0 0-.8-1.5 1.7 1.7 0 0 0-1.8-.1l-2 1-2-3 .1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.4-.9H3v-4h.2a1.7 1.7 0 0 0 1.4-.9 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-3 2 1a1.7 1.7 0 0 0 1.8-.1A1.7 1.7 0 0 0 10 3.6V3h4v.6a1.7 1.7 0 0 0 .8 1.5 1.7 1.7 0 0 0 1.8.1l2-1 2 3-.1.1a1.7 1.7 0 0 0 1.4.9h.2v4h-.2a1.7 1.7 0 0 0-1.4.9z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 9v5M12 17h.01"/></symbol>
+</svg>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Noted &middot; flow reconstruction &middot; read-only</p>
+      <h1>The writing loop stays. The shell gets smaller.</h1>
+      <p class="lede">A before-and-after view of the app at HEAD <code>1a7aba3</code>, beta 2.0.8 build 11. The goal is fewer surfaces, honest state, and loops that finish. This is a proposal, not an implementation.</p>
+    </div>
+    <aside class="hero-aside" aria-label="Audit scope">
+      <p>Scope of the review behind this page</p>
+      <div class="stat-grid">
+        <div class="stat"><b>18</b><span>read-only reviewers in two waves</span></div>
+        <div class="stat"><b>21</b><span>feature areas inventoried</span></div>
+        <div class="stat"><b>24</b><span>fixes grouped by area</span></div>
+        <div class="stat"><b>6</b><span>phases from trust to scale</span></div>
+      </div>
+      <p style="margin:12px 0 0">Mockups are reconstructed from the current widgets and goldens. They show structure and copy, not pixel equality.</p>
+    </aside>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap toc-inner">
+    <a href="#map">Map</a>
+    <a href="#screens">Screens</a>
+    <a href="#flows">Flows</a>
+    <a href="#features">Features</a>
+    <a href="#fixes">Fixes</a>
+    <a href="#phases">Phases</a>
+    <a href="#limits">Limits</a>
+    <span class="spacer"></span>
+    <button class="theme-btn" id="theme" type="button" aria-pressed="false">
+      <svg class="icon sm" aria-hidden="true"><use href="#i-eye"/></svg>
+      <span>Dark</span>
+    </button>
+  </div>
+</nav>
+
+<main id="main">
+  <div class="wrap">
+
+    <!-- ================= MAP ================= -->
+    <section id="map">
+      <div class="section-head">
+        <div>
+          <p class="kicker">01 / The target</p>
+          <h2>Five tabs, five clear jobs</h2>
+        </div>
+        <p>The tab count stays the same. The work each tab owns changes. Teams replaces Connections, Organizations stop hiding at the bottom, and Home stops duplicating the library.</p>
+      </div>
+
+      <div class="nav-compare">
+        <div>
+          <p class="kicker" style="margin-bottom:7px">Before</p>
+          <div class="nav-strip" aria-label="Current navigation">
+            <div class="tab active"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg><span>Notes</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>AI</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg><span>Connections</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span></div>
+          </div>
+          <p class="annotation">Home is a dashboard, Notes is a library, Connections is a people page that also hides Organizations. The same work has several entrances.</p>
+        </div>
+        <div>
+          <p class="kicker" style="margin-bottom:7px">After</p>
+          <div class="nav-strip" aria-label="Proposed navigation">
+            <div class="tab active"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg><span>Notes</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span>AI</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg><span>Teams</span></div>
+            <div class="tab"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span>Profile</span></div>
+          </div>
+          <p class="annotation">Home is Today. Notes owns search and filters. AI is one conversation. Teams owns People, Organizations, My tasks, and Activity. Profile owns personal Workspaces and Settings.</p>
+        </div>
+      </div>
+
+      <div class="split">
+        <div>
+          <p class="kicker" style="margin-bottom:7px">Current route shape</p>
+          <pre class="tree"><b>/ (AuthGate)</b>
+├─ signed out: welcome tour → /sign-in | /sign-up → VerifyEmail
+└─ signed in: <b>MainShell</b>
+   ├─ Home: greeting, week strip, calendar, continue,
+   │        recent chips, recent cards, counts, bell
+   ├─ Notes: search, All/Favorites/Live, categories,
+   │         workspace, sort, grid/list
+   │  ├─ Sort sheet → Recently deleted
+   │  └─ Editor → category/color, share, AI, media, more
+   ├─ AI: scope, presets, answers, history
+   ├─ Connections: invite, requests, live notes,
+   │               connections, sent, <span class="bad">Teams → Organizations</span>
+   │  └─ org → channel → room → notes/tasks → task
+   └─ Profile: edit, workspaces, settings
+      └─ settings: 9 groups, about 37 rows</pre>
+        </div>
+        <div>
+          <p class="kicker" style="margin-bottom:7px">Reconstructed route shape</p>
+          <pre class="tree"><b>/ (AuthGate)</b>
+├─ signed out: one-screen share context → sign in | sign up
+└─ signed in: <b>MainShell</b>
+   ├─ <b>Home</b>: greeting, date strip, one continue,
+   │        my tasks, one recent list, activity
+   ├─ <b>Notes</b>: search, Filters, active chips,
+   │         sort/view, notes
+   │  ├─ Recently deleted (header overflow)
+   │  └─ Editor: title/body, one action bar,
+   │            conflict diff, media, share, AI
+   ├─ <b>AI</b>: one conversation, scope chip, history
+   ├─ <b>Teams</b>: People, Organizations, My tasks, Activity
+   │  └─ org → channel → room → note/task
+   └─ <b>Profile</b>: workspaces, stats, settings
+      └─ settings: 6 subpages</pre>
+        </div>
+      </div>
+      <p class="note">Deepest stack goes from six routes to four. Organizations gain a permanent home. Personal Workspaces stop sharing the word with Organizations.</p>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= SCREENS ================= -->
+    <section id="screens">
+      <div class="section-head">
+        <div>
+          <p class="kicker">02 / Screens</p>
+          <h2>What actually changes on screen</h2>
+        </div>
+        <p>The before panels follow the current structure and copy. The after panels show the proposed structure. Use the highlight buttons to mark the duplicated or hidden parts.</p>
+      </div>
+
+      <!-- HOME -->
+      <h3>Home</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">current</span></div>
+          <button class="hl-btn" type="button" data-hl="home-before" aria-pressed="false">Highlight duplication</button>
+          <div class="phone">
+            <div class="screen" id="home-before">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="brandrow">
+                  <div class="brand"><span class="mark"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span>noted</div>
+                  <div class="icon-row">
+                    <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="badge"></span></span>
+                    <span class="avatar">TM</span>
+                  </div>
+                </div>
+                <div class="date-upper">Sunday, December 13</div>
+                <p class="greeting">Good evening, <span class="muted">Taylor.</span></p>
+                <div class="panel-phone">
+                  <div class="rowline"><span class="label-sm">2 notes this week</span><span class="link-sm">Calendar</span></div>
+                  <div class="week">
+                    <div class="day">M<b>7</b></div><div class="day">T<b>8</b></div><div class="day">W<b>9</b></div>
+                    <div class="day">T<b>10</b></div><div class="day">F<b>11</b></div><div class="day">S<b>12</b></div>
+                    <div class="day today">S<b>13</b><span class="dot"></span></div>
+                  </div>
+                </div>
+                <p class="label-sm" style="margin:10px 0 2px">Continue where you left off</p>
+                <div class="continue">
+                  <span class="edge"></span>
+                  <div style="min-width:0">
+                    <div class="meta">PROJECTS &middot; edited just now</div>
+                    <div class="title">Weekly Project Notes</div>
+                    <div class="preview">Draft the user flow. Review the next steps with the team and prepare a clear outline.</div>
+                  </div>
+                </div>
+                <div class="dup-zone" data-hl="same notes" style="margin-top:7px">
+                  <div class="chips">
+                    <span class="chip"><span class="dot" style="background:var(--yellow)"></span>Weekly Project Notes</span>
+                    <span class="chip"><span class="dot" style="background:var(--pink)"></span>A quiet place for ideas</span>
+                    <span class="chip"><span class="dot" style="background:var(--blue)"></span>Research notes</span>
+                  </div>
+                </div>
+                <p class="label-sm" style="margin:10px 0 4px">Your library</p>
+                <div class="counts">
+                  <div><b>3</b><span>All notes</span></div>
+                  <div><b>1</b><span>Favorites</span></div>
+                  <div><b>0</b><span>Live</span></div>
+                </div>
+                <div class="dup-zone" data-hl="same notes again" style="margin-top:9px">
+                  <div class="rowline"><span class="label-sm">Recent notes</span><span class="link-sm">See all</span></div>
+                  <div class="notes" style="margin-top:5px">
+                    <div class="note-card tall" style="background:var(--yellow)">
+                      <span class="star"><svg class="icon filled" aria-hidden="true"><use href="#i-star"/></svg></span>
+                      <div class="cat">Projects</div><div class="title">Weekly Project Notes</div>
+                      <div class="preview">Draft the user flow. Review the next steps with the team.</div>
+                    </div>
+                    <div class="note-card" style="background:var(--pink)">
+                      <div class="cat">Personal</div><div class="title">A quiet place for ideas</div>
+                      <div class="preview">Write something worth remembering.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="fade"></div>
+              <div class="tabbar">
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Connections</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">The same recent notes are drawn twice: once as chips, once as cards. The counts are global, while Notes counts shrink with filters. With a category or search active, the same label shows two numbers.</p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">proposed</span></div>
+          <div class="phone">
+            <div class="screen">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="brandrow">
+                  <div class="brand"><span class="mark"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span>noted</div>
+                  <div class="icon-row">
+                    <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="badge"></span></span>
+                    <span class="avatar">TM</span>
+                  </div>
+                </div>
+                <div class="date-upper">Sunday, December 13</div>
+                <p class="greeting">Good evening, <span class="muted">Taylor.</span></p>
+                <div class="week">
+                  <div class="day">M<b>7</b></div><div class="day">T<b>8</b></div><div class="day">W<b>9</b></div>
+                  <div class="day">T<b>10</b></div><div class="day">F<b>11</b></div><div class="day">S<b>12</b></div>
+                  <div class="day today">S<b>13</b><span class="dot"></span></div>
+                </div>
+                <p class="label-sm" style="margin:10px 0 2px">Continue writing</p>
+                <div class="continue">
+                  <span class="edge"></span>
+                  <div style="min-width:0">
+                    <div class="meta">PROJECTS &middot; edited just now</div>
+                    <div class="title">Weekly Project Notes</div>
+                    <div class="preview">Draft the user flow. Review the next steps with the team.</div>
+                  </div>
+                </div>
+                <div class="list-card" style="margin-top:9px">
+                  <div class="head"><span>My tasks</span><span class="link-sm">3 open</span></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Review the prototype</b><span>Weekly Project Notes &middot; today</span></div></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Send the revised brief</b><span>Acme launch &middot; tomorrow</span></div></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Draft the user flow</b><span>Weekly Project Notes &middot; Friday</span></div></div>
+                </div>
+                <div class="rowline" style="margin:10px 0 4px"><span class="label-sm">Recent</span><span class="link-sm">See all</span></div>
+                <div class="list-card">
+                  <div class="item"><span style="width:5px;height:5px;border-radius:50%;background:var(--yellow)"></span><div class="grow"><b>Weekly Project Notes</b><span>Projects &middot; just now</span></div><svg class="icon filled" aria-hidden="true" style="width:10px;height:10px;color:var(--amber)"><use href="#i-star"/></svg></div>
+                  <div class="item"><span style="width:5px;height:5px;border-radius:50%;background:var(--pink)"></span><div class="grow"><b>A quiet place for ideas</b><span>Personal &middot; just now</span></div></div>
+                  <div class="item"><span style="width:5px;height:5px;border-radius:50%;background:var(--blue)"></span><div class="grow"><b>Research notes</b><span>Research &middot; 2h ago</span></div></div>
+                </div>
+              </div>
+              <div class="tabbar">
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Teams</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">One continue card, one recent list, my tasks, activity. The counts move to Notes, where the list is actually filtered. The FAB stays one tap away.</p>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <!-- NOTES -->
+      <h3>Notes</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">4 rows, 6 controls</span></div>
+          <button class="hl-btn" type="button" data-hl="notes-before" aria-pressed="false">Highlight controls</button>
+          <div class="phone">
+            <div class="screen" id="notes-before">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <p class="date-upper" style="margin-top:4px">3 notes &middot; 1 favorite</p>
+                <p class="greeting" style="font-size:23px;margin-bottom:9px">Your notes</p>
+                <div class="stack-zone" data-hl="4 rows, 6 controls">
+                  <div class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search notes</span><span class="right"><svg class="icon sm" aria-hidden="true"><use href="#i-spark"/></svg> Ask AI</span></div>
+                  <div class="segment"><div class="seg active">All 3</div><div class="seg">Favorites 1</div><div class="seg">Live 0</div></div>
+                  <div class="chips" style="margin:6px 0">
+                    <span class="chip selected">All</span><span class="chip">Personal</span><span class="chip">Projects</span><span class="chip">Research</span>
+                  </div>
+                  <div class="toolrow">
+                    <span class="left">3 notes</span>
+                    <span class="right"><span class="chip sage">All workspaces <svg class="icon sm" aria-hidden="true"><use href="#i-chevron"/></svg></span><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span>
+                  </div>
+                </div>
+                <div class="notes">
+                  <div class="note-card tall" style="background:var(--yellow)">
+                    <span class="star"><svg class="icon filled" aria-hidden="true"><use href="#i-star"/></svg></span>
+                    <div class="cat">Projects</div><div class="title">Weekly Project Notes</div>
+                    <div class="preview">Draft the user flow. Review the next steps with the team and prepare a clear outline.</div>
+                    <div class="time">Just now</div>
+                  </div>
+                  <div class="note-card" style="background:var(--pink)">
+                    <div class="cat">Personal</div><div class="title">A quiet place for ideas</div>
+                    <div class="preview">Write something worth remembering.</div>
+                    <div class="time">Just now</div>
+                  </div>
+                  <div class="note-card" style="background:var(--blue)">
+                    <div class="cat">Research</div><div class="title">Research notes</div>
+                    <div class="preview">Record observations and the questions to follow up.</div>
+                    <div class="time">2h ago</div>
+                  </div>
+                </div>
+              </div>
+              <div class="fade"></div>
+              <div class="tabbar">
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Connections</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">Four rows and six controls before the first note. Search, status, category, workspace, sort, and view all compete. A stale chip can hide the note you are looking for.</p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">one filter surface</span></div>
+          <div class="phone">
+            <div class="screen">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="rowline" style="margin-top:4px">
+                  <div><p class="date-upper" style="margin:0">3 notes</p><p class="greeting" style="font-size:23px;margin:2px 0 0">Your notes</p></div>
+                  <button class="chip sage" style="font-size:8px"><svg class="icon sm" aria-hidden="true"><use href="#i-spark"/></svg> Ask AI</button>
+                </div>
+                <div class="search" style="margin-top:9px"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search notes</span></div>
+                <div class="toolrow">
+                  <span class="left"><span class="chip selected">Filters 2</span> <span class="chip">Favorites &times;</span> <span class="chip">Projects &times;</span></span>
+                  <span class="right"><svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span>
+                </div>
+                <p class="label-xs" style="margin:2px 0 5px">1 note matches. <span style="color:var(--sage);font-weight:600">Clear filters</span></p>
+                <div class="notes">
+                  <div class="note-card tall" style="background:var(--yellow)">
+                    <span class="star"><svg class="icon filled" aria-hidden="true"><use href="#i-star"/></svg></span>
+                    <div class="cat">Projects</div><div class="title">Weekly Project Notes</div>
+                    <div class="preview">Draft the user flow. Review the next steps with the team and prepare a clear outline.</div>
+                    <div class="time">Just now</div>
+                  </div>
+                </div>
+              </div>
+              <div class="tabbar">
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Teams</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">Search is its own lane. Filters are active chips you can remove one by one. Ask AI is a separate action, not a second meaning inside the search field.</p>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <!-- EDITOR -->
+      <h3>Editor</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">tools hidden at rest</span></div>
+          <button class="hl-btn" type="button" data-hl="editor-before" aria-pressed="false">Highlight hidden tools</button>
+          <div class="phone">
+            <div class="screen" id="editor-before">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="appbar">
+                  <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span>
+                  <div class="title"><span class="status"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Saved</span></div>
+                  <div class="actions">
+                    <span class="icon-btn"><svg class="icon filled" aria-hidden="true" style="color:var(--amber)"><use href="#i-star"/></svg></span>
+                    <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg></span>
+                    <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></span>
+                  </div>
+                </div>
+                <div class="editor-meta">
+                  <span class="pill"><span class="dot"></span>Personal</span>
+                  <span class="pill">Workspace</span>
+                  <span class="pill outline"><svg class="icon sm" aria-hidden="true"><use href="#i-clock"/></svg> Oct 26, 2026</span>
+                  <span class="pill outline">9 words</span>
+                </div>
+                <div class="editor-title">Weekly Project Notes</div>
+                <div class="editor-body">
+                  <h4>Write together</h4>
+                  <div class="check done"><span class="box"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span><span>Draft the user flow</span></div>
+                  <div class="check"><span class="box"></span><span>Review the prototype</span></div>
+                  <p style="margin:8px 0 0;color:var(--muted)">Start writing...</p>
+                </div>
+              </div>
+              <div class="bottom-zone">
+                <div class="hidden-zone" data-hl="format, media, checklist hidden">
+                  <div class="editor-bar">
+                    <span class="spacer"></span>
+                    <span class="ai"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">At rest the bottom bar is a single AI bubble. Attach, format, checklist, and undo appear only after you tap into the text. A returning user can mistake the note for plain text.</p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">one action bar</span></div>
+          <div class="phone">
+            <div class="screen">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="appbar">
+                  <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span>
+                  <div class="title"><span class="status"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Saved</span></div>
+                  <div class="actions"><span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></span></div>
+                </div>
+                <div class="editor-title" style="margin-top:2px">Weekly Project Notes</div>
+                <p class="label-xs" style="margin:0 0 7px">Personal &middot; Work &middot; Oct 26, 2026 &middot; 9 words</p>
+                <div class="editor-body">
+                  <h4>Write together</h4>
+                  <div class="check done"><span class="box"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span><span>Draft the user flow</span></div>
+                  <div class="check"><span class="box"></span><span>Review the prototype</span></div>
+                  <p style="margin:8px 0 0;color:var(--muted)">Start writing...</p>
+                </div>
+              </div>
+              <div class="bottom-zone">
+                <div class="editor-bar">
+                  <span class="tool"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span>
+                  <span class="tool"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></span>
+                  <span class="tool"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg></span>
+                  <span class="tool"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg></span>
+                  <span class="tool"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg></span>
+                  <span class="spacer"></span>
+                  <span class="ai"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">One persistent bar. Metadata becomes one quiet line under the title. The app bar drops favorite and share into More. The writing area stops changing height when focus arrives.</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:22px">
+        <div class="split" style="gap:18px">
+          <div>
+            <p class="kicker">Offline state, before</p>
+            <div class="appbar" style="padding-top:0">
+              <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span>
+              <div class="title"><span class="status"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Saved</span></div>
+            </div>
+            <p class="annotation" style="margin-top:2px">The write is queued in the outbox. The sync banner is under this pushed editor, so the writer never sees it. Media bytes are not queued at all.</p>
+          </div>
+          <div>
+            <p class="kicker">Offline state, after</p>
+            <div class="appbar" style="padding-top:0">
+              <span class="icon-btn"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span>
+              <div class="title"><span class="status waiting"><svg class="icon" aria-hidden="true"><use href="#i-cloud"/></svg> Waiting to sync &middot; 1</span></div>
+            </div>
+            <p class="annotation" style="margin-top:2px">Tap opens Pending changes: Retry, Save as copy, Discard. A rejected operation becomes a choice, not an infinite count.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <!-- TEAMS -->
+      <h3>Connections becoming Teams</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">seven sections</span></div>
+          <button class="hl-btn" type="button" data-hl="teams-before" aria-pressed="false">Highlight buried teams</button>
+          <div class="phone">
+            <div class="screen" id="teams-before">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <p class="date-upper" style="margin-top:4px">4 connections</p>
+                <p class="greeting" style="font-size:23px;margin-bottom:9px">Connections</p>
+                <div class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Invite by email</span><span class="right" style="background:var(--ink);color:var(--paper);padding:3px 7px;border-radius:6px">Invite</span></div>
+                <div class="deep-zone" data-hl="organizations are below all this">
+                  <p class="label-sm" style="margin:9px 0 4px">Live notes</p>
+                  <div class="list-card" style="padding:7px">
+                    <div class="item" style="border-bottom:0;padding:0"><span class="avatar" style="width:22px;height:22px;font-size:8px">AM</span><div class="grow"><b>Weekly Project Notes</b><span>3 people &middot; edited just now</span></div></div>
+                  </div>
+                  <p class="label-sm" style="margin:9px 0 4px">Requests &middot; 1</p>
+                  <div class="list-card" style="padding:7px">
+                    <div class="item" style="border-bottom:0;padding:0"><span class="avatar" style="width:22px;height:22px;font-size:8px">JR</span><div class="grow"><b>Jordan Reed</b><span>jordan@example.com</span></div><span class="chip" style="border-color:var(--sage);color:var(--sage);padding:2px 5px">Accept</span></div>
+                  </div>
+                  <p class="label-sm" style="margin:9px 0 4px">Your connections</p>
+                  <div class="list-card" style="padding:7px">
+                    <div class="item" style="border-bottom:0;padding:0"><span class="avatar" style="width:22px;height:22px;font-size:8px">AM</span><div class="grow"><b>Alex Morgan</b><span>alex@example.com</span></div></div>
+                  </div>
+                  <p class="label-sm" style="margin:9px 0 4px">Sent requests</p>
+                  <p class="label-xs">2 invitations waiting</p>
+                  <p class="label-sm" style="margin:9px 0 4px">Sent invitations</p>
+                  <p class="label-xs">1 email invitation</p>
+                  <p class="label-sm" style="margin:9px 0 4px">Teams</p>
+                  <div class="list-card" style="padding:7px;border-color:var(--field)">
+                    <div class="item" style="border-bottom:0;padding:0"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg><div class="grow"><b>Organizations</b><span>Team channels, rooms, notes and tasks</span></div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="fade"></div>
+              <div class="tabbar">
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Connections</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">Organizations are at the bottom of a seven-section people page. A new member has to scroll past live notes, requests, connections, and invitations before seeing the team product.</p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">teams first</span></div>
+          <div class="phone">
+            <div class="screen">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <p class="date-upper" style="margin-top:4px">1 team &middot; 4 connections</p>
+                <p class="greeting" style="font-size:23px;margin-bottom:6px">Teams</p>
+                <div class="team-tabs">
+                  <div class="t active">Organizations</div><div class="t">People</div><div class="t">Tasks</div>
+                </div>
+                <div class="org-card">
+                  <div class="org"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><div class="grow"><b>Acme team</b><span>2 channels &middot; 6 members</span></div><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                </div>
+                <div class="org-card" style="border-style:dashed;text-align:center;padding:9px">
+                  <span class="link-sm">+ New organization</span>
+                </div>
+                <div class="list-card" style="margin-top:9px">
+                  <div class="head"><span>People</span><span class="link-sm">Requests 1</span></div>
+                  <div class="item"><span class="avatar" style="width:20px;height:20px;font-size:7px">JR</span><div class="grow"><b>Jordan Reed</b><span>Wants to connect</span></div><span class="chip" style="border-color:var(--sage);color:var(--sage);padding:2px 5px">Accept</span></div>
+                  <div class="item"><span class="avatar" style="width:20px;height:20px;font-size:7px">AM</span><div class="grow"><b>Alex Morgan</b><span>Connection</span></div><span class="label-xs">View</span></div>
+                </div>
+                <div class="list-card" style="margin-top:8px">
+                  <div class="head"><span>My tasks</span><span class="link-sm">3 open</span></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Review the prototype</b><span>Today</span></div></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Send the revised brief</b><span>Tomorrow</span></div></div>
+                  <div class="item"><svg class="icon" aria-hidden="true"><use href="#i-checklist"/></svg><div class="grow"><b>Draft the user flow</b><span>Friday</span></div></div>
+                </div>
+                <div class="list-card" style="margin-top:8px">
+                  <div class="head"><span>Activity</span><span class="link-sm">3 new</span></div>
+                  <div class="item"><div class="grow"><b>Alex shared a room note</b><span>Acme team &middot; 12m</span></div></div>
+                </div>
+              </div>
+              <div class="tabbar">
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>Home</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg></span><span>Notes</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span><span>AI</span></div>
+                <div class="tab active"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg></span><span>Teams</span></div>
+                <div class="tab"><span class="icon-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><span>Profile</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">Organizations first, then People, My tasks, and Activity. The same people and requests are still there, but the team product no longer looks like a footnote.</p>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <!-- SETTINGS -->
+      <h3>Settings</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">about 37 rows</span></div>
+          <div class="phone">
+            <div class="screen compact">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search settings</span></div>
+                <div class="counts" style="margin-top:8px;grid-template-columns:1fr">
+                  <div style="display:flex;align-items:center;gap:7px;padding:8px"><span class="avatar" style="width:24px;height:24px;font-size:8px">TM</span><div><b style="font-size:9px">Taylor Morgan</b><span>taylor@example.com</span></div></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg> Account</div>
+                  <div class="setting-row"><span>Email</span><span class="val">taylor@example.com</span></div>
+                  <div class="setting-row"><span>Change password</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg> Appearance</div>
+                  <div class="setting-row"><span>Theme</span><span class="val">Light</span></div>
+                  <div class="setting-row"><span>Editor text size</span><span class="val">16px</span></div>
+                  <div class="setting-row"><span>Card density</span><span class="val">Comfortable</span></div>
+                  <div class="setting-row"><span>Reduce motion</span><span class="val">Off</span></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg> Writing</div>
+                  <div class="setting-row"><span>Default category</span><span class="val">Personal</span></div>
+                  <div class="setting-row"><span>New note color</span><span class="val">Rotate automatically</span></div>
+                  <div class="setting-row"><span>Spell check</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Show word count</span><span class="val">On</span></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg> Library and calendar</div>
+                  <div class="setting-row"><span>Default view</span><span class="val">Grid</span></div>
+                  <div class="setting-row"><span>Default sort</span><span class="val">Last edited</span></div>
+                  <div class="setting-row"><span>Week starts on</span><span class="val">Monday</span></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg> Noted AI</div>
+                  <div class="setting-row"><span>Enable Noted AI</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Response length</span><span class="val">Balanced</span></div>
+                  <div class="setting-row"><span>Tone</span><span class="val">Friendly</span></div>
+                  <div class="setting-row"><span>Always show sources</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Keep chat history</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Clear AI chat history</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg> Sharing and collaboration</div>
+                  <div class="setting-row"><span>Who can send requests</span><span class="val">Everyone</span></div>
+                  <div class="setting-row"><span>Default live permission</span><span class="val">Can edit</span></div>
+                  <div class="setting-row"><span>Show my presence</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Allow copies to be re-shared</span><span class="val">Off</span></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg> Notifications</div>
+                  <div class="setting-row"><span>Live sharing</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Connection requests</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Note copies</span><span class="val">On</span></div>
+                  <div class="setting-row"><span>Weekly recap</span><span class="val">Off</span></div>
+                  <div class="setting-row"><span>Quiet hours</span><span class="val">Off</span></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg> Privacy and data</div>
+                  <div class="setting-row"><span>App lock</span><span class="val">Off</span></div>
+                  <div class="setting-row"><span>Export all notes</span><span class="val">3 notes</span></div>
+                  <div class="setting-row"><span>Recently deleted</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                  <div class="setting-row"><span>Reset settings</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                </div>
+                <div class="settings-group">
+                  <div class="g-title"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg> Support and about</div>
+                  <div class="setting-row"><span>Send feedback</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                  <div class="setting-row"><span>Version</span><span class="val">2.0.8 (11)</span></div>
+                  <div class="setting-row"><span>Check for updates</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                  <div class="setting-row"><span>Release history</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></div>
+                </div>
+                <p class="annotation" style="margin-top:8px">Nine groups, about 37 rows, and the footer actions disappear when you search.</p>
+              </div>
+              <div class="fade" style="bottom:0"></div>
+            </div>
+          </div>
+          <p class="annotation">Account actions sit at the very bottom. Search matches labels only. Export has no busy state. Analytics has no row at all.</p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">six subpages</span></div>
+          <div class="phone">
+            <div class="screen compact">
+              <div class="statusbar"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+              <div class="screen-body">
+                <div class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Search settings, descriptions, actions</span></div>
+                <div style="margin-top:9px">
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span><div><b>Account</b><span>Profile, photo, email, password, log out, delete</span></div><span class="count">6</span></div>
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></span><div><b>Appearance</b><span>Theme, text size, density, reduce motion</span></div><span class="count">4</span></div>
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg></span><div><b>Writing</b><span>Defaults, spell check, word count</span></div><span class="count">4</span></div>
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg></span><div><b>Notifications</b><span>Live, requests, copies, recap, quiet hours</span></div><span class="count">5</span></div>
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><div><b>Privacy and data</b><span>App lock, export, recently deleted, remove data</span></div><span class="count">4</span></div>
+                  <div class="settings-card"><span class="sicon"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></span><div><b>About</b><span>Version, updates, release history, feedback</span></div><span class="count">4</span></div>
+                </div>
+                <p class="annotation" style="margin-top:8px">Account actions at the top. Search includes descriptions. Analytics is a real toggle or removed. Export shows progress.</p>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">Six doors, each with a clear job. The footer hunt goes away. The app lock, export, and delete account live together in Privacy and data, where people look for them.</p>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <!-- SHARE -->
+      <h3>Share sheet</h3>
+      <div class="compare">
+        <div class="phone-wrap">
+          <div class="phone-label before"><span class="dot"></span>Before <span class="tag">two equal actions</span></div>
+          <div class="phone">
+            <div class="screen short">
+              <div class="sheet-scene">
+                <div style="padding:12px;opacity:.55">
+                  <div class="editor-title" style="font-size:15px">Weekly Project Notes</div>
+                  <p class="label-xs">Draft the user flow. Review the next steps with the team.</p>
+                </div>
+                <div class="sheet-backdrop"></div>
+                <div class="sheet">
+                  <div class="handle"></div>
+                  <h4>Share "Weekly Project Notes"</h4>
+                  <div class="segment"><div class="seg active">Send a copy</div><div class="seg">Edit together</div></div>
+                  <p>Each person receives their own independent copy. Their edits won't change yours.</p>
+                  <div class="person"><span class="avatar">AM</span><div class="grow">Alex Morgan</div><span class="role">Choose</span></div>
+                  <div class="person"><span class="avatar">JR</span><div class="grow">Jordan Reed</div><span class="role">Choose</span></div>
+                  <button class="primary" type="button">Choose people</button>
+                  <button class="quiet" type="button">Stop live sharing</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">On a blank note, Share saves nothing, then returns silently. The primary action and the live action look equal, so the first choice is unclear.</p>
+        </div>
+        <div class="phone-wrap">
+          <div class="phone-label after"><span class="dot"></span>After <span class="tag">one primary action</span></div>
+          <div class="phone">
+            <div class="screen short">
+              <div class="sheet-scene">
+                <div style="padding:12px;opacity:.55">
+                  <div class="editor-title" style="font-size:15px">Weekly Project Notes</div>
+                  <p class="label-xs">Draft the user flow. Review the next steps with the team.</p>
+                </div>
+                <div class="sheet-backdrop"></div>
+                <div class="sheet">
+                  <div class="handle"></div>
+                  <h4>Share "Weekly Project Notes"</h4>
+                  <p>Invite people to this exact note. Edits sync in real time.</p>
+                  <div class="person"><span class="avatar">AM</span><div class="grow">Alex Morgan</div><span class="role">Can edit</span></div>
+                  <div class="person"><span class="avatar">JR</span><div class="grow">Jordan Reed</div><span class="role">Can view</span></div>
+                  <button class="primary" type="button">Invite 2 people</button>
+                  <button class="secondary" type="button">Send a copy instead</button>
+                  <div style="display:flex;gap:5px;margin-top:6px">
+                    <button class="secondary" style="margin:0" type="button">Copy member link</button>
+                    <button class="secondary" style="margin:0" type="button">Invite by email</button>
+                  </div>
+                  <p style="margin:6px 0 0;font-size:7.5px">Member links only work for existing members. Email is the external path.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="annotation">One primary action, one secondary, and an explicit external path. The role is visible before sending. Blank notes offer Save and share instead of a dead tap.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= FLOWS ================= -->
+    <section id="flows">
+      <div class="section-head">
+        <div>
+          <p class="kicker">03 / Flows</p>
+          <h2>The loops, before and after</h2>
+        </div>
+        <p>The app is not short of features. It is short of loops that finish. These are the four loops that matter most.</p>
+      </div>
+
+      <h3>Team note</h3>
+      <div class="flow-pair">
+        <div>
+          <p class="kicker">Before</p>
+          <div class="flow">
+            <span class="node">Connections</span><span class="arrow">→</span>
+            <span class="node">Organizations</span><span class="arrow">→</span>
+            <span class="node">Organization</span><span class="arrow">→</span>
+            <span class="node">Channel</span><span class="arrow">→</span>
+            <span class="node">Room</span><span class="arrow">→</span>
+            <span class="node bad">Notes</span><span class="arrow">→</span>
+            <span class="node">Note</span>
+          </div>
+          <p class="flow-caption">Six routes, about 12 taps. The team product lives below seven people-page sections.</p>
+        </div>
+        <div>
+          <p class="kicker">After</p>
+          <div class="flow">
+            <span class="node good">Teams</span><span class="arrow">→</span>
+            <span class="node">Organization</span><span class="arrow">→</span>
+            <span class="node">Room</span><span class="arrow">→</span>
+            <span class="node">Note</span>
+          </div>
+          <p class="flow-caption">Four routes, about 5 taps. My tasks is a shortcut from Home and Teams.</p>
+        </div>
+      </div>
+
+      <h3>Share a note</h3>
+      <div class="flow-pair">
+        <div>
+          <p class="kicker">Before</p>
+          <div class="flow">
+            <span class="node">Open note</span><span class="arrow">→</span>
+            <span class="node">Share</span><span class="arrow">→</span>
+            <span class="node">Choose copy or live</span><span class="arrow">→</span>
+            <span class="node">Pick people</span><span class="arrow">→</span>
+            <span class="node bad">Save members</span>
+          </div>
+          <p class="flow-caption">Blank note: the same path ends in a silent no-op. No connection: the sheet spends a tap on a page push.</p>
+        </div>
+        <div>
+          <p class="kicker">After</p>
+          <div class="flow">
+            <span class="node">Open note</span><span class="arrow">→</span>
+            <span class="node good">Share</span><span class="arrow">→</span>
+            <span class="node">Pick people and role</span><span class="arrow">→</span>
+            <span class="node">Invite</span>
+          </div>
+          <p class="flow-caption">Blank note offers Save and share. Copy is secondary. Email is the external path, and member links say what they are.</p>
+        </div>
+      </div>
+
+      <h3>AI entry</h3>
+      <div class="flow-pair">
+        <div>
+          <p class="kicker">Before</p>
+          <div class="flow">
+            <span class="node">AI tab</span>
+            <span class="node">Notes search suffix</span>
+            <span class="node">Notes "Ask AI" row</span>
+            <span class="node">Editor AI sheet</span>
+            <span class="node">Inline selection</span>
+          </div>
+          <p class="flow-caption">Four start points and three prompt catalogs. Asking from Notes remounts the AI page and can wipe the open conversation.</p>
+        </div>
+        <div>
+          <p class="kicker">After</p>
+          <div class="flow">
+            <span class="node good">AI tab</span><span class="arrow">←</span>
+            <span class="node">Ask from Notes</span>
+            <span class="node">Ask from editor</span>
+            <span class="node">Inline selection</span>
+          </div>
+          <p class="flow-caption">One conversation. Ask actions prefill the query and scope, then append or ask before starting a new chat.</p>
+        </div>
+      </div>
+
+      <h3>Filters</h3>
+      <div class="flow-pair">
+        <div>
+          <p class="kicker">Before</p>
+          <div class="flow">
+            <span class="node bad">Search</span><span class="arrow">AND</span>
+            <span class="node bad">Status</span><span class="arrow">AND</span>
+            <span class="node bad">Category</span><span class="arrow">AND</span>
+            <span class="node bad">Workspace</span>
+          </div>
+          <p class="flow-caption">Four ANDed filters. "Clear filters" also clears the query. A new note can be saved invisibly under the current filter.</p>
+        </div>
+        <div>
+          <p class="kicker">After</p>
+          <div class="flow">
+            <span class="node good">Search every note</span>
+            <span class="node">Filters sheet</span><span class="arrow">→</span>
+            <span class="node">Active chips</span><span class="arrow">→</span>
+            <span class="node">One-tap remove</span>
+          </div>
+          <p class="flow-caption">Search stays global. Active filters are visible and removable. New note offers "Show new note" when a filter would hide it.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-top:24px">
+        <table>
+          <thead><tr><th>Journey</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+          <tbody>
+            <tr><td class="fix">First note</td><td>5 to 6 taps, 5 to 6 screens, email wait</td><td>3 to 4 taps after auth</td><td>Guest draft removes the wall when the product allows it</td></tr>
+            <tr><td class="fix">Capture</td><td>1 tap</td><td>1 tap</td><td>Keep it</td></tr>
+            <tr><td class="fix">Find by text</td><td>2 taps, four filters can hide results</td><td>2 taps, filters visible as chips</td><td>Search is global</td></tr>
+            <tr><td class="fix">Find by date</td><td>3 to 4 taps, creation date only</td><td>3 taps, Created or Edited</td><td>Add date filter in Notes</td></tr>
+            <tr><td class="fix">Delete and restore</td><td>3 plus 4 to 5 taps</td><td>2 plus 3 taps</td><td>Trash moves to Notes header</td></tr>
+            <tr><td class="fix">Share one note</td><td>5 to 6 taps, dead on blank</td><td>4 taps</td><td>One primary action</td></tr>
+            <tr><td class="fix">Team note</td><td>12 to 13 taps, 6 routes</td><td>4 to 5 taps, 4 routes</td><td>Teams tab and My tasks</td></tr>
+            <tr><td class="fix">Ask AI</td><td>2 taps, complete wait</td><td>2 taps, streamed answer</td><td>Streaming and one surface</td></tr>
+            <tr><td class="fix">Export</td><td>5 to 6 taps, no progress</td><td>4 to 5 taps, progress</td><td>Busy state and partial warning</td></tr>
+            <tr><td class="fix">Update</td><td>4 in-app plus browser, no state</td><td>3 in-app plus browser, progress</td><td>Update center</td></tr>
+            <tr><td class="fix">Log out</td><td>4 to 5 taps, buried</td><td>3 taps</td><td>Account at the top</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features">
+      <div class="section-head">
+        <div>
+          <p class="kicker">04 / Features</p>
+          <h2>Every feature, one matrix</h2>
+        </div>
+        <p>This is the complete user-facing inventory from the audit. Status reflects the current tree, not the target. The target is described in the fixes section.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Area</th><th>What ships</th><th>Status</th><th>Flow read</th></tr></thead>
+          <tbody>
+            <tr><td class="fix">Start and identity</td><td>Three-scene tour, sign up and in, email OTP, reset, app lock, profile, password</td><td><span class="pill-status partial">Partial</span></td><td>Heavy before the first note; OTP and recovery dead ends</td></tr>
+            <tr><td class="fix">Home</td><td>Greeting, week strip, calendar, continue, recent chips and cards, counts, bell</td><td><span class="pill-status works">Works</span></td><td>Heavy; same notes twice; counts disagree</td></tr>
+            <tr><td class="fix">Library</td><td>Search, All/Favorites/Live, categories, workspace, sort, grid and list</td><td><span class="pill-status works">Works</span></td><td>Heavy; four filters; favorite lag</td></tr>
+            <tr><td class="fix">Editor</td><td>Quill, autosave, formatting, checklists, focus, word count, conflict, view-only</td><td><span class="pill-status strong">Strong</span></td><td>Natural while typing; tools hidden at rest; weak conflict review</td></tr>
+            <tr><td class="fix">Media</td><td>Gallery image, doodle, voice memo, inline move, retry, private URLs</td><td><span class="pill-status partial">Partial</span></td><td>Fragile; no camera or inline preview; upload trap; offline loss</td></tr>
+            <tr><td class="fix">Calendar</td><td>Month grid, day notes, create on a date</td><td><span class="pill-status works">Works</span></td><td>Acceptable; creation date only; only on Home</td></tr>
+            <tr><td class="fix">Trash</td><td>30-day restore, permanent delete</td><td><span class="pill-status works">Works</span></td><td>Hidden under Sort; no bulk, search, or days left</td></tr>
+            <tr><td class="fix">Sharing</td><td>Copy or live, roles, stop sharing, links, pending copies</td><td><span class="pill-status partial">Partial</span></td><td>Acceptable for one note; blank share dead; link handoffs broken</td></tr>
+            <tr><td class="fix">Connections</td><td>Email invite, requests, resend and cancel, remove, live notes</td><td><span class="pill-status partial">Partial</span></td><td>Invite loop does not complete; no push</td></tr>
+            <tr><td class="fix">Organizations</td><td>Org, channels, rooms, members, roles, leave, archive</td><td><span class="pill-status partial">Partial</span></td><td>Heavy; about 12 taps and six routes; lifecycle dead ends</td></tr>
+            <tr><td class="fix">Tasks and progress</td><td>Create, edit, assign, due, status, checklist, archive, progress</td><td><span class="pill-status works">Works</span></td><td>No task inbox; room deletion impossible after content</td></tr>
+            <tr><td class="fix">Activity and email</td><td>Bell, feed, filters, read, quiet hours, recap</td><td><span class="pill-status partial">Partial</span></td><td>Read does not stop email; no push; provider dependent</td></tr>
+            <tr><td class="fix">AI</td><td>Tab, scope, presets, answers, sources, save and insert, inline, history</td><td><span class="pill-status works">Works</span></td><td>Good answer surface; four doors; no streaming; silent history wipe; decks removed</td></tr>
+            <tr><td class="fix">Offline</td><td>Cache, outbox, replay, conflict merge, room drafts</td><td><span class="pill-status strong">Strong engine</span></td><td>Fragile UX; "Saved" lie; stuck ops; sign-out retention; media loss</td></tr>
+            <tr><td class="fix">Workspaces</td><td>Create, rename, delete, assign, filter</td><td><span class="pill-status works">Works</span></td><td>Chip never shows its value; no badges or counts; duplicate names</td></tr>
+            <tr><td class="fix">Profile</td><td>Stats, category bars, collaborators, edit</td><td><span class="pill-status works">Works</span></td><td>Costly and misleading stats; avatar applies before Save</td></tr>
+            <tr><td class="fix">Settings</td><td>About 37 rows, search, theme, text, density, motion, defaults, privacy, support</td><td><span class="pill-status works">Works</span></td><td>Heavy; footer hidden by search; analytics phantom</td></tr>
+            <tr><td class="fix">Updates</td><td>Check, dialog, browser APK, history, What's new</td><td><span class="pill-status partial">Partial</span></td><td>Browser handoff; no force or skip; 24 hour snooze on any dismiss</td></tr>
+            <tr><td class="fix">Deep links</td><td>Note, org invite, auth callback, app lock</td><td><span class="pill-status partial">Partial</span></td><td>Note link shows the tour; auth callback route missing; wrong-account invite dead end</td></tr>
+            <tr><td class="fix">Accessibility and theme</td><td>Light/dark/system, 44 px, reduced motion, semantics, text scale</td><td><span class="pill-status strong">Strong</span></td><td>Some density and large-text gaps</td></tr>
+            <tr><td class="fix">Claims and docs</td><td>README and DESIGN</td><td><span class="pill-status stale">Stale</span></td><td>Decks, headings, analytics, camera, beta version, function count</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The matrix is the complete user-facing inventory. If a feature is not here, it is not in the tree.</p>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= FIXES ================= -->
+    <section id="fixes">
+      <div class="section-head">
+        <div>
+          <p class="kicker">05 / Fixes</p>
+          <h2>Before and after, all 24</h2>
+        </div>
+        <p>Each row is a full change, not a code task. The phase filter narrows the list. P0 trust fixes come first because they decide whether people believe the app.</p>
+      </div>
+
+      <div class="filters" role="group" aria-label="Filter fixes by phase">
+        <button class="filter-btn" type="button" data-phase="all" aria-pressed="true">All</button>
+        <button class="filter-btn" type="button" data-phase="1" aria-pressed="false">Phase 1</button>
+        <button class="filter-btn" type="button" data-phase="2" aria-pressed="false">Phase 2</button>
+        <button class="filter-btn" type="button" data-phase="3" aria-pressed="false">Phase 3</button>
+        <button class="filter-btn" type="button" data-phase="4" aria-pressed="false">Phase 4</button>
+        <button class="filter-btn" type="button" data-phase="5" aria-pressed="false">Phase 5</button>
+        <button class="filter-btn" type="button" data-phase="6" aria-pressed="false">Phase 6</button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="fix-table">
+          <thead><tr><th>#</th><th>Fix</th><th>Before</th><th>After</th><th>Phase</th></tr></thead>
+          <tbody>
+            <tr data-phase="1"><td class="num">1</td><td class="fix">Save state and pending queue</td><td class="before">"Saved" while queued. Banner hidden under the editor. Rejected ops never clear. Media conflicts skip recovery.</td><td class="after">Saved, Waiting to sync, Needs attention. Tap opens Retry, Save as copy, Discard. Recovery works for media notes.</td><td><span class="phase-badge">1</span></td></tr>
+            <tr data-phase="1"><td class="num">2</td><td class="fix">Sign-out scope</td><td class="before">Room drafts cleared before auth sign-out. Note cache and outbox stay silently under the old account.</td><td class="after">Keep local copy or Remove downloaded notes. Drafts clear only after successful sign-out. Remove data lives in Privacy.</td><td><span class="phase-badge">1</span></td></tr>
+            <tr data-phase="1"><td class="num">3</td><td class="fix">App lock</td><td class="before">Double prompt on enable. No fallback. Reset settings disables it without auth. Locks on every inactive pause.</td><td class="after">One prompt. Device PIN and Sign out fallback. Reset requires auth. 30 second grace on pause.</td><td><span class="phase-badge">1</span></td></tr>
+            <tr data-phase="1"><td class="num">4</td><td class="fix">AI history</td><td class="before">Turning off Keep chat history deletes every chat without confirmation. No per-chat delete.</td><td class="after">Toggle stops new saves. Separate confirmed delete. Per-chat delete. "Not saving" chip in the composer.</td><td><span class="phase-badge">1</span></td></tr>
+            <tr data-phase="2"><td class="num">5</td><td class="fix">Notifications and invites</td><td class="before">Bare email link, no token. Existing account returns silent success. Copy accepted points at an inaccessible copy. Read rows still email. No push.</td><td class="after">Tokenized invite with Pending, Accepted, Expired. Existing account creates a request. Copy accepted links to the owner's source. Email only unread. Mark all read. Push later.</td><td><span class="phase-badge">2</span></td></tr>
+            <tr data-phase="2"><td class="num">6</td><td class="fix">Link entry</td><td class="before">Signed-out note link shows the tour. Offline, revoked, and never-a-member all say ask the owner. Auth callback has no route. Org invite uses https. Wrong account dead end.</td><td class="after">One-screen share context. Distinct errors. Auth callback loader. Org invite app link or redirect. Use another account keeps the token.</td><td><span class="phase-badge">2</span></td></tr>
+            <tr data-phase="2"><td class="num">7</td><td class="fix">Blank share and member links</td><td class="before">Share on a blank note does nothing. Copy invite link is members-only but sounds external.</td><td class="after">Save and share, or a disabled state with a reason. Copy member link is named honestly, or a real external token exists.</td><td><span class="phase-badge">2</span></td></tr>
+            <tr data-phase="3"><td class="num">8</td><td class="fix">Home</td><td class="before">Same recent notes as chips and cards. Global counts disagree with filtered Notes. Workspace filter leaks from Home.</td><td class="after">Today: greeting, date strip, one continue card, one recent list, my tasks, activity. All filters reset on jump.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">9</td><td class="fix">Filters and search</td><td class="before">Four ANDed filters. Clear filters clears the query. New note can be invisible.</td><td class="after">Global search. One Filters sheet. Active chips. Clear filters keeps the query. New note offers Show new note.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">10</td><td class="fix">Trash</td><td class="before">Inside the Sort sheet. 4 to 5 taps. No bulk, search, filter, or days left.</td><td class="after">Notes header overflow with count. Days remaining. Bulk empty. Search and filter. Delete says Moved to trash.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">11</td><td class="fix">Workspaces</td><td class="before">Chip says Workspace. No badge. Default is dead. Duplicate names. Organizations appear in the filter sheet.</td><td class="after">Chip shows the name. Card badge. Move to workspace. Counts and tap-through. Duplicate validation. Filters only.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">12</td><td class="fix">Categories, colors, favorites</td><td class="before">Sheet closes after one pick. Case-sensitive free text. No rename or delete. Favorite is not optimistic.</td><td class="after">Sheet stays open with Done. Rename, delete, merge. Normalize case. Favorite toggles optimistically and reverts on failure.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">13</td><td class="fix">Calendar</td><td class="before">Creation date only. Home only. Every month pads to five rows.</td><td class="after">Created or Edited toggle. Date filter in Notes. Calendar from Notes. No phantom row.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">14</td><td class="fix">Editor and conflict review</td><td class="before">Tools hidden at rest. No heading, quote, or link. About 235 px of writing at 360. View-only looks editable. Conflict is two blobs.</td><td class="after">Persistent action bar. Heading and quote. Link in a sheet. One-line metadata. View-only banner. Side-by-side diff with Keep mine, Use latest, Merge.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">15</td><td class="fix">Media</td><td class="before">Gallery only. No inline preview or remove. Upload blocks Back, no timeout or cancel. Offline media lost. Voice memos have no cap.</td><td class="after">Camera or no claim. Tap image to view, remove, replace. Upload progress, cancel, timeout, background. Pending media stored. Voice cap and compression.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="3"><td class="num">16</td><td class="fix">Back behavior</td><td class="before">Back from Profile, Connections, or AI exits the app. Editor says Back to notes from everywhere.</td><td class="after">Back on a non-Home tab returns Home. Double Back exits with a toast. Contextual editor label.</td><td><span class="phase-badge">3</span></td></tr>
+            <tr data-phase="4"><td class="num">17</td><td class="fix">Teams and creation</td><td class="before">Organizations at the bottom of Connections. 12 taps and three dialogs to a team note.</td><td class="after">Teams tab with Organizations, People, My tasks, Activity. One New sheet with org, channel, room pickers. 4 to 5 taps.</td><td><span class="phase-badge">4</span></td></tr>
+            <tr data-phase="4"><td class="num">18</td><td class="fix">Task inbox and assignment</td><td class="before">No cross-room tasks. Member-created tasks unassigned. Manager-only assign. Member archive is one-way.</td><td class="after">My tasks across teams. Creator self-assign. Manager assigns others. Disabled reason shown. Creator restores own archived tasks.</td><td><span class="phase-badge">4</span></td></tr>
+            <tr data-phase="4"><td class="num">19</td><td class="fix">Refresh and lifecycle</td><td class="before">Room notes lose scroll every 20 seconds. Archive one-way. Room and channel delete impossible after content. Archived org hides from members. Task link errors.</td><td class="after">Keep data during refresh. Archived notes restore. Room delete with cascade or remove Delete. Archived org read-only with Leave. Task link Restore or Relink.</td><td><span class="phase-badge">4</span></td></tr>
+            <tr data-phase="2"><td class="num">20</td><td class="fix">AI workflow</td><td class="before">Four doors, three prompt catalogs, empty scope bug, no streaming, Stop loses prompt, silent history wipe, deck claim.</td><td class="after">One AI tab. Ask prefill and append or confirm new. One catalog. Scope chip with count. Zero match searches all or disables. Streaming with Stop, Retry, Edit. No deck claim.</td><td><span class="phase-badge">2</span></td></tr>
+            <tr data-phase="5"><td class="num">21</td><td class="fix">Performance</td><td class="before">Every card and timer, double decode, all tabs built, Profile recounts, search decodes per key, sequential org loads, room flash, AI wait, export and upload stalls.</td><td class="after">Lazy list and single expiry ticker. Cached plain text. Lazy tabs. Stats on demand. Debounced search and isolate. Parallel org loads. Streaming. Progress and cancel.</td><td><span class="phase-badge">5</span></td></tr>
+            <tr data-phase="6"><td class="num">22</td><td class="fix">Settings and profile</td><td class="before">37 rows, footer hidden, label-only search, phantom analytics, static email, misleading stats, avatar uploads before Save.</td><td class="after">Six subpages. Search descriptions and actions. Account at top. Change email. Analytics toggle or removed. Correct stats. Avatar on Save.</td><td><span class="phase-badge">6</span></td></tr>
+            <tr data-phase="6"><td class="num">23</td><td class="fix">Updates</td><td class="before">Browser handoff, no progress, snooze on any dismiss, no force or skip, beta dead end, duplicate CTA.</td><td class="after">Update center with progress and install state. Later and Skip this build. Minimum supported build. Rows only when enabled. One CTA.</td><td><span class="phase-badge">6</span></td></tr>
+            <tr data-phase="6"><td class="num">24</td><td class="fix">Claims, docs, large screens</td><td class="before">Decks, headings, analytics, camera, five functions, beta 2.0.1. Shell constrains nav on tablets.</td><td class="after">Docs match code. Remove or implement claims. Version and function count correct. Nav full width. Two-pane Notes at tablet width.</td><td><span class="phase-badge">6</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">No fixes are implemented. This table is the reviewable plan. The phase filter is only a view.</p>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= PHASES ================= -->
+    <section id="phases">
+      <div class="section-head">
+        <div>
+          <p class="kicker">06 / Order</p>
+          <h2>What to ship first</h2>
+        </div>
+        <p>Trust comes before simplification. A smaller shell does not help if the app still says Saved when it is not.</p>
+      </div>
+
+      <div class="phase-grid">
+        <div class="phase-card">
+          <div class="num">Phase 1</div>
+          <h3>Truth and safety</h3>
+          <p>Save state, pending queue, sign-out scope, app lock, AI history. These decide whether people trust the app with work.</p>
+          <span class="effort">Small to medium</span>
+        </div>
+        <div class="phase-card">
+          <div class="num">Phase 2</div>
+          <h3>Close the loops</h3>
+          <p>Invites, copy notifications, read and email, note links, auth callback, org invite accounts, one AI surface.</p>
+          <span class="effort">Medium</span>
+        </div>
+        <div class="phase-card">
+          <div class="num">Phase 3</div>
+          <h3>Simplify personal flow</h3>
+          <p>Home, filters, trash, workspaces, categories, calendar, editor, media, Back. The daily surface gets lighter.</p>
+          <span class="effort">Medium</span>
+        </div>
+        <div class="phase-card">
+          <div class="num">Phase 4</div>
+          <h3>Teams</h3>
+          <p>Teams tab, creation flow, task inbox, refresh, room note and org lifecycle. The deepest routes and the dead ends.</p>
+          <span class="effort">Large</span>
+        </div>
+        <div class="phase-card">
+          <div class="num">Phase 5</div>
+          <h3>Scale</h3>
+          <p>Lazy list, single ticker, cached previews, lazy tabs, on-demand stats, background search, parallel org loads.</p>
+          <span class="effort">Medium</span>
+        </div>
+        <div class="phase-card">
+          <div class="num">Phase 6</div>
+          <h3>Polish and truth</h3>
+          <p>Settings IA, updates, docs, claims, large screens, 2x text. The edges stop contradicting the product.</p>
+          <span class="effort">Small</span>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:22px">
+        <div class="callout">
+          <h3>What to delete, not build</h3>
+          <p>Home's duplicate recent chips and global counts. The Organizations row in the workspace filter. The study deck, analytics, and camera claims unless they are real. The Sort sheet's trash entry. The duplicate AI prompt catalogs. The extra Connections page copies used by Activity, Profile, and Share.</p>
+        </div>
+        <div class="callout">
+          <h3>What not to change</h3>
+          <p>The one-tap capture. The 650 ms autosave. The save-before-back guard. The per-account offline engine. Private media and independent copies. The AI draft label and source chips. The 44 px targets and reduced-motion handling.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="hr"></div>
+
+    <!-- ================= LIMITS ================= -->
+    <section id="limits" style="padding-bottom:0">
+      <div class="callout">
+        <h3>Evidence and limits</h3>
+        <p>This page is a static reconstruction at HEAD <code>1a7aba3</code>, beta 2.0.8 build 11. Tap counts come from widget code. Performance findings are structural estimates and need a real large-account profile. Server findings assume the deployed handlers match this checkout. Mockups show structure and copy, not pixel equality. No app code was changed. The standalone file lives in <code>docs/noted-flow-reconstruction.html</code>.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span>Noted flow reconstruction. Read-only proposal.</span>
+    <span>Prepared 13 December 2026. No app source changed.</span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('theme');
+  var stored = null;
+  try { stored = localStorage.getItem('noted-flow-theme'); } catch (e) {}
+  if (stored === 'dark') {
+    root.setAttribute('data-theme','dark');
+    themeBtn.setAttribute('aria-pressed','true');
+    themeBtn.querySelector('span').textContent = 'Light';
+  }
+  themeBtn.addEventListener('click', function(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    themeBtn.setAttribute('aria-pressed', dark ? 'false' : 'true');
+    themeBtn.querySelector('span').textContent = dark ? 'Dark' : 'Light';
+    try { localStorage.setItem('noted-flow-theme', dark ? 'light' : 'dark'); } catch (e) {}
+  });
+
+  document.querySelectorAll('button[data-hl]').forEach(function(btn){
+    btn.dataset.defaultLabel = btn.textContent.trim();
+    btn.addEventListener('click', function(){
+      var screen = document.getElementById(btn.getAttribute('data-hl'));
+      if (!screen) return;
+      var on = screen.classList.toggle('hl');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? 'Hide highlight' : btn.dataset.defaultLabel;
+    });
+  });
+
+  var filterButtons = Array.prototype.slice.call(document.querySelectorAll('.filter-btn'));
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#fix-table tbody tr'));
+  filterButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var phase = btn.getAttribute('data-phase');
+      filterButtons.forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      var visible = 0;
+      rows.forEach(function(row){
+        var show = phase === 'all' || row.getAttribute('data-phase') === phase;
+        row.hidden = !show;
+        if (show) visible++;
+      });
+      var body = document.querySelector('#fix-table tbody');
+      var empty = document.getElementById('fix-empty');
+      if (!empty) {
+        empty = document.createElement('tr');
+        empty.id = 'fix-empty';
+        empty.className = 'empty-row';
+        empty.innerHTML = '<td colspan="5">No fixes in this phase.</td>';
+        body.appendChild(empty);
+      }
+      empty.hidden = visible !== 0;
+    });
+  });
+})();
+</script>
+</body>
+</html>
