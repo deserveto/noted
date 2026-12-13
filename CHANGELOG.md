@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Noted now opens in the theme you last used instead of flashing light mode before switching to dark. New accounts follow the device theme, and on Android 12 and later the launch screen matches your choice.
+- Headings, buttons and labels now use DM Sans' real Medium, SemiBold and Bold weights instead of artificially thickened text. Text fields have clearer outlines, and the status and navigation bars follow the app theme.
+- Redesigned Noted AI for work: a simpler header, and quick actions for summaries, action items, decisions, risks and open questions, status updates and related notes. Study decks and flashcards have been removed.
+- Error messages explain what went wrong in plain language instead of showing technical details.
+
 - Added invitation link onboarding (`https://` / `noted://app/org-invite`) with pre-acceptance role, scope, inviter, and conflict preview, plus persistent room drafts isolated from personal storage, Supabase Realtime invalidation for room notes, tasks, and progress, and UI, contrast, and 200% text-scale accessibility improvements across organization screens.
 - Protected room drafts during sync failures, closed stale invitations after access changes, and added confirmed deletion of archived workspaces for sole owners. Organization activity now names the person who made the change.
 

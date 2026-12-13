@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note_model.dart';
@@ -74,6 +75,22 @@ class OfflineNoteStore {
   // same per-account preference value.
   static final Map<String, Future<void>> _mutations = {};
   static final Map<String, int> _libraryVersions = {};
+
+  /// Queued, not yet uploaded writes per account. Updated whenever the outbox
+  /// is read or written, so the UI can say when changes are waiting to sync.
+  static final pendingWrites = ValueNotifier<Map<String, int>>(const {});
+
+  static void _publishPending(String uid, int count) {
+    final current = pendingWrites.value;
+    if ((current[uid] ?? 0) == count) return;
+    final next = Map<String, int>.of(current);
+    if (count == 0) {
+      next.remove(uid);
+    } else {
+      next[uid] = count;
+    }
+    pendingWrites.value = Map.unmodifiable(next);
+  }
 
   /// Monotonic per-account revision incremented synchronously whenever active
   /// notes cache, outbox, or account state is queued for mutation.
@@ -234,14 +251,19 @@ class OfflineNoteStore {
     if (uid.isEmpty) return const [];
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_outboxKey(uid));
-    if (raw == null || raw.isEmpty) return const [];
+    if (raw == null || raw.isEmpty) {
+      _publishPending(uid, 0);
+      return const [];
+    }
     try {
       final list = jsonDecode(raw) as List;
-      return list
+      final operations = list
           .whereType<Map>()
           .map((e) =>
               PendingNoteOperation.fromJson(Map<String, dynamic>.from(e)))
           .toList();
+      _publishPending(uid, operations.length);
+      return operations;
     } catch (_) {
       return const [];
     }
@@ -264,12 +286,14 @@ class OfflineNoteStore {
     final prefs = await SharedPreferences.getInstance();
     if (operations.isEmpty) {
       await prefs.remove(_outboxKey(uid));
+      _publishPending(uid, 0);
       return;
     }
     await prefs.setString(
       _outboxKey(uid),
       jsonEncode(operations.map((op) => op.toJson()).toList()),
     );
+    _publishPending(uid, operations.length);
   }
 
   Future<void> enqueue(String uid, PendingNoteOperation op) {
@@ -459,5 +483,6 @@ class OfflineNoteStore {
     await prefs.remove(_pendingSharesKey(uid));
     await prefs.remove(_outboxKey(uid));
     await prefs.remove(_trashKey(uid));
+    _publishPending(uid, 0);
   }
 }
