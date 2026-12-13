@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import 'account_services.dart';
+import 'editor_session.dart';
 
 /// Lives above Navigator, preserving all routes and drafts behind an opaque gate.
 class AppLockGate extends StatefulWidget {
@@ -97,7 +98,27 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     if (mounted) setState(() => _authenticating = false);
   }
 
+  void _startSignOut() {
+    if (EditorSession.active > 0) {
+      setState(() {
+        _confirmSignOut = false;
+        _error = 'Unlock Noted and close the open note before signing out.';
+      });
+      return;
+    }
+    setState(() => _confirmSignOut = true);
+  }
+
   Future<void> _signOut() async {
+    if (EditorSession.active > 0) {
+      if (mounted) {
+        setState(() {
+          _confirmSignOut = false;
+          _error = 'Unlock and close the open note before signing out.';
+        });
+      }
+      return;
+    }
     try {
       await context.read<AuthViewModel>().signOut();
     } catch (_) {
@@ -197,8 +218,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                     TextButton(
                                         onPressed: _authenticating
                                             ? null
-                                            : () => setState(
-                                                () => _confirmSignOut = true),
+                                            : _startSignOut,
                                         child: const Text('Sign out'))
                                 ])))))
     ]);

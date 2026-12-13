@@ -162,6 +162,8 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   }
 
   void _openWorkspace(NoteViewModel vm, WorkspaceSelection selection) {
+    vm.clearFilters();
+    vm.updateSearch('');
     vm.updateWorkspaceSelection(selection);
     MainShell.tabRequests.value = 1;
     Navigator.of(context).popUntil((route) => route.isFirst);

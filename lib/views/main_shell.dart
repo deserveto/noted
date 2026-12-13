@@ -74,6 +74,7 @@ class _MainShellState extends State<MainShell>
   void _library(String filter) {
     final vm = context.read<NoteViewModel>();
     vm.clearFilters();
+    vm.updateSearch('');
     vm.updateSort(NoteSort.lastEdited);
     vm.updateLibraryFilter(filter == 'Favorites'
         ? LibraryFilter.favorites

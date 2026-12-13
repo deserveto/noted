@@ -72,6 +72,8 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
   final _search = TextEditingController();
   String _query = '';
   bool _emptying = false;
+  Stream<List<NoteModel>>? _stream;
+  String? _streamUid;
 
   @override
   void dispose() {
@@ -144,11 +146,15 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
     }
 
     final repo = widget.repository ?? NoteRepository();
+    if (_streamUid != uid) {
+      _streamUid = uid;
+      _stream = repo.watchDeletedNotes(uid);
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Recently deleted')),
       body: StreamBuilder<List<NoteModel>>(
-        stream: repo.watchDeletedNotes(uid),
+        stream: _stream,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Padding(
@@ -156,7 +162,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
               child: InlineError(
                 friendlyError(snapshot.error!,
                     fallback: "Couldn't load recently deleted notes."),
-                onRetry: () => setState(() {}),
+                onRetry: () => setState(() => _streamUid = null),
               ),
             );
           }

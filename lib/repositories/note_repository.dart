@@ -125,7 +125,13 @@ class NoteRepository implements NoteEditorStore {
   Future<void> retryRejectedOutbox(String userId, {String? noteId}) async {
     await _offlineStore.retryRejected(userId, noteId: noteId);
     final active = _outboxFlushes[userId];
-    if (active != null) await active;
+    if (active != null) {
+      try {
+        await active;
+      } catch (_) {
+        // The retry below starts a fresh pass after the failed one settles.
+      }
+    }
     await flushOfflineOutbox(userId);
   }
 

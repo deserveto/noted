@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
+import '../repositories/note_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -25,6 +26,8 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) async {
   if (user == null) return null;
   final s = context.read<SettingsViewModel>().settings;
   final vm = context.read<NoteViewModel>();
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
   final now = DateTime.now();
   final created = date == null ||
           (date.year == now.year &&
@@ -40,26 +43,33 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) async {
                   ? AppColors.colorKeys[vm.totalNotes % 6]
                   : s.defaultColor,
               createdAt: created);
-  final id = await Navigator.of(context).push<String>(MaterialPageRoute<String>(
+  final id = await navigator.push<String>(MaterialPageRoute<String>(
       settings: const RouteSettings(name: '/notes/new'),
       builder: (_) => AddEditNotePage(note: note)));
-  if (!context.mounted || id == null || id.isEmpty) return id;
+  if (id == null || id.isEmpty) return id;
   // A note saved under an active filter can otherwise disappear right away.
   NoteModel? saved;
-  for (final candidate in vm.notes) {
-    if (candidate.noteId == id) {
-      saved = candidate;
-      break;
+  try {
+    saved = await NoteRepository().getNoteById(id);
+  } catch (_) {}
+  if (saved == null) {
+    for (final candidate in vm.notes) {
+      if (candidate.noteId == id) {
+        saved = candidate;
+        break;
+      }
     }
   }
   if (saved != null && !vm.matchesActiveFilters(saved)) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    final note = saved;
+    messenger.showSnackBar(SnackBar(
       content: const Text('The new note is hidden by the current filters.'),
       action: SnackBarAction(
           label: 'Show new note',
           onPressed: () {
             vm.clearFilters();
-            openNote(context, saved!);
+            navigator.push(MaterialPageRoute<void>(
+                builder: (_) => AddEditNotePage(note: note)));
           }),
     ));
   }

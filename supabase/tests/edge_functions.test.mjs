@@ -192,8 +192,8 @@ test('note-sharing copies private media independently and rolls back copied blob
         live_roles: {},
         shared_with_user_ids: [BOB.uid],
         pending_shared_with_user_ids: [BOB.uid],
-        source_owner_id: null,
-        source_note_id: null,
+        source_owner_id: ALICE.uid,
+        source_note_id: 'n_other',
         attachments: [
           {
             type: 'image',
@@ -264,7 +264,7 @@ test('note-sharing copies private media independently and rolls back copied blob
   assert.equal(copyRow.user_id, BOB.uid);
   assert.equal(copyRow.is_favorite, false);
   assert.equal(copyRow.source_owner_id, ALICE.uid);
-  assert.equal(copyRow.source_note_id, 'n_src');
+  assert.equal(copyRow.source_note_id, 'n_other');
   assert.ok(copyRow.attachments[0].path.startsWith(`users/${BOB.uid}/notes/${copyId}/`));
   assert.ok(copyRow.content.includes(`noted-media://note-media/${copyRow.attachments[0].path}`));
   assert.ok(!copyRow.content.includes(`notes/n_src/`));

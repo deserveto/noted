@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/models/settings_model.dart';
 import 'package:noted/services/app_lock_gate.dart';
+import 'package:noted/services/editor_session.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 
@@ -133,5 +134,34 @@ void main() {
     await tester.pump();
     expect(calls, 2);
     expect(find.text('Home'), findsNothing);
+  });
+
+  testWidgets('locked sign-out waits for an open note to close',
+      (tester) async {
+    EditorSession.active = 1;
+    addTearDown(() => EditorSession.active = 0);
+    final authentication = Completer<bool>();
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>(create: (_) => LockAuth()),
+          ChangeNotifierProvider<SettingsViewModel>(
+              create: (_) => LockSettings())
+        ],
+        child: MaterialApp(
+            builder: (context, child) => AppLockGate(
+                authenticate: () => authentication.future, child: child!),
+            home: const Scaffold(body: Text('Home')))));
+    await tester.pump();
+    authentication.complete(false);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign out'));
+    await tester.pump();
+
+    expect(
+        find.text('Unlock Noted and close the open note before signing out.'),
+        findsOneWidget);
+    expect(find.textContaining('Sign out?'), findsNothing);
+    expect(find.text('Your notes are locked'), findsOneWidget);
   });
 }

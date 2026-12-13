@@ -149,11 +149,8 @@ class _NotesPageState extends State<NotesPage> {
                 AppSpacing.gutter, 24, AppSpacing.gutter, bottomPadding),
             children: [
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                    child: PageHeading(
-                        title: 'Your notes',
-                        metadata:
-                            '${pluralize(vm.totalNotes, 'note')} · ${pluralize(vm.totalFavorites, 'favorite')}')),
+                const Expanded(
+                    child: PageHeading(title: 'Your notes')),
                 IconButton(
                     tooltip: 'Filter by date',
                     onPressed: _pickDateFilter,
@@ -301,7 +298,10 @@ class _NotesPageState extends State<NotesPage> {
         onAction: vm.resetWorkspaceSelection,
       );
     }
-    if (vm.libraryFilter == LibraryFilter.favorites) {
+    final extraFilters = _search.text.isNotEmpty ||
+        vm.dateFilter != null ||
+        vm.selectedCategory != 'All';
+    if (!extraFilters && vm.libraryFilter == LibraryFilter.favorites) {
       return EmptyState(
           title: vm.workspaceSelection.isAll
               ? 'No favorites yet'
@@ -314,7 +314,7 @@ class _NotesPageState extends State<NotesPage> {
           onAction:
               vm.workspaceSelection.isAll ? null : vm.resetWorkspaceSelection);
     }
-    if (vm.libraryFilter == LibraryFilter.live) {
+    if (!extraFilters && vm.libraryFilter == LibraryFilter.live) {
       return EmptyState(
           title: vm.workspaceSelection.isAll
               ? 'No live notes'

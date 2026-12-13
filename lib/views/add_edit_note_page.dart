@@ -15,6 +15,7 @@ import '../repositories/room_note_repository.dart';
 import '../repositories/workspace_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/collaboration_service.dart';
+import '../services/editor_session.dart';
 import '../services/media_url_resolver.dart';
 import '../services/offline_note_store.dart';
 import '../services/room_draft_store.dart';
@@ -163,6 +164,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   @override
   void initState() {
     super.initState();
+    EditorSession.active++;
     WidgetsBinding.instance.addObserver(this);
     _repository = widget.repository ?? NoteRepository();
     _editorStore = widget.roomNotes ?? _repository;
@@ -931,7 +933,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       setState(() => _uploading = false);
     }
     if (!saved) {
-      final durable =
+      final durable = _conflict == null &&
           OfflineNoteStore.statusFor(_uid, _note?.noteId ?? '') != null;
       if (durable) {
         // The change is parked on this device and will be offered for retry.
@@ -967,6 +969,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   @override
   void dispose() {
+    EditorSession.active--;
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _roomDraftTimer?.cancel();
@@ -2481,14 +2484,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   leading: const ReferenceIcon('eye'),
                   title: const Text('View image'),
                   onTap: () => Navigator.pop(sheetContext, 'view')),
-              ListTile(
-                  leading: const ReferenceIcon('image'),
-                  title: const Text('Replace image'),
-                  onTap: () => Navigator.pop(sheetContext, 'replace')),
-              ListTile(
-                  leading: const ReferenceIcon('trash'),
-                  title: const Text('Remove image'),
-                  onTap: () => Navigator.pop(sheetContext, 'remove'))
+              if (_editable)
+                ListTile(
+                    leading: const ReferenceIcon('image'),
+                    title: const Text('Replace image'),
+                    onTap: () => Navigator.pop(sheetContext, 'replace')),
+              if (_editable)
+                ListTile(
+                    leading: const ReferenceIcon('trash'),
+                    title: const Text('Remove image'),
+                    onTap: () => Navigator.pop(sheetContext, 'remove'))
             ])));
     if (action == null || !mounted) return;
     if (action == 'view') {

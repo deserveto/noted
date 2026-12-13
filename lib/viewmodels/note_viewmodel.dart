@@ -269,6 +269,7 @@ class NoteViewModel extends ChangeNotifier {
     _searchRevision++;
     _selectedCategory = 'All';
     _libraryFilter = LibraryFilter.all;
+    _dateFilter = null;
     _sort = NoteSort.lastEdited;
     _isLoading = false;
     _errorMessage = null;
@@ -485,7 +486,6 @@ class NoteViewModel extends ChangeNotifier {
       }
       _errorMessage = friendlyError(error, fallback: 'Couldn’t update favorite.');
       notifyListeners();
-      rethrow;
     }
   }
 

@@ -36,6 +36,15 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
     _roles = {...widget.note.liveRoles};
   }
 
+  bool get _rolesChanged {
+    final current = widget.note.liveRoles;
+    if (current.length != _roles.length) return true;
+    for (final entry in _roles.entries) {
+      if (current[entry.key] != entry.value) return true;
+    }
+    return false;
+  }
+
   Future<void> _save() async {
     setState(() {
       _busy = true;
@@ -73,6 +82,16 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
         });
       }
     }
+  }
+
+  void _openTeams(BuildContext context) {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+              appBar: AppBar(),
+              body: const ConnectionsPage(),
+            )));
   }
 
   @override
@@ -117,14 +136,8 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                                   'Add and accept a connection before sharing notes.'),
                               const SizedBox(height: 12),
                               OutlinedButton(
-                                  onPressed: () {
-                                    final navigator = Navigator.of(context);
-                                    navigator.pop();
-                                    navigator.push(MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const ConnectionsPage()));
-                                  },
-                                  child: const Text('Go to Connections')),
+                                  onPressed: () => _openTeams(context),
+                                  child: const Text('Go to Teams')),
                             ])),
                   for (final c in accepted)
                     Builder(builder: (_) {
@@ -228,15 +241,8 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                     SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                            onPressed: _busy
-                                ? null
-                                : () {
-                                    final navigator = Navigator.of(context);
-                                    navigator.pop();
-                                    navigator.push(MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const ConnectionsPage()));
-                                  },
+                            onPressed:
+                                _busy ? null : () => _openTeams(context),
                             icon: const ReferenceIcon('mail', size: 18),
                             label: const Text('Invite by email'))),
                   ],
@@ -245,14 +251,18 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                       width: double.infinity,
                       child: FilledButton(
                           onPressed: _busy ||
-                                  (_live ? _roles.isEmpty : _copies.isEmpty)
+                                  (_live
+                                      ? _roles.isEmpty && !_rolesChanged
+                                      : _copies.isEmpty)
                               ? null
                               : _save,
                           child: Text(_busy
                               ? 'Sharing…'
                               : _live
                                   ? _roles.isEmpty
-                                      ? 'Choose people'
+                                      ? (_rolesChanged
+                                          ? 'Remove access'
+                                          : 'Choose people')
                                       : 'Invite ${_roles.length} ${_roles.length == 1 ? 'person' : 'people'}'
                                   : _copies.isEmpty
                                       ? 'Choose people'
