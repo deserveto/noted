@@ -9,6 +9,9 @@ abstract final class AppRadii {
   static const double dialog = 20;
   static const double sheetTop = 28;
 
+  /// Fully rounded ends for pills, badges and tracks of any height.
+  static const double pill = 100;
+
   static const BorderRadius controlAll =
       BorderRadius.all(Radius.circular(control));
   static const BorderRadius noteAll = BorderRadius.all(Radius.circular(note));

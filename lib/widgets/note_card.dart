@@ -200,10 +200,21 @@ class NotesMasonry extends StatelessWidget {
 
 class LiveAvatarStack extends StatefulWidget {
   const LiveAvatarStack(
-      {super.key, required this.note, this.size = 20, this.background});
+      {super.key,
+      required this.note,
+      this.size = 20,
+      this.background,
+      this.noteRepository,
+      this.profileRepository});
   final NoteModel note;
   final double size;
   final Color? background;
+
+  /// Presence source; defaults to a [NoteRepository] when null.
+  final NoteRepository? noteRepository;
+
+  /// Collaborator profile source; defaults to a [ProfileRepository] when null.
+  final ProfileRepository? profileRepository;
   @override
   State<LiveAvatarStack> createState() => _LiveAvatarStackState();
 }
@@ -220,12 +231,15 @@ class _LiveAvatarStackState extends State<LiveAvatarStack> {
     });
   }
 
-  void _listen() =>
-      _stream = NoteRepository().watchPresence(widget.note.noteId);
+  void _listen() => _stream = (widget.noteRepository ?? NoteRepository())
+      .watchPresence(widget.note.noteId);
   @override
   void didUpdateWidget(covariant LiveAvatarStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.note.noteId != widget.note.noteId) _listen();
+    if (oldWidget.note.noteId != widget.note.noteId ||
+        oldWidget.noteRepository != widget.noteRepository) {
+      _listen();
+    }
   }
 
   @override
@@ -264,6 +278,7 @@ class _LiveAvatarStackState extends State<LiveAvatarStack> {
                       top: 0,
                       child: _MemberAvatar(
                           uid: ids[i],
+                          repository: widget.profileRepository,
                           size: widget.size,
                           online: online.contains(ids[i]),
                           background: widget.background ??
@@ -278,11 +293,13 @@ class _MemberAvatar extends StatefulWidget {
       {required this.uid,
       required this.size,
       required this.online,
-      required this.background});
+      required this.background,
+      this.repository});
   final String uid;
   final double size;
   final bool online;
   final Color background;
+  final ProfileRepository? repository;
   @override
   State<_MemberAvatar> createState() => _MemberAvatarState();
 }
@@ -295,11 +312,15 @@ class _MemberAvatarState extends State<_MemberAvatar> {
     _load();
   }
 
-  void _load() => _profile = ProfileRepository().load(widget.uid);
+  void _load() =>
+      _profile = (widget.repository ?? ProfileRepository()).load(widget.uid);
   @override
   void didUpdateWidget(covariant _MemberAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uid != widget.uid) _load();
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.repository != widget.repository) {
+      _load();
+    }
   }
 
   @override
