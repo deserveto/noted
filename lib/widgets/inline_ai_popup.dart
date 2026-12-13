@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../repositories/ai_repository.dart';
+import '../utils/ai_prompts.dart';
 import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
 import 'ai_blocks.dart';
@@ -35,18 +36,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
   final _contentScroll = ScrollController();
   String? _requestId, _action, _error, _tone;
   bool _choosingTone = false;
-  static const _tones = <(String, String)>[
-    ('Professional', 'Clear and polished for work'),
-    ('Friendly', 'Warm and approachable'),
-    ('Formal', 'Respectful and more traditional'),
-    ('Casual', 'Relaxed and conversational'),
-    ('Confident', 'Assured without overstatement'),
-    ('Empathetic', 'Thoughtful and understanding'),
-    ('Diplomatic', 'Tactful and constructive'),
-    ('Persuasive', 'Compelling without exaggeration'),
-    ('Academic', 'Precise and analytical'),
-    ('Neutral', 'Objective and even-handed'),
-  ];
+  static const _tones = AiPromptCatalog.tones;
   List<dynamic>? _blocks;
   int _generation = 0;
 
@@ -79,19 +69,15 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
       _error = null;
       _blocks = null;
     });
-    final instruction = switch (action) {
-      'Tone' =>
-        'Rewrite in a ${tone!.toLowerCase()} tone, preserving the original meaning and facts',
-      'Checklist' => 'Convert into a checklist',
-      _ => action,
-    };
+    final instruction = AiPromptCatalog.selectionPrompt(action, tone: tone);
     try {
       final result = await _repo.ask(
           prompt:
               '$instruction only the selected text. Return only the replacement for that selection. Do not rewrite, summarize, or add information from the rest of the note.',
           scope: {
             'kind': 'notes',
-            'ids': [widget.noteId]
+            'ids': [widget.noteId],
+            'inline': true
           },
           chatId: _chatId,
           requestId: request,

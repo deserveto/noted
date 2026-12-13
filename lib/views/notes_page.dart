@@ -91,6 +91,10 @@ class _NotesPageState extends State<NotesPage> {
       scope = {'kind': 'fav'};
     } else if (q.isEmpty && vm.libraryFilter == LibraryFilter.all) {
       scope = {'kind': 'cat', 'cat': vm.selectedCategory};
+    } else if (vm.filteredNotes.isEmpty) {
+      // Nothing matches the current filters. Search everything rather than
+      // sending an empty scope the model cannot use.
+      scope = {'kind': 'all'};
     } else {
       scope = {
         'kind': 'notes',
@@ -134,6 +138,13 @@ class _NotesPageState extends State<NotesPage> {
                   title: 'Your notes',
                   metadata:
                       '${pluralize(vm.totalNotes, 'note')} · ${pluralize(vm.totalFavorites, 'favorite')}'),
+              if (ai && _search.text.trim().isEmpty)
+                Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                        onPressed: _ask,
+                        icon: const ReferenceIcon('spark', size: 15),
+                        label: const Text('Ask AI'))),
               const SizedBox(height: 20),
               TextField(
                   controller: _search,
@@ -159,27 +170,7 @@ class _NotesPageState extends State<NotesPage> {
                                 setState(() {});
                               },
                               icon: const ReferenceIcon('x', size: 16))
-                          : ai
-                              ? Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: TextButton(
-                                      onPressed: _ask,
-                                      style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8),
-                                          minimumSize: const Size(0, 44),
-                                          textStyle: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                  fontWeight:
-                                                      FontWeight.w600)),
-                                      child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            ReferenceIcon('spark', size: 13),
-                                            SizedBox(width: 4),
-                                            Text('Ask AI')
-                                          ])))
-                              : null)),
+                          : null)),
               if (ai && _search.text.trim().isNotEmpty)
                 TextButton(
                     onPressed: _ask,

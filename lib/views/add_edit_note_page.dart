@@ -1145,7 +1145,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   Future<void> _retryPendingChanges(String uid) async {
     try {
-      await _repository.retryRejectedOutbox(uid);
+      await _repository.retryRejectedOutbox(uid, noteId: _note?.noteId);
       if (!mounted) return;
       final pending = OfflineNoteStore.statusFor(uid, _note?.noteId ?? '');
       notedToast(
@@ -1166,7 +1166,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   }
 
   Future<void> _savePendingCopy(String uid, NoteModel note) async {
-    final current = _note ?? note;
+    final current = (_note ?? note).copyWith(
+      title: _title.text,
+      content: _body.text,
+    );
     final baseTitle = current.title.trim();
     final copyTitle = baseTitle.isEmpty
         ? 'Untitled copy'
@@ -2030,7 +2033,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               ])));
 
   Future<void> _share() async {
+    final snapshot = _note!.copyWith(title: _title.text, content: _body.text);
+    if (snapshot.title.trim().isEmpty &&
+        snapshot.plainText.trim().isEmpty &&
+        snapshot.attachments.isEmpty) {
+      _titleFocus.requestFocus();
+      notedToast(context, 'Add a title or some text before sharing.');
+      return;
+    }
     if (!await _save() || !mounted || _note!.noteId.isEmpty) return;
+    if (_dirty) {
+      notedToast(context, 'Finish saving this note before sharing.');
+      return;
+    }
     final result = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
@@ -2132,7 +2147,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           tall: true,
           builder: (_) => AiPage(
                 compact: true,
-                initialNoteIds: [_note!.noteId],
+                initialScope: {
+                  'kind': 'notes',
+                  'ids': [_note!.noteId],
+                  'inline': true
+                },
                 selection: selected,
                 selectionNoteId: _note!.noteId,
                 onInlineEdit: !_editable || selected == null

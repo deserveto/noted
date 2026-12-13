@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/account_services.dart';
 import '../services/media_url_resolver.dart';
 import '../services/offline_note_store.dart';
+import '../services/room_draft_store.dart';
 import '../services/workspace_cache_store.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_tokens.dart';
@@ -809,6 +810,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!confirmed) return;
     await const OfflineNoteStore().clearUser(uid);
     await const WorkspaceCacheStore().clearUser(uid);
+    await const RoomDraftStore().clearUser(uid);
     MediaUrlResolver.clearCache();
     if (mounted) _toast('Downloaded data removed');
   }

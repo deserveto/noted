@@ -120,9 +120,10 @@ class NoteRepository implements NoteEditorStore {
     return pending;
   }
 
-  /// Manual recovery from a rejected write: requeue it, then attempt one flush.
-  Future<void> retryRejectedOutbox(String userId) async {
-    await _offlineStore.retryRejected(userId);
+  /// Manual recovery from a rejected note: requeue that note's writes, then
+  /// attempt one flush. Other notes' rejected writes stay parked.
+  Future<void> retryRejectedOutbox(String userId, {String? noteId}) async {
+    await _offlineStore.retryRejected(userId, noteId: noteId);
     await flushOfflineOutbox(userId);
   }
 
@@ -148,7 +149,7 @@ class NoteRepository implements NoteEditorStore {
     if (outbox.isEmpty) return;
 
     var applied = 0;
-    var rejected = outbox.where((op) => op.rejected).length;
+    var rejected = 0;
     Object? rejectionCause;
     try {
       for (final op in outbox) {

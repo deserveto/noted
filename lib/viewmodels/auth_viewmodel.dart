@@ -135,7 +135,15 @@ class AuthViewModel extends ChangeNotifier {
     _syncGeneration++;
     _isLoading = true;
     notifyListeners();
-    await _repository.signOut(removeDownloadedNotes: removeDownloadedNotes);
+    try {
+      await _repository.signOut(removeDownloadedNotes: removeDownloadedNotes);
+    } catch (_) {
+      if (!_disposed && epoch == _sessionEpoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
+      rethrow;
+    }
     if (_disposed ||
         (_sessionUid != null &&
             (_sessionUid != uid || epoch != _sessionEpoch))) {

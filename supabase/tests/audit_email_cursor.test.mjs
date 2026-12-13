@@ -12,6 +12,32 @@ test('bounded email batches rotate beyond 1000 deferred rows and wrap',async()=>
  await assert.rejects(()=>c.asUser(A,t=>t.query('select * from audit_take_email_batch(1)')));
  }finally{await c.db.close()}
 });
+test('read notifications are not emailed', async () => {
+  const c = await createSupabaseTestDb();
+  try {
+    await c.createAuthUser({ id: A, email: 'a@example.com', name: 'A' });
+    await c.asService(t => t.query(
+      "insert into notifications(id,user_id,type,title,created_at) values" +
+      "('a',$1,'system','a',now()-interval '3 second')," +
+      "('b',$1,'system','b',now()-interval '2 second')," +
+      "('c',$1,'system','c',now()-interval '1 second')",
+      [A],
+    ));
+    await c.asService(t => t.query("update notifications set read=true where id='b'"));
+
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const r = await c.asService(t => t.query('select * from audit_take_email_batch(1)'));
+      ids.push(r.rows[0].id);
+    }
+    assert.deepEqual(ids, ['a', 'c']);
+    const wrapped = await c.asService(t => t.query('select * from audit_take_email_batch(1)'));
+    assert.equal(wrapped.rows[0].id, 'a');
+  } finally {
+    await c.db.close();
+  }
+});
+
 test('email cursor handles equal timestamps and enforces service-only bounds',async()=>{
  const c=await createSupabaseTestDb();try{
  await c.createAuthUser({id:A,email:'a@example.com',name:'A'});

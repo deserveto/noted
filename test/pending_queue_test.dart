@@ -13,6 +13,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     OfflineNoteStore.pendingNotes.value = const {};
     OfflineNoteStore.pendingWrites.value = const {};
+    OfflineNoteStore.rejectedWrites.value = const {};
   });
 
   test('queued operation keeps its rejected state through JSON', () {

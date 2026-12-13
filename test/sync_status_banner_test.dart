@@ -10,6 +10,8 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     OfflineNoteStore.pendingWrites.value = const {};
+    OfflineNoteStore.pendingNotes.value = const {};
+    OfflineNoteStore.rejectedWrites.value = const {};
   });
 
   testWidgets('shows queued writes for the signed-in account only',
@@ -37,5 +39,27 @@ void main() {
     await tester.pump();
     expect(find.textContaining('waiting to sync'), findsNothing);
     expect(OfflineNoteStore.pendingWrites.value['bob'], 1);
+  });
+
+  testWidgets('a rejected write says it needs attention', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(body: SyncStatusBanner(uid: 'alice'))));
+    const store = OfflineNoteStore();
+    await tester.runAsync(() async {
+      await store.enqueue(
+          'alice',
+          PendingNoteOperation(
+              opId: 'op-1',
+              kind: PendingNoteOpKind.saveCollaborative,
+              noteId: 'n1',
+              queuedAt: DateTime(2026, 12, 13),
+              local: NoteModel.empty('alice').copyWith(noteId: 'n1')));
+      await store.markRejected('alice', 'op-1', 'Server rejected this change.');
+    });
+    await tester.pump();
+
+    expect(find.textContaining('1 change needs attention'), findsOneWidget);
+    expect(find.textContaining('waiting to sync'), findsNothing);
   });
 }

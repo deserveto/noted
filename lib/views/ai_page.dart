@@ -5,6 +5,7 @@ import '../models/note_model.dart';
 import 'workspaces_page.dart';
 import '../repositories/ai_repository.dart';
 import '../utils/app_tokens.dart';
+import '../utils/ai_prompts.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/ai_conversation_viewmodel.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -21,6 +22,7 @@ class AiPage extends StatefulWidget {
       this.initialNoteIds,
       this.initialPrompt,
       this.initialScope,
+      this.prefillToken = 0,
       this.selection,
       this.selectionNoteId,
       this.onInsert,
@@ -35,6 +37,9 @@ class AiPage extends StatefulWidget {
   final List<String>? initialNoteIds;
   final String? initialPrompt, selection, selectionNoteId;
   final Map<String, dynamic>? initialScope;
+
+  /// Bumped by the shell when Ask from Notes should prefill this conversation.
+  final int prefillToken;
   final ValueChanged<String>? onInsert;
   final bool Function(String markdown, bool replace)? onInlineEdit;
 
@@ -48,8 +53,11 @@ class AiPage extends StatefulWidget {
 class _AiPageState extends State<AiPage> {
   late final AiConversationViewModel _conversation;
   late final bool _ownsConversation;
-  final _text = TextEditingController(), _scroll = ScrollController();
+  final _text = TextEditingController(),
+      _scroll = ScrollController(),
+      _inputFocus = FocusNode();
   int _lastMessageCount = 0;
+  int _consumedPrefill = 0;
   bool _wasBusy = false;
   String? _lastError;
 
@@ -69,11 +77,38 @@ class _AiPageState extends State<AiPage> {
     _wasBusy = _conversation.isBusy;
     _lastError = _conversation.error;
     _conversation.addListener(_onConversationChanged);
+    _consumedPrefill = widget.prefillToken;
     if (widget.initialPrompt?.trim().isNotEmpty == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _send(widget.initialPrompt!);
       });
     }
+  }
+
+  @override
+  void didUpdateWidget(AiPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.prefillToken == _consumedPrefill) return;
+    _consumedPrefill = widget.prefillToken;
+    final prompt = widget.initialPrompt?.trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.initialScope != null) {
+        _conversation.setScope(widget.initialScope!);
+      }
+      if (prompt != null && prompt.isNotEmpty) {
+        // Append to the open conversation. Ask actions never remount the tab
+        // or wipe an answer the person is reading.
+        if (_conversation.isBusy) {
+          _text.value = TextEditingValue(
+              text: prompt,
+              selection: TextSelection.collapsed(offset: prompt.length));
+          _inputFocus.requestFocus();
+        } else {
+          _send(prompt);
+        }
+      }
+    });
   }
 
   AuthViewModel? _optionalAuth({required bool listen}) {
@@ -125,6 +160,7 @@ class _AiPageState extends State<AiPage> {
     }
     _text.dispose();
     _scroll.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
 
@@ -190,6 +226,15 @@ class _AiPageState extends State<AiPage> {
     _conversation.newChat();
   }
 
+  void _editLastPrompt() {
+    final prompt = _conversation.lastPrompt;
+    if (prompt == null) return;
+    _text.value = TextEditingValue(
+        text: prompt,
+        selection: TextSelection.collapsed(offset: prompt.length));
+    _inputFocus.requestFocus();
+  }
+
   Future<void> _feedback(Map<String, dynamic> m, String value) async {
     final saved = await _conversation.submitFeedback(m, value);
     if (!saved && mounted) {
@@ -216,7 +261,20 @@ class _AiPageState extends State<AiPage> {
                           .read<SettingsViewModel>()
                           .update({'aiEnabled': true})))));
     }
-    final scopeLabel = _conversation.scopeLabel(notes, compact: widget.compact);
+    var scopeLabel = _conversation.scopeLabel(notes, compact: widget.compact);
+    if (_conversation.scope['kind'] == 'workspace') {
+      final id = _conversation.scope['id'];
+      if (id == 'default') {
+        scopeLabel = 'Default workspace';
+      } else {
+        for (final workspace in context.read<NoteViewModel>().workspaces) {
+          if (workspace.id == id) {
+            scopeLabel = workspace.name;
+            break;
+          }
+        }
+      }
+    }
     final scopeCount = _conversation.scope['kind'] == 'workspace'
         ? null
         : _conversation.scopedNotes(notes).length;
@@ -252,9 +310,36 @@ class _AiPageState extends State<AiPage> {
                                   : Semantics(
                                       liveRegion: i == messages.length - 1,
                                       child: m['stopped'] == true
-                                          ? Text(
-                                              'Stopped. Nothing was written.',
-                                              style: theme.textTheme.bodySmall)
+                                          ? Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                  Text(
+                                                      'Stopped. Nothing was written.',
+                                                      style: theme.textTheme
+                                                          .bodySmall),
+                                                  Row(children: [
+                                                    TextButton.icon(
+                                                        onPressed: _conversation
+                                                                .canRetry
+                                                            ? _conversation
+                                                                .retryLast
+                                                            : null,
+                                                        icon: const ReferenceIcon(
+                                                            'refresh',
+                                                            size: 16),
+                                                        label: const Text(
+                                                            'Retry')),
+                                                    TextButton.icon(
+                                                        onPressed:
+                                                            _editLastPrompt,
+                                                        icon: const ReferenceIcon(
+                                                            'edit',
+                                                            size: 16),
+                                                        label:
+                                                            const Text('Edit'))
+                                                  ])
+                                                ])
                                           : _answer(context, m, notes))),
                         if (_conversation.isBusy)
                           Padding(
@@ -393,6 +478,7 @@ class _AiPageState extends State<AiPage> {
                   children: [
                     TextField(
                         controller: _text,
+                        focusNode: _inputFocus,
                         autofocus: false,
                         keyboardType: TextInputType.multiline,
                         minLines: 1,
@@ -511,50 +597,9 @@ class _AiPageState extends State<AiPage> {
         ]));
   }
 
-  static const _actions = <(String, String, String, String)>[
-    (
-      'Summarize',
-      'Key points, context and outcomes',
-      'Summarize these notes',
-      'list'
-    ),
-    (
-      'Action items',
-      'Tasks, owners and deadlines',
-      'Extract action items with owners and deadlines from these notes',
-      'todo'
-    ),
-    (
-      'Decisions',
-      'What was decided and the trade-offs',
-      'Identify the key decisions and trade-offs in these notes',
-      'target'
-    ),
-    (
-      'Risks and open questions',
-      'Blockers and anything unresolved',
-      'List the risks, blockers and open questions in these notes',
-      'help'
-    ),
-    (
-      'Status update',
-      'A short update you can share',
-      'Draft a concise status update from these notes',
-      'mail'
-    ),
-    ('Related notes', 'Connect related work', 'Find related notes', 'link'),
-  ];
+  static const _actions = AiPromptCatalog.businessActions;
 
-  static const _noteActions = <(String, String)>[
-    ('Summarize this note', 'Summarize this note'),
-    ('Extract action items', 'Extract action items from this note'),
-    (
-      'List decisions and open questions',
-      'List the decisions and open questions in this note'
-    ),
-    ('Draft a status update', 'Draft a concise status update from this note'),
-    ('Find related notes', 'Find related notes'),
-  ];
+  static const _noteActions = AiPromptCatalog.noteActions;
 
   Widget _welcome(BuildContext context) {
     final theme = Theme.of(context);
@@ -564,23 +609,11 @@ class _AiPageState extends State<AiPage> {
           Text('Edit selection', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final action in [
-              'Rewrite',
-              'Shorten',
-              'Clarify',
-              'Tone',
-              'Checklist'
-            ])
+            for (final action in AiPromptCatalog.selectionActions)
               ActionChip(
                   label: Text(action),
                   onPressed: () => _send(
-                      switch (action) {
-                        'Tone' =>
-                          'Rewrite the selected text in a clear, professional tone',
-                        'Checklist' =>
-                          'Turn the selected text into a checklist',
-                        _ => '$action the selected text',
-                      },
+                      AiPromptCatalog.selectionPrompt(action),
                       inline: true)),
           ]),
           const SizedBox(height: 16),
@@ -621,6 +654,8 @@ class _AiPageState extends State<AiPage> {
     final blocks = m['blocks'] as List? ?? [],
         sources = (m['sources'] as List? ?? []).whereType<String>().toSet(),
         theme = Theme.of(context);
+    final visibleSources =
+        notes.where((n) => sources.contains(n.noteId)).toList();
     final hasCards =
         blocks.whereType<Map>().any((block) => block['t'] == 'cards');
     final showSources = context.watch<SettingsViewModel>().settings.aiSources;
@@ -671,11 +706,17 @@ class _AiPageState extends State<AiPage> {
         const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 12),
-        Text('Based on ${pluralize(sources.length, 'note')}',
-            style: theme.textTheme.bodySmall),
+        if (visibleSources.isNotEmpty)
+          Text('Based on ${pluralize(visibleSources.length, 'note')}',
+              style: theme.textTheme.bodySmall),
+        if (visibleSources.length < sources.length) ...[
+          const SizedBox(height: 4),
+          Text('Some cited notes are no longer available.',
+              style: theme.textTheme.bodySmall),
+        ],
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final n in notes.where((n) => sources.contains(n.noteId)))
+          for (final n in visibleSources)
             OutlinedButton(
                 onPressed: () => openNote(context, n),
                 style: OutlinedButton.styleFrom(
@@ -928,6 +969,10 @@ class _AiPageState extends State<AiPage> {
                                 title: Text(d['title'] as String? ?? 'New chat',
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis),
+                                subtitle: (d['scope'] is Map &&
+                                        (d['scope'] as Map)['inline'] == true)
+                                    ? const Text('From the editor')
+                                    : null,
                                 leading:
                                     const ReferenceIcon('history', size: 18),
                                 trailing: Row(

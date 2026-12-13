@@ -32,7 +32,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
   @override
   void initState() {
     super.initState();
-    _live = widget.note.isLive;
+    _live = true;
     _roles = {...widget.note.liveRoles};
   }
 
@@ -91,33 +91,22 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                   Text(
                       'Share “${widget.note.title.isEmpty ? 'Untitled' : widget.note.title}”',
                       style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(
-                                value: false,
-                                label: Text('Send a copy'),
-                                icon: ReferenceIcon('copy', size: 16)),
-                            ButtonSegment(
-                                value: true,
-                                label: Text('Edit together'),
-                                icon: ReferenceIcon('live', size: 16))
-                          ],
-                          selected: {
-                            _live
-                          },
-                          onSelectionChanged: _busy
-                              ? null
-                              : (v) => setState(() => _live = v.single))),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Text(
                       _live
-                          ? 'Invite people into this exact note. Edits sync in real time. Conflicting edits are kept for review.'
+                          ? 'Invite people to this exact note. Edits sync in real time.'
                           : 'Each person receives their own independent copy. Their edits won’t change yours.',
                       style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: 12),
+                  Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _live = !_live),
+                          child: Text(_live
+                              ? 'Send a copy instead'
+                              : 'Invite people to edit instead'))),
+                  const SizedBox(height: 4),
                   if (accepted.isEmpty)
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 20),
@@ -177,14 +166,25 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                                 ]),
                                 subtitle: Text(c.otherEmail(uid)))),
                         if (_live && selected)
-                          TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() => _roles[id] =
-                                      _roles[id] == 'edit' ? 'view' : 'edit'),
-                              child: Text(_roles[id] == 'edit'
-                                  ? 'Can edit'
-                                  : 'Can view')),
+                          Tooltip(
+                              message: 'Change access for $name',
+                              child: TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() => _roles[id] =
+                                          _roles[id] == 'edit'
+                                              ? 'view'
+                                              : 'edit'),
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(_roles[id] == 'edit'
+                                            ? 'Can edit'
+                                            : 'Can view'),
+                                        const SizedBox(width: 2),
+                                        const ReferenceIcon('chevronDown',
+                                            size: 14)
+                                      ]))),
                       ]);
                     }),
                   if (_live)
@@ -206,7 +206,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: InlineError(_error!)),
-                  if (_live)
+                  if (_live) ...[
                     OutlinedButton.icon(
                       onPressed: _busy
                           ? null
@@ -214,26 +214,46 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                               await Clipboard.setData(ClipboardData(
                                   text: noteInviteLink(widget.note.noteId)));
                               if (context.mounted) {
-                                notedToast(context, 'Link copied');
+                                notedToast(context, 'Member link copied');
                               }
                             },
                       icon: const ReferenceIcon('link', size: 18),
-                      label: const Row(children: [
-                        Expanded(child: Text('Copy invite link')),
-                        Text('Members only', style: TextStyle(fontSize: 12))
-                      ]),
+                      label: const Text('Copy member link'),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                        'Member links only work for people who already have access. Invite by email to add someone new.',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    final navigator = Navigator.of(context);
+                                    navigator.pop();
+                                    navigator.push(MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const ConnectionsPage()));
+                                  },
+                            icon: const ReferenceIcon('mail', size: 18),
+                            label: const Text('Invite by email'))),
+                  ],
                   const SizedBox(height: 12),
                   SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                          onPressed: _busy || (!_live && _copies.isEmpty)
+                          onPressed: _busy ||
+                                  (_live ? _roles.isEmpty : _copies.isEmpty)
                               ? null
                               : _save,
                           child: Text(_busy
                               ? 'Sharing…'
                               : _live
-                                  ? 'Save members'
+                                  ? _roles.isEmpty
+                                      ? 'Choose people'
+                                      : 'Invite ${_roles.length} ${_roles.length == 1 ? 'person' : 'people'}'
                                   : _copies.isEmpty
                                       ? 'Choose people'
                                       : 'Send copy to ${_copies.length}'))),

@@ -122,6 +122,9 @@ class OfflineNoteStore {
   static final pendingNotes =
       ValueNotifier<Map<String, Map<String, PendingNoteOpState>>>(const {});
 
+  /// Rejected writes per account, for an honest banner count.
+  static final rejectedWrites = ValueNotifier<Map<String, int>>(const {});
+
   static PendingNoteOpState? statusFor(String uid, String noteId) =>
       pendingNotes.value[uid]?[noteId];
 
@@ -139,12 +142,14 @@ class OfflineNoteStore {
 
   static void _publishStatus(String uid, List<PendingNoteOperation> operations) {
     final next = <String, PendingNoteOpState>{};
+    var rejected = 0;
     for (final op in operations) {
       if (op.noteId.isEmpty) continue;
       final current = next[op.noteId];
       if (op.rejected || current == null) {
         next[op.noteId] = op.state;
       }
+      if (op.rejected) rejected++;
     }
     final all = Map<String, Map<String, PendingNoteOpState>>.of(
         pendingNotes.value);
@@ -154,6 +159,13 @@ class OfflineNoteStore {
       all[uid] = Map.unmodifiable(next);
     }
     pendingNotes.value = Map.unmodifiable(all);
+    final counts = Map<String, int>.of(rejectedWrites.value);
+    if (rejected == 0) {
+      counts.remove(uid);
+    } else {
+      counts[uid] = rejected;
+    }
+    rejectedWrites.value = Map.unmodifiable(counts);
   }
 
   /// Monotonic per-account revision incremented synchronously whenever active
@@ -442,14 +454,16 @@ class OfflineNoteStore {
     });
   }
 
-  Future<void> retryRejected(String uid) {
+  Future<void> retryRejected(String uid, {String? noteId}) {
     if (uid.isEmpty) return Future<void>.value();
     return _mutate(uid, () async {
       final current = await loadOutbox(uid);
-      if (!current.any((op) => op.rejected)) return;
+      final matches = current.any((op) =>
+          op.rejected && (noteId == null || op.noteId == noteId));
+      if (!matches) return;
       await _writeOutbox(uid, [
         for (final op in current)
-          if (op.rejected)
+          if (op.rejected && (noteId == null || op.noteId == noteId))
             op.copyWith(state: PendingNoteOpState.queued, clearError: true)
           else
             op

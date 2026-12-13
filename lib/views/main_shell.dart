@@ -22,7 +22,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell>
     with SingleTickerProviderStateMixin {
-  int _index = 0, _aiGeneration = 0;
+  int _index = 0, _aiPrefill = 0;
   late final AnimationController _transition = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 200), value: 1);
   String? _aiPrompt;
@@ -62,7 +62,7 @@ class _MainShellState extends State<MainShell>
     setState(() {
       _aiPrompt = prompt;
       _aiScope = scope;
-      _aiGeneration++;
+      _aiPrefill++;
     });
     _navigate(2);
   }
@@ -99,10 +99,10 @@ class _MainShellState extends State<MainShell>
                             onProfile: () => _navigate(4)),
                         NotesPage(onAsk: _ask),
                         AiPage(
-                            key: ValueKey(_aiGeneration),
                             embedded: true,
                             initialScope: _aiScope,
-                            initialPrompt: _aiPrompt),
+                            initialPrompt: _aiPrompt,
+                            prefillToken: _aiPrefill),
                         ConnectionsPage(active: _index == 3),
                         ProfilePage(onConnections: () => _navigate(3))
                       ])),

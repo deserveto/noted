@@ -62,8 +62,23 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     final uid = auth.user?.uid;
     if (_authUid != null && _authUid != uid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _authUid == uid) {
-          _navigator.currentState?.popUntil((route) => route.isFirst);
+        if (!mounted || _authUid != uid) return;
+        final navigator = _navigator.currentState;
+        navigator?.popUntil((route) => route.isFirst);
+        if (navigator == null) return;
+        final inviteToken = OrganizationInvitationPage.pendingToken;
+        if (inviteToken != null) {
+          OrganizationInvitationPage.pendingToken = null;
+          navigator.push(MaterialPageRoute<void>(
+              settings: const RouteSettings(name: organizationInviteRouteName),
+              builder: (_) => OrganizationInvitationPage(token: inviteToken)));
+          return;
+        }
+        final noteId = NoteLinkPage.pendingNoteId;
+        if (noteId != null) {
+          NoteLinkPage.pendingNoteId = null;
+          navigator.push(MaterialPageRoute<void>(
+              builder: (_) => NoteLinkPage(noteId: noteId)));
         }
       });
     }
@@ -141,6 +156,7 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
         AppRoutes.signIn: (_) => const SignInPage(),
         AppRoutes.signUp: (_) => const SignUpPage(),
         AppRoutes.main: (_) => const AuthGate(),
+        AppRoutes.authCallback: (_) => const AuthGate(),
         '/settings': (_) => const SettingsPage()
       },
     );
