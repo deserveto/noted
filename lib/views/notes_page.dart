@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
+import '../services/recently_deleted_page.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -120,10 +122,12 @@ class _NotesPageState extends State<NotesPage> {
       }
     }
     final results = vm.filteredNotes;
+    final bottomPadding =
+        AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
         bottom: false,
         child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+            padding: EdgeInsets.fromLTRB(24, 24, 24, bottomPadding),
             children: [
               PageHeading(
                   title: 'Your notes',
@@ -198,19 +202,6 @@ class _NotesPageState extends State<NotesPage> {
                           style: theme.textTheme.bodySmall)
                     ])),
               const SizedBox(height: 12),
-              WorkspaceFilterBar(
-                key: const ValueKey('workspace-filter'),
-                workspaces: vm.workspaces,
-                selection: vm.workspaceSelection,
-                selectionLabel: vm.workspaceSelectionLabel,
-                status: vm.workspaceStatus,
-                assignmentsKnown: vm.workspaceAssignmentsKnown,
-                errorMessage: vm.workspaceErrorMessage,
-                onSelected: vm.updateWorkspaceSelection,
-                onReset: vm.resetWorkspaceSelection,
-                onRetry: vm.retryWorkspaces,
-              ),
-              const SizedBox(height: 16),
               Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -315,27 +306,51 @@ class _NotesPageState extends State<NotesPage> {
                   selectedCategory: vm.selectedCategory,
                   onSelected: vm.updateCategory),
               const SizedBox(height: 12),
-              Row(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
+                    flex: 3,
                     child: Semantics(
                         liveRegion: true,
                         child: Text(pluralize(results.length, 'note'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall))),
-                TextButton(
-                    onPressed: () => _sort(context),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(
-                          switch (vm.sort) {
-                            NoteSort.lastEdited => 'Last edited',
-                            NoteSort.dateCreated => 'Date created',
-                            NoteSort.title => 'Title A–Z'
-                          },
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurfaceVariant)),
-                      const SizedBox(width: 5),
-                      const ReferenceIcon('sort', size: 15)
-                    ])),
+                const SizedBox(width: 8),
+                Flexible(
+                    flex: 4,
+                    child: WorkspaceFilterBar(
+                      key: const ValueKey('workspace-filter'),
+                      workspaces: vm.workspaces,
+                      selection: vm.workspaceSelection,
+                      selectionLabel: vm.workspaceSelectionLabel,
+                      status: vm.workspaceStatus,
+                      assignmentsKnown: vm.workspaceAssignmentsKnown,
+                      errorMessage: vm.workspaceErrorMessage,
+                      onSelected: vm.updateWorkspaceSelection,
+                      onReset: vm.resetWorkspaceSelection,
+                      onRetry: vm.retryWorkspaces,
+                    )),
+                const SizedBox(width: 4),
+                Flexible(
+                    flex: 3,
+                    child: TextButton(
+                        onPressed: () => _sort(context),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(
+                              child: Text(
+                                  switch (vm.sort) {
+                                    NoteSort.lastEdited => 'Last edited',
+                                    NoteSort.dateCreated => 'Date created',
+                                    NoteSort.title => 'Title A–Z'
+                                  },
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: theme.colorScheme.onSurfaceVariant))),
+                          const SizedBox(width: 5),
+                          const ReferenceIcon('sort', size: 15)
+                        ]))),
                 IconButton(
                     tooltip: _list ? 'Grid view' : 'List view',
                     isSelected: _list,
@@ -448,6 +463,17 @@ class _NotesPageState extends State<NotesPage> {
                             NoteSort.title => 'Title A–Z'
                           })),
                   ]),
+                ),
+                const Divider(height: 24),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const ReferenceIcon('trash'),
+                  title: const Text('Recently deleted'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => const RecentlyDeletedPage()));
+                  },
                 ),
               ])));
 }

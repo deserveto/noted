@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/models/settings_model.dart';
@@ -12,7 +11,9 @@ import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/welcome_page.dart';
 
-const _capture = 'A peaceful space for powerful thinking.';
+import 'support/fonts.dart';
+
+const _capture = 'Capture meetings, decisions and next steps.';
 const _find = 'Find the note you need.';
 const _together = 'Think out loud, together.';
 const _continue = 'Continue →';
@@ -21,9 +22,7 @@ const _signIn = 'Already have an account? Sign in';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final font = FontLoader('DM Sans')
-      ..addFont(rootBundle.load('assets/fonts/DMSans.ttf'));
-    await font.load();
+    await loadNotedFonts();
 
     final logo = const AssetImage('docs/Logo.png')
         .resolve(const ImageConfiguration(devicePixelRatio: 1));
@@ -50,7 +49,7 @@ void main() {
         await _mount(tester, width: width, brightness: brightness);
 
         expect(find.text(_capture), findsOneWidget);
-        expect(find.text('Neural networks, week 3'), findsOneWidget);
+        expect(find.text('Acme renewal call notes'), findsOneWidget);
         expect(find.text('0:14'), findsWidgets);
         final size = width.toInt();
         final mode = brightness.name;

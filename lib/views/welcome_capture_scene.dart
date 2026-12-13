@@ -28,7 +28,7 @@ class _CaptureScene extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Example · Lecture · Tue 9:41', style: meta),
+              Text('Example · Client call · Tue 9:41', style: meta),
               AnimatedSwitcher(
                 duration:
                     reduced ? Duration.zero : const Duration(milliseconds: 260),
@@ -58,7 +58,7 @@ class _CaptureScene extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _TypedLine(
-              text: 'Neural networks, week 3',
+              text: 'Acme renewal call notes',
               t: t,
               start: 350,
               speed: 26,
@@ -87,7 +87,7 @@ class _CaptureScene extends StatelessWidget {
                   const SizedBox(width: 7),
                   Expanded(
                     child: _TypedLine(
-                      text: 'Backprop = chain rule, applied layer by layer',
+                      text: 'Renewal looks likely, confirm budget by Friday',
                       t: t,
                       start: 1500,
                       speed: 40,
@@ -103,7 +103,7 @@ class _CaptureScene extends StatelessWidget {
             start: 3050,
             reduced: reduced,
             child: _CaptureTask(
-              text: 'Read chapter 6',
+              text: 'Send updated proposal',
               t: t,
               start: 3050,
               speed: 26,
@@ -115,7 +115,7 @@ class _CaptureScene extends StatelessWidget {
             start: 4400,
             reduced: reduced,
             child: _CaptureTask(
-              text: 'Ask about vanishing gradients',
+              text: 'Follow up on legal review',
               t: t,
               start: 4400,
               speed: 26,

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+/// A full-width primary (or secondary/outlined) action button with a
+/// built-in loading state. Styling comes from the app's button theme;
+/// this widget only adds the loading spinner and full-width convenience.
 class CustomButton extends StatelessWidget {
   const CustomButton(
       {required this.label,
@@ -14,46 +17,31 @@ class CustomButton extends StatelessWidget {
   final bool isLoading, isSecondary;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final foreground = isSecondary
-        ? theme.colorScheme.onSurface
-        : theme.scaffoldBackgroundColor;
-    final background =
-        isSecondary ? theme.colorScheme.surface : theme.colorScheme.onSurface;
+    final busyOrPressed = isLoading ? null : onPressed;
+    final content = Builder(builder: (context) {
+      final foreground = IconTheme.of(context).color;
+      return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (isLoading) ...[
+          SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: foreground)),
+          const SizedBox(width: 10)
+        ] else if (icon != null) ...[
+          Icon(icon, size: 20),
+          const SizedBox(width: 8)
+        ],
+        Flexible(
+            child:
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))
+      ]);
+    });
     return SizedBox(
         width: double.infinity,
         height: 52,
-        child: FilledButton(
-            onPressed: isLoading ? null : onPressed,
-            style: FilledButton.styleFrom(
-                backgroundColor: background,
-                foregroundColor: foreground,
-                disabledBackgroundColor: background.withValues(alpha: .6),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                        color: isSecondary
-                            ? theme.dividerColor
-                            : Colors.transparent)),
-                textStyle: const TextStyle(
-                    fontFamily: 'DM Sans',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (isLoading) ...[
-                SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: foreground)),
-                const SizedBox(width: 10)
-              ] else if (icon != null) ...[
-                Icon(icon, size: 20),
-                const SizedBox(width: 8)
-              ],
-              Flexible(
-                  child:
-                      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))
-            ])));
+        child: isSecondary
+            ? OutlinedButton(onPressed: busyOrPressed, child: content)
+            : FilledButton(onPressed: busyOrPressed, child: content));
   }
 }

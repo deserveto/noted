@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_tokens.dart';
 import '../utils/markdown_formatter.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/auth_viewmodel.dart';
@@ -49,10 +50,13 @@ class HomePage extends StatelessWidget {
             : 'Good evening';
     final first = user?.name.trim().split(' ').first ?? '';
     final recent = vm.notes;
+    final hasMoreThanOne = recent.length > 1;
+    final bottomPadding =
+        AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
         bottom: false,
         child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 100),
+            padding: EdgeInsets.fromLTRB(24, 10, 24, bottomPadding),
             children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 const NotedBrand(),
@@ -78,10 +82,6 @@ class HomePage extends StatelessWidget {
               Text.rich(
                   TextSpan(text: first.isEmpty ? '$greet.' : '$greet, $first.'),
                   style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 8),
-              Text('Pick up where you left off.',
-                  style: theme.textTheme.bodyLarge
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 24),
               SurfacePanel(
                   padding: const EdgeInsets.all(8),
@@ -336,12 +336,15 @@ class HomePage extends StatelessWidget {
                                             ]))))),
                       ]
                     ]))),
-                SectionHeader('Recent notes',
-                    action: 'See all', onAction: () => onNavigate?.call('All')),
-                NotesMasonry(
-                    notes: recent.take(4).toList(),
-                    onOpen: (n) => openNote(context, n),
-                    onFavorite: vm.toggleFavorite),
+                if (hasMoreThanOne) ...[
+                  SectionHeader('Recent notes',
+                      action: 'See all',
+                      onAction: () => onNavigate?.call('All')),
+                  NotesMasonry(
+                      notes: recent.skip(1).take(4).toList(),
+                      onOpen: (n) => openNote(context, n),
+                      onFavorite: vm.toggleFavorite),
+                ],
               ],
             ]));
   }

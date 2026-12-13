@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/models/note_model.dart';
 import 'package:noted/models/settings_model.dart';
 import 'package:noted/models/workspace_model.dart';
+import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/repositories/settings_repository.dart';
+import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
+import 'package:noted/views/home_page.dart';
 import 'package:noted/views/notes_page.dart';
 import 'package:noted/widgets/calendar_sheet.dart';
 import 'package:noted/utils/app_theme.dart';
+import 'package:noted/utils/app_tokens.dart';
+
+import 'support/fonts.dart';
 
 class LayoutNotes extends ChangeNotifier implements NoteViewModel {
   String query = '', category = 'All';
@@ -169,13 +174,7 @@ Widget harness(Widget child, LayoutNotes vm, bool dark,
             home: RepaintBoundary(
                 key: const ValueKey('screen'), child: Scaffold(body: child))));
 void main() {
-  setUpAll(() async {
-    for (final f in [
-      ('DM Sans', 'assets/fonts/DMSans.ttf'),
-    ]) {
-      await (FontLoader(f.$1)..addFont(rootBundle.load(f.$2))).load();
-    }
-  });
+  setUpAll(loadNotedFonts);
   testWidgets('library filters and calendar fit at 200% text size',
       (tester) async {
     tester.view.physicalSize = const Size(360, 844);
@@ -286,4 +285,73 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+      'Notes scrollable content clears the shell FAB at 360x800 (S-02)',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final vm = LayoutNotes();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<NoteViewModel>.value(value: vm),
+        ChangeNotifierProvider<SettingsViewModel>(
+            create: (_) =>
+                LayoutSettings(const SettingsModel(reduceMotion: true))),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: const NotesPage(),
+          floatingActionButton: FloatingActionButton(
+            onPressed: () {},
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final listView = tester.widget<ListView>(find.byType(ListView).first);
+    final padding = listView.padding as EdgeInsets;
+    expect(padding.bottom, greaterThanOrEqualTo(AppSpacing.fabClearance));
+  });
+
+  testWidgets(
+      'Home scrollable content clears the shell FAB at 360x800 (S-02)',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final vm = LayoutNotes();
+    final auth = AuthViewModel(AuthRepository());
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<NoteViewModel>.value(value: vm),
+        ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+        ChangeNotifierProvider<SettingsViewModel>(
+            create: (_) =>
+                LayoutSettings(const SettingsModel(reduceMotion: true))),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: const HomePage(),
+          floatingActionButton: FloatingActionButton(
+            onPressed: () {},
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final listView = tester.widget<ListView>(find.byType(ListView).first);
+    final padding = listView.padding as EdgeInsets;
+    expect(padding.bottom, greaterThanOrEqualTo(AppSpacing.fabClearance));
+  });
 }

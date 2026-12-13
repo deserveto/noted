@@ -3,13 +3,15 @@ part of 'welcome_page.dart';
 const _findResults = [
   (
     'blue',
-    'Networks',
-    'Gradient descent, intuitively',
+    'Strategy',
+    'Pricing roadmap for Q3',
     '',
-    'How small steps improve a model.'
+    'Confirm final numbers before the call.'
   ),
-  ('lav', 'AI', 'Neural networks, week 3', 'Why the ', ' can vanish.'),
-  ('mint', 'Research', 'Reading list', 'A paper on ', ' methods.'),
+  ('lav', 'Meetings', 'Client renewal notes', 'We revisited ',
+      ' after legal feedback.'),
+  ('mint', 'Projects', 'Launch checklist', 'Final ',
+      ' sign-off needed before ship.'),
 ];
 
 class _FindScene extends StatelessWidget {
@@ -56,7 +58,7 @@ class _FindScene extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _TypedLine(
-                  text: 'gradient',
+                  text: 'pricing',
                   t: t,
                   start: 700,
                   speed: 11,
@@ -198,12 +200,12 @@ class _FindResult extends StatelessWidget {
                       WidgetSpan(
                         alignment: PlaceholderAlignment.baseline,
                         baseline: TextBaseline.alphabetic,
-                        child: _Sweep('Gradient',
+                        child: _Sweep('Pricing',
                             progress: sweep,
                             color: highlight,
                             style: titleStyle),
                       ),
-                      TextSpan(text: title.substring('Gradient'.length)),
+                      TextSpan(text: title.substring('Pricing'.length)),
                     ]),
                     style: titleStyle,
                     maxLines: 1,
@@ -222,7 +224,7 @@ class _FindResult extends StatelessWidget {
                         WidgetSpan(
                           alignment: PlaceholderAlignment.baseline,
                           baseline: TextBaseline.alphabetic,
-                          child: _Sweep('gradient',
+                          child: _Sweep('pricing',
                               progress: sweep,
                               color: highlight,
                               style: previewStyle.copyWith(
@@ -258,9 +260,9 @@ class _FindDetail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Example · Networks · 2 days ago', style: _sceneMeta(theme)),
+          Text('Example · Strategy · 2 days ago', style: _sceneMeta(theme)),
           const SizedBox(height: 12),
-          Text('Gradient descent, intuitively', style: _sceneTitle(theme)),
+          Text('Pricing roadmap for Q3', style: _sceneTitle(theme)),
           const SizedBox(height: 12),
           Text.rich(
             TextSpan(
@@ -270,22 +272,21 @@ class _FindDetail extends StatelessWidget {
                   alignment: PlaceholderAlignment.baseline,
                   baseline: TextBaseline.alphabetic,
                   child: _Sweep(
-                    'gradient',
+                    'pricing',
                     progress: _progress(t, 4200, 520, _tourCurve),
                     color: AppColors.noteColor(theme.brightness, 'yellow'),
                     style: body,
                   ),
                 ),
                 const TextSpan(
-                    text:
-                        ' points in the direction where the error grows fastest.'),
+                    text: ' change needs sign-off from finance before the next call.'),
               ],
             ),
             style: body,
           ),
           const SizedBox(height: 8),
           Text(
-              'Take a small step in the opposite direction, then measure the slope again.',
+              'Hold the increase for existing customers until their renewal.',
               style: body),
         ],
       ),

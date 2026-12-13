@@ -44,45 +44,44 @@ class WorkspaceFilterBar extends StatelessWidget {
             children: [
               Expanded(
                 child: Tooltip(
-                  message: 'Filter notes by workspace',
+                  message: 'Filter notes by workspace: $selectionLabel',
                   child: OutlinedButton(
                     key: const ValueKey('workspace-filter-button'),
                     onPressed: () => _showChoices(context),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(44, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       alignment: Alignment.centerLeft,
                       shape: const StadiumBorder(),
                       side: BorderSide(color: theme.dividerColor),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const ReferenceIcon('layers', size: 18),
-                        const SizedBox(width: 10),
-                        Expanded(
+                        const ReferenceIcon('layers', size: 16),
+                        const SizedBox(width: 8),
+                        Flexible(
                           child: Text(
                             selectionLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium,
+                            style: theme.textTheme.bodySmall,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        const ReferenceIcon('downArrow', size: 16),
+                        const SizedBox(width: 4),
+                        const ReferenceIcon('chevronDown', size: 14),
                       ],
                     ),
                   ),
                 ),
               ),
               if (!selection.isAll) ...[
-                const SizedBox(width: 4),
-                TextButton(
+                const SizedBox(width: 2),
+                IconButton(
                   key: const ValueKey('workspace-filter-reset'),
+                  tooltip: 'Reset workspace filter',
                   onPressed: onReset,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(64, 44),
-                  ),
-                  child: const Text('Reset'),
+                  icon: const ReferenceIcon('x', size: 16),
                 ),
               ],
             ],
@@ -208,7 +207,7 @@ class WorkspaceFilterBar extends StatelessWidget {
               leading: const ReferenceIcon('people'),
               title: const Text('Organizations'),
               subtitle:
-                  const Text('Shared team workspaces, channels and tasks'),
+                  const Text('Team channels, rooms, notes and tasks'),
               trailing: const ReferenceIcon('next', size: 16),
               onTap: () async {
                 final navigator = Navigator.of(context);

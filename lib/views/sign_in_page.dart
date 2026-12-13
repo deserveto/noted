@@ -89,7 +89,7 @@ class _SignInPageState extends State<SignInPage> {
                                         CustomTextField(
                                             controller: _password,
                                             label: 'Password',
-                                            hint: 'At least 6 characters',
+                                            hint: 'Your password',
                                             obscureText: true,
                                             autofillHints: const [
                                               AutofillHints.password
@@ -98,8 +98,8 @@ class _SignInPageState extends State<SignInPage> {
                                                 TextInputAction.done,
                                             onFieldSubmitted: (_) => _submit(),
                                             validator: (v) => v == null ||
-                                                    v.length < 6
-                                                ? 'Use at least 6 characters.'
+                                                    v.isEmpty
+                                                ? 'Enter your password.'
                                                 : null),
                                         if (auth.errorMessage != null) ...[
                                           const SizedBox(height: 16),

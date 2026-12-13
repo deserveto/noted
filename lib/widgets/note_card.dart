@@ -76,7 +76,7 @@ class _NoteCardState extends State<NoteCard> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                              fontSize: 11,
+                                              fontSize: 12,
                                               fontWeight: FontWeight.w600,
                                               letterSpacing: .88,
                                               color: text.withValues(

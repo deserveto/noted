@@ -11,7 +11,6 @@ import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/ai_page.dart';
-import 'package:noted/widgets/ai_blocks.dart';
 import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/reference_icon.dart';
 import 'package:noted/utils/app_theme.dart';

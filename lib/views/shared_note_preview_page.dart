@@ -3,6 +3,7 @@ import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:provider/provider.dart';
 
 import '../models/note_model.dart';
+import '../utils/app_routes.dart';
 import '../utils/document_codec.dart';
 import '../utils/note_image_document.dart';
 import '../utils/note_text_style.dart';
@@ -79,8 +80,23 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
 
   Widget _buildBody(String? uid) {
     if (uid == null) {
-      return const Center(
-          child: Text('Preview unavailable. Sign in to continue.'));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+              'Sign in to view this shared note.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.signIn),
+              child: const Text('Sign in'),
+            ),
+          ]),
+        ),
+      );
     }
     if (_stream == null) return const SizedBox.shrink();
 

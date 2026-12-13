@@ -70,7 +70,7 @@ class _TogetherScene extends StatelessWidget {
           const SizedBox(height: 7),
           Row(
             children: [
-              Text('3. Results — ', style: style),
+              Text('3. Results: ', style: style),
               if (_show(t, 7600))
                 _PopIn(t: t, start: 7600, child: _ChartChip(t: t, color: blue))
               else ...[

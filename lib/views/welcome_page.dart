@@ -26,7 +26,7 @@ class WelcomePage extends StatefulWidget {
 enum _TourPage {
   capture(
     'Capture',
-    'A peaceful space for powerful thinking.',
+    'Capture meetings, decisions and next steps.',
     'Write and edit notes offline. Add checklists, sketches or voice memos.',
     11000,
     9600,
@@ -276,7 +276,7 @@ class _WelcomePageState extends State<WelcomePage>
                                 const SizedBox(height: 8),
                                 Row(
                                   children: [
-                                    if (_page == _TourPage.find) ...[
+                                    if (_page.index > 0) ...[
                                       SizedBox.square(
                                         dimension: 52,
                                         child: Tooltip(
