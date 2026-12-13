@@ -25,6 +25,7 @@ class AiPage extends StatefulWidget {
       this.selectionNoteId,
       this.onInsert,
       this.onInlineEdit,
+      this.onUndoEdit,
       this.compact = false,
       this.embedded = false,
       this.repository,
@@ -36,6 +37,9 @@ class AiPage extends StatefulWidget {
   final Map<String, dynamic>? initialScope;
   final ValueChanged<String>? onInsert;
   final bool Function(String markdown, bool replace)? onInlineEdit;
+
+  /// Restores the note to how it was before the last inline edit or insert.
+  final VoidCallback? onUndoEdit;
   final bool compact, embedded;
   @override
   State<AiPage> createState() => _AiPageState();
@@ -609,7 +613,8 @@ class _AiPageState extends State<AiPage> {
                       context,
                       applied
                           ? 'Updated your note'
-                          : 'The note changed. Select the text again.');
+                          : 'The note changed. Select the text again.',
+                      undo: applied ? widget.onUndoEdit : null);
                 },
                 child: Text(replace ? 'Replace' : 'Insert below')),
           OutlinedButton(
@@ -657,7 +662,8 @@ class _AiPageState extends State<AiPage> {
                   if (ok) {
                     widget.onInsert!(blocksMarkdown(blocks));
                     if (context.mounted) {
-                      notedToast(context, 'Added to your note');
+                      notedToast(context, 'Added to your note',
+                          undo: widget.onUndoEdit);
                     }
                   }
                 },

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../repositories/ai_repository.dart';
+import '../utils/app_colors.dart';
 import 'ai_blocks.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
@@ -12,10 +13,15 @@ class InlineAiPopup extends StatefulWidget {
       required this.selection,
       required this.noteId,
       required this.onApply,
+      this.onUndo,
       this.repository});
   final String selection;
   final String noteId;
   final bool Function(String markdown, bool replace)? onApply;
+
+  /// Restores the document to how it was before [onApply] ran. Offered as
+  /// "Undo" on the confirmation toast for both Replace and Insert below.
+  final VoidCallback? onUndo;
   final AiRepository? repository;
 
   @override
@@ -129,7 +135,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
   void _apply(bool replace) {
     final success = widget.onApply!(blocksMarkdown(_blocks!), replace);
     if (success) {
-      notedToast(context, 'Updated your note');
+      notedToast(context, 'Updated your note', undo: widget.onUndo);
       Navigator.maybePop(context);
     } else {
       notedToast(context, 'The note changed. Select the text again.');
@@ -152,37 +158,20 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
     final busy = _requestId != null;
     final hasResult = _blocks != null;
     final dark = theme.brightness == Brightness.dark;
+    // Tile backgrounds reuse the existing note-color palette instead of a
+    // bespoke one; foreground follows OrgRolePill's onSurface-over-note-color
+    // convention (organization_ui.dart) rather than inventing new ink colors.
     final actions = <(String, String, Color, Color)>[
-      (
-        'Rewrite',
-        'refresh',
-        dark ? const Color(0xFF30463A) : const Color(0xFFE3EFE5),
-        dark ? const Color(0xFFA5D1B7) : const Color(0xFF3D765B)
-      ),
-      (
-        'Shorten',
-        'shorten',
-        dark ? const Color(0xFF493A31) : const Color(0xFFFFEFE2),
-        dark ? const Color(0xFFF0C0A5) : const Color(0xFF89553F)
-      ),
-      (
-        'Clarify',
-        'eye',
-        dark ? const Color(0xFF3B3549) : const Color(0xFFECE6F4),
-        dark ? const Color(0xFFD3BFE8) : const Color(0xFF66577A)
-      ),
-      (
-        'Tone',
-        'sliders',
-        dark ? const Color(0xFF2D4247) : const Color(0xFFE0EFF1),
-        dark ? const Color(0xFFB0D7D8) : const Color(0xFF416E73)
-      ),
-      (
-        'Checklist',
-        'checkSquare',
-        dark ? const Color(0xFF354335) : const Color(0xFFEAF1E3),
-        dark ? const Color(0xFFB5D8B3) : const Color(0xFF507C59)
-      ),
+      ('Rewrite', 'refresh', AppColors.noteColorFor(theme.brightness, 2),
+          scheme.onSurface),
+      ('Shorten', 'shorten', AppColors.noteColorFor(theme.brightness, 4),
+          scheme.onSurface),
+      ('Clarify', 'eye', AppColors.noteColorFor(theme.brightness, 5),
+          scheme.onSurface),
+      ('Tone', 'sliders', AppColors.noteColorFor(theme.brightness, 0),
+          scheme.onSurface),
+      ('Checklist', 'checkSquare',
+          AppColors.noteColorFor(theme.brightness, 3), scheme.onSurface),
     ];
 
     Widget preview(String label, Widget child, {bool suggested = false}) {

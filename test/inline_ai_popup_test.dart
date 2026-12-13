@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noted/repositories/ai_repository.dart';
 import 'package:noted/widgets/inline_ai_popup.dart';
 import 'package:noted/utils/app_theme.dart';
+
+import 'support/fonts.dart';
 
 class _Ai extends Fake implements AiRepository {
   final response = Completer<Map<String, dynamic>>();
@@ -33,11 +34,7 @@ class _Ai extends Fake implements AiRepository {
 }
 
 void main() {
-  setUpAll(() async {
-    await (FontLoader('DM Sans')
-          ..addFont(rootBundle.load('assets/fonts/DMSans.ttf')))
-        .load();
-  });
+  setUpAll(loadNotedFonts);
   testWidgets('tone picker sends only the selected tone and retries it',
       (tester) async {
     final ai = _Ai();

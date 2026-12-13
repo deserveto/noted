@@ -581,6 +581,35 @@ void main() {
     harness.dispose();
   });
 
+  testWidgets(
+      'retry after a failed image upload reuses the picked bytes without reopening the picker',
+      (tester) async {
+    final note = NoteModel.empty('owner')
+        .copyWith(noteId: 'note', content: _twoParagraphs());
+    final harness = _harness(note);
+    harness.attachments.error = StateError('upload failed');
+    harness.picker.file = _file();
+    addTearDown(harness.dispose);
+    await _pumpEditor(tester, harness, note);
+    final controller = _controller(tester);
+    await _focusEditor(tester, controller);
+    await _addImage(tester);
+    expect(harness.picker.calls, 1);
+    expect(harness.attachments.uploads, ['image']);
+    expect(find.text('Could not add attachment.'), findsOneWidget);
+    expect(NoteImageDocument.images(controller.document), isEmpty);
+
+    harness.attachments.error = null;
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pumpAndSettle();
+
+    // The picker was not reopened: the originally picked bytes were reused.
+    expect(harness.picker.calls, 1);
+    expect(harness.attachments.uploads, ['image', 'image']);
+    expect(find.text('Could not add attachment.'), findsNothing);
+    expect(NoteImageDocument.images(controller.document), isNotEmpty);
+  });
+
   testWidgets('disposing during upload writes no image and removes the blob',
       (tester) async {
     final note = NoteModel.empty('owner')

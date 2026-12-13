@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../services/media_url_resolver.dart';
+import 'noted_ui.dart' show notedConfirm;
 import 'reference_icon.dart';
 
 class NoteAttachment extends StatefulWidget {
@@ -45,10 +46,12 @@ class _NoteAttachmentState extends State<NoteAttachment> {
     super.dispose();
   }
 
-  Widget _buildNetworkImage(String resolvedUrl) => Image.network(
+  Widget _buildNetworkImage(String resolvedUrl, String semanticLabel) =>
+      Image.network(
         resolvedUrl,
         width: double.infinity,
         fit: BoxFit.contain,
+        semanticLabel: semanticLabel,
         loadingBuilder: (_, child, progress) => progress == null
             ? child
             : const Padding(
@@ -59,13 +62,14 @@ class _NoteAttachmentState extends State<NoteAttachment> {
                 'Image unavailable. Check your connection and reopen the note.')),
       );
 
-  Widget _buildImageAttachment(String rawUrl, String? rawPath) {
+  Widget _buildImageAttachment(
+      String rawUrl, String? rawPath, String semanticLabel) {
     final immediate = MediaUrlResolver.peekResolved(
       rawUrl,
       fallbackPath: rawPath,
     );
     if (immediate != null) {
-      return _buildNetworkImage(immediate);
+      return _buildNetworkImage(immediate, semanticLabel);
     }
     return FutureBuilder<String?>(
       future: MediaUrlResolver.resolve(rawUrl, fallbackPath: rawPath),
@@ -84,7 +88,7 @@ class _NoteAttachmentState extends State<NoteAttachment> {
                 'Image unavailable. Check your connection and reopen the note.'),
           );
         }
-        return _buildNetworkImage(resolved);
+        return _buildNetworkImage(resolved, semanticLabel);
       },
     );
   }
@@ -97,6 +101,8 @@ class _NoteAttachmentState extends State<NoteAttachment> {
     final seconds = duration is num ? duration.toInt() : 0;
     final rawUrl = (a['url'] as String?) ?? '';
     final rawPath = a['path'] as String?;
+    final isDoodle = a['type'] == 'doodle';
+    final imageSemanticLabel = isDoodle ? 'Drawing' : 'Note image';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -153,7 +159,8 @@ class _NoteAttachmentState extends State<NoteAttachment> {
           Stack(clipBehavior: Clip.none, children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: _buildImageAttachment(rawUrl, rawPath),
+              child:
+                  _buildImageAttachment(rawUrl, rawPath, imageSemanticLabel),
             ),
             if (widget.onMove != null || widget.onRemove != null)
               Positioned(
@@ -341,7 +348,21 @@ class _DoodleSheetState extends State<DoodleSheet> {
                           fontSize: 18, fontWeight: FontWeight.w600))),
               IconButton(
                   tooltip: 'Close doodle',
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () async {
+                    if (_strokes.isEmpty) {
+                      Navigator.pop(context);
+                      return;
+                    }
+                    final navigator = Navigator.of(context);
+                    final discard = await notedConfirm(context,
+                        title: 'Discard this drawing?',
+                        message:
+                            'Closing now throws away everything you drew.',
+                        confirmLabel: 'Discard',
+                        destructive: true);
+                    if (!mounted || !discard) return;
+                    navigator.pop();
+                  },
                   icon: const ReferenceIcon('x'))
             ]),
             DecoratedBox(
@@ -390,6 +411,12 @@ class _DoodleSheetState extends State<DoodleSheet> {
                                 border: _ink == c
                                     ? Border.all(color: Colors.white, width: 3)
                                     : null)))),
+              IconButton(
+                  tooltip: 'Undo last stroke',
+                  onPressed: _strokes.isEmpty
+                      ? null
+                      : () => setState(_strokes.removeLast),
+                  icon: const ReferenceIcon('undo', size: 18)),
               TextButton(
                   onPressed:
                       _strokes.isEmpty ? null : () => setState(_strokes.clear),
