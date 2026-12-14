@@ -1,0 +1,38 @@
+[
+  {
+    "type": "fixed",
+    "text": "Notes now tell you whether a change is saved, waiting to sync, or needs attention. Pending changes can be retried, saved as a copy, or discarded from the editor or the sync banner."
+  },
+  {
+    "type": "fixed",
+    "text": "Signing out or losing your session no longer closes an open note with an unsaved conflict. App lock keeps its short grace only for brief interruptions; after a real backgrounding it asks you to unlock again."
+  },
+  {
+    "type": "changed",
+    "text": "Home has one continue card, one recent list, your tasks and activity. Notes has one Filters sheet, global search, a trash count, and a Show new note action when a new note is hidden by filters."
+  },
+  {
+    "type": "changed",
+    "text": "The editor has a persistent action bar with formatting, heading, quote, link and AI controls, one-line metadata, and side-by-side conflict review with Keep mine, Use latest and Merge."
+  },
+  {
+    "type": "added",
+    "text": "Teams brings organizations, people, your tasks and activity together. Task creators can assign themselves and restore their own archived tasks; members can restore their own archived room notes."
+  },
+  {
+    "type": "fixed",
+    "text": "Shared note links explain the share when you are signed out and survive signing in or switching accounts. Blank notes refuse Share with a reason, member links are named honestly, and email invites remain the external path."
+  },
+  {
+    "type": "changed",
+    "text": "Noted AI keeps one conversation, uses one prompt catalog, shows the exact scope, and keeps your prompt with Retry and Edit after Stop. Turning chat history off stops new saves."
+  },
+  {
+    "type": "fixed",
+    "text": "Tapping an inline image offers View, Replace and Remove, and removing it also cleans up the attachment. Private room media links now last five minutes instead of an hour."
+  },
+  {
+    "type": "changed",
+    "text": "The calendar's Created or Edited choice now drives the Notes date filter, navigation labels stay visible at large text sizes, and update prompts offer Skip this build."
+  }
+]
