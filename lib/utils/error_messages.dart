@@ -56,6 +56,11 @@ String friendlyError(Object error,
   return retry;
 }
 
+/// Whether the backend does not have the RPC (or the parameter) yet, which
+/// happens when the app is newer than the deployed database.
+bool isMissingRpc(Object error) =>
+    error is supabase.PostgrestException && error.code == 'PGRST202';
+
 /// Returns [message] as a sentence, or null when it reads like a stack
 /// fragment rather than copy written for people.
 String? _clean(String message) {

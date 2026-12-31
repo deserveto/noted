@@ -166,6 +166,7 @@ void main() {
     (320.0, 2.0, false),
     (320.0, 2.0, true),
     (360.0, 1.0, false),
+    (360.0, 2.0, true),
     (390.0, 1.0, true),
     (430.0, 1.0, false),
   ]) {
@@ -286,6 +287,27 @@ void main() {
                 {'room_id': _roomId, 'total': 3, 'completed': 1, 'overdue': 1},
               ],
               'tasks': [taskRow],
+            }, request),
+          '/rest/v1/rpc/organization_task_overview' => _json({
+              'progress': {
+                'total': 3,
+                'todo': 1,
+                'in_progress': 1,
+                'completed': 1,
+                'completion_percent': 33.3,
+              },
+              'overdue': 1,
+              'room_count': 2,
+              'rooms': [
+                {
+                  'room_id': _roomId,
+                  'name': 'Product launch sprint',
+                  'channel_name': 'Design Systems & Research',
+                  'total': 3,
+                  'completed': 1,
+                  'overdue': 1,
+                },
+              ],
             }, request),
           '/rest/v1/notifications' => _json([
               {

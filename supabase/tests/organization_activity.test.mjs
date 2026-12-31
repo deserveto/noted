@@ -168,3 +168,86 @@ test('organization_activity_access rejects mismatched account-bound invitations 
     'organization_tasks',
   ]);
 });
+
+test('room note activity follows the current title without new notifications or email', async t => {
+  const ctx = await createSupabaseTestDb();
+  t.after(() => ctx.db.close());
+  for (const [id, name] of [[owner, 'owner'], [member, 'member'], [peer, 'peer'], [outsider, 'outsider']]) {
+    await ctx.createAuthUser({ id, name, email: name + '@example.com' });
+  }
+  await ctx.db.exec('update auth.users set email_confirmed_at = now()');
+  const call = (uid, sql, args = []) => ctx.asUser(uid, tx => tx.query(sql, args));
+  const value = async (uid, sql, args = []) => (await call(uid, sql, args)).rows[0].value;
+  const org = await value(owner, "select public.create_organization('Studio','') as value");
+  const channel = await value(owner, "select public.manage_organization_scope($1,null,null,'channel','save','Design') as value", [org]);
+  const room = await value(owner, "select public.manage_organization_scope($1,$2,null,'room','save','Workshop') as value", [org, channel]);
+  await ctx.db.query("insert into public.organization_members(organization_id,user_id,role) values ($1,$2,'member'),($1,$3,'member')", [org, member, peer]);
+  for (const id of [member, peer]) {
+    await call(owner, "select public.set_organization_scope_member($1,$2,$3,$4,'member')", [org, channel, room, id]);
+  }
+  const note = 'e0000000-0000-4000-8000-0000000000a1';
+  const save = (revision, title, text = 'Body') => call(owner,
+    'select public.commit_organization_room_note($1,$2,$3,$4::jsonb)', [room, note, revision, JSON.stringify({
+      title, category: 'Docs', color: 'mint',
+      content: text ? JSON.stringify({ notedDocument: 1, ops: [{ insert: text + '\n' }] }) : '',
+    })]);
+  const feed = async uid => (await call(uid,
+    "select body, read from public.notifications where organization_event = 'room_note_published'")).rows;
+  const area = 'Studio / Design / Workshop';
+
+  await save(null, '');
+  assert.deepEqual(await feed(member), [{ body: `Untitled note ${area}`, read: false }]);
+  await call(member, "update public.notifications set read = true where organization_event = 'room_note_published'");
+  await save(0, 'Launch pl');
+  await save(1, 'Launch plan');
+  assert.deepEqual(await feed(member), [{ body: `Launch plan ${area}`, read: true }]);
+  assert.deepEqual(await feed(peer), [{ body: `Launch plan ${area}`, read: false }]);
+  assert.deepEqual(await feed(owner), []);
+  assert.deepEqual(await feed(outsider), []);
+
+  // A body-only save leaves the notification row untouched.
+  const version = async () => (await ctx.db.query(
+    "select xmin::text as v from public.notifications where organization_event = 'room_note_published' and user_id = $1", [member])).rows[0].v;
+  const before = await version();
+  await save(2, 'Launch plan', 'More text');
+  assert.equal(await version(), before);
+
+  // Clearing the note and starting again still ends on the visible title.
+  await save(3, '', '');
+  assert.equal((await feed(member))[0].body, `Untitled note ${area}`);
+  await save(4, 'Second draft');
+  assert.deepEqual(await feed(member), [{ body: `Second draft ${area}`, read: true }]);
+
+  // A recipient who is deleting their account must not block the author.
+  await ctx.db.query('insert into public.deleting_accounts(user_id) values ($1)', [peer]);
+  await save(5, 'Final plan');
+  assert.equal((await feed(member))[0].body, `Final plan ${area}`);
+
+  // Room-note activity is feed-only: nothing enters the email queue.
+  const queued = (await ctx.asService(tx => tx.query('select title from public.audit_take_email_batch(200)'))).rows;
+  assert.ok(queued.every(row => row.title !== 'Room note published'));
+
+  // Access rules are unchanged, and clients cannot reach the refresh helper.
+  await assert.rejects(call(member, 'select public.refresh_organization_room_note_activity($1)', [note]), { code: '42501' });
+  await assert.rejects(call(member, "update public.notifications set body = 'x' where organization_event = 'room_note_published'"), { code: '42501' });
+  await call(owner, 'select public.set_organization_scope_member($1,$2,$3,$4,null)', [org, channel, room, member]);
+  assert.deepEqual(await feed(member), []);
+});
+
+test('the title migration repairs notifications frozen before it', async t => {
+  const note = 'e0000000-0000-4000-8000-0000000000a2';
+  const ctx = await createSupabaseTestDb({
+    beforeMigration: async (db, file) => {
+      if (file !== '20261231000023_room_note_activity_titles.sql') return;
+      await db.query("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values ($1,'owner@example.com',now(),'{\"name\":\"owner\"}'),($2,'member@example.com',now(),'{\"name\":\"member\"}')", [owner, member]);
+      const org = (await db.query("insert into public.organizations(owner_id,name) values ($1,'Studio') returning id", [owner])).rows[0].id;
+      const channel = (await db.query("insert into public.organization_channels(organization_id,name) values ($1,'Design') returning id", [org])).rows[0].id;
+      const room = (await db.query("insert into public.organization_rooms(organization_id,channel_id,name) values ($1,$2,'Workshop') returning id", [org, channel])).rows[0].id;
+      await db.query("insert into public.organization_room_notes(note_id,room_id,created_by,title,content,category,color) values ($1,$2,$3,'Launch plan','','Docs','mint')", [note, room, owner]);
+      await db.query("insert into public.notifications(user_id,type,title,body,organization_id,channel_id,room_id,entity_id,organization_event,email_dispatched) values ($1,'organization','Room note published','Untitled note Studio / Design / Workshop',$2,$3,$4,$5,'room_note_published',true)", [member, org, channel, room, note]);
+    },
+  });
+  t.after(() => ctx.db.close());
+  assert.deepEqual((await ctx.db.query("select body from public.notifications where organization_event = 'room_note_published'")).rows,
+    [{ body: 'Launch plan Studio / Design / Workshop' }]);
+});

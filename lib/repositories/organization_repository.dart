@@ -4,6 +4,7 @@ import '../models/organization_membership.dart';
 import '../models/organization_model.dart';
 import '../models/organization_scope.dart';
 import '../services/supabase_service.dart';
+import 'organization_task_repository.dart';
 import 'paginated_query.dart';
 
 class OrganizationRepository {
@@ -16,6 +17,10 @@ class OrganizationRepository {
   SupabaseClient get _client => _override ?? SupabaseService.client;
   String? get userId => _maybeClient?.auth.currentUser?.id;
   Stream<AuthState>? get authChanges => _maybeClient?.auth.onAuthStateChange;
+
+  /// Task access on the same connection and account as this repository.
+  OrganizationTaskRepository tasks() =>
+      OrganizationTaskRepository(client: _maybeClient);
 
   Future<List<Organization>> list() async {
     final uid = _requireUser();

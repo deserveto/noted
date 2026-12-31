@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Organization and room pages show task progress: percentage complete, status counts and overdue tasks. The organization total counts the rooms you can access and can be opened up by room.
+- Searching room notes finds words inside the notes, not only in titles and categories. The New room note and Archived notes actions appear as soon as the page loads.
+- Undo after removing a checklist item brings it back in its place with its checked state, and room task cards show checklist progress.
+- Filtering channel progress by status no longer changes the completion percentage, and overdue tasks follow your local date.
+- "Room note published" activity shows the note's current title instead of the first few letters typed.
+- These changes need the database migrations `20261231000020` to `20261231000023`.
+
 - Noted now opens in the theme you last used instead of flashing light mode before switching to dark. New accounts follow the device theme, and on Android 12 and later the launch screen matches your choice.
 - Headings, buttons and labels now use DM Sans' real Medium, SemiBold and Bold weights instead of artificially thickened text. Text fields have clearer outlines, and the status and navigation bars follow the app theme.
 - Redesigned Noted AI for work: a simpler header, and quick actions for summaries, action items, decisions, risks and open questions, status updates and related notes. Study decks and flashcards have been removed.

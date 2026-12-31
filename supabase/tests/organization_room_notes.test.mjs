@@ -71,3 +71,62 @@ test('room note revisions, Storage authorization and contributor removal are roo
   assert.equal((await visible(viewer)).rows[0].allowed,false);
   assert.equal((await call(owner,'select note_id from public.organization_room_notes')).rows.length,0);
 });
+
+test('room note search reads visible text only and follows room access', async (t) => {
+  const ctx = await createSupabaseTestDb();
+  t.after(() => ctx.db.close());
+  for (const [id, name] of [[owner,'owner'],[member,'member'],[viewer,'viewer'],[stranger,'stranger']]) {
+    await ctx.createAuthUser({ id, name, email: name + '@example.com' });
+  }
+  const call = (uid, sql, args = []) => ctx.asUser(uid, tx => tx.query(sql, args));
+  const result = async (uid, sql, args = []) => (await call(uid, sql, args)).rows[0].value;
+  const scope = (org, channel, kind, name) => result(owner,
+    "select public.manage_organization_scope($1,$2,null,$3,'save',$4) as value", [org, channel, kind, name]);
+  const org = await result(owner, "select public.create_organization('Studio', '') as value");
+  const channel = await scope(org, null, 'channel', 'Design');
+  const room = await scope(org, channel, 'room', 'Research');
+  const sibling = await scope(org, channel, 'room', 'Private');
+  await ctx.db.query("insert into public.organization_members (organization_id,user_id,role) values ($1,$2,'member'),($1,$3,'viewer')",[org,member,viewer]);
+  await call(owner, "select public.set_organization_scope_member($1,$2,$3,$4,'viewer')",[org,channel,room,viewer]);
+  await call(owner, "select public.set_organization_scope_member($1,$2,$3,$4,'member')",[org,channel,room,member]);
+
+  const save = async (n, target, fields, ops) => {
+    const id = `b0000000-0000-4000-8000-0000000001${n}`;
+    await call(owner, 'select public.commit_organization_room_note($1,$2,null,$3::jsonb)', [target, id, JSON.stringify({
+      ...draft, ...fields, content: ops ? JSON.stringify({ notedDocument: 1, ops }) : '',
+    })]);
+    return id;
+  };
+  const search = async (uid, query, target = room) =>
+    (await result(uid, 'select public.search_organization_room_notes($1,$2) as value', [target, query])).sort();
+
+  const styled = await save('01', room, { title: 'Weekly' }, [
+    { insert: 'Ship the quar' }, { insert: 'terly plan', attributes: { bold: true } },
+    { insert: '\nBudget is 100% "final"\n', attributes: { header: 2 } },
+  ]);
+  const accented = await save('02', room, { title: 'Émile onboarding', category: 'People' }, [{ insert: 'Café visit\n' }]);
+  await save('03', room, { title: 'Empty' }, null);
+  const secret = await save('04', sibling, { title: 'Quarterly secret' }, [{ insert: 'quarterly plan\n' }]);
+
+  // Styling splits a phrase into several operations; people still see one phrase.
+  assert.deepEqual(await search(viewer, ' QUARTERLY plan '), [styled]);
+  assert.deepEqual(await search(viewer, '100% "final"'), [styled]);
+  assert.deepEqual(await search(viewer, 'caf\u00e9'), [accented]);
+  assert.deepEqual(await search(viewer, 'people'), [accented]);
+  for (const markup of ['notedDocument', 'insert', 'attributes', 'bold', '1_0%', '%']) {
+    assert.deepEqual(await search(viewer, markup), markup === '%' ? [styled] : [], markup);
+  }
+  assert.deepEqual(await search(viewer, '   '), []);
+  assert.deepEqual(await search(viewer, null), []);
+
+  // Access: another room, an outsider, an archived note and a revoked member.
+  assert.deepEqual(await search(viewer, 'quarterly', sibling), []);
+  assert.deepEqual(await search(owner, 'quarterly', sibling), [secret]);
+  assert.deepEqual(await search(stranger, 'quarterly'), []);
+  await assert.rejects(ctx.asAnon(tx => tx.query('select public.search_organization_room_notes($1,$2)', [room, 'plan'])), { code: '42501' });
+  assert.deepEqual(await search(member, 'quarterly'), [styled]);
+  await call(owner, 'select public.set_organization_scope_member($1,$2,$3,$4,null)', [org, channel, room, member]);
+  assert.deepEqual(await search(member, 'quarterly'), []);
+  await call(owner, 'select public.set_organization_room_note_archived($1,$2,true)', [room, styled]);
+  assert.deepEqual(await search(owner, 'quarterly'), []);
+});
