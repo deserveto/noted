@@ -3,14 +3,17 @@
 -- Each commit now records the client's operation id, and a repeat returns the
 -- current note instead of applying the edit again.
 
+-- No foreign key to notes: the legacy import rollback refuses tables that
+-- depend on them. Receipts of deleted notes expire with the rest.
 CREATE TABLE public.note_commit_receipts (
-  note_id text NOT NULL REFERENCES public.notes(note_id) ON DELETE CASCADE,
+  note_id text NOT NULL,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   operation_id text NOT NULL CHECK (char_length(operation_id) BETWEEN 8 AND 64),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (note_id, user_id, operation_id)
 );
-CREATE INDEX note_commit_receipts_user_idx ON public.note_commit_receipts (user_id);
+CREATE INDEX note_commit_receipts_user_idx
+  ON public.note_commit_receipts (user_id, created_at);
 
 CREATE TABLE public.organization_room_note_commit_receipts (
   note_id uuid NOT NULL REFERENCES public.organization_room_notes(note_id) ON DELETE CASCADE,
@@ -119,8 +122,7 @@ BEGIN
     INSERT INTO public.note_commit_receipts (note_id, user_id, operation_id)
     VALUES (p_note_id, v_uid, p_operation_id);
     DELETE FROM public.note_commit_receipts r
-     WHERE r.note_id = p_note_id AND r.user_id = v_uid
-       AND r.created_at < now() - interval '30 days';
+     WHERE r.user_id = v_uid AND r.created_at < now() - interval '30 days';
   END IF;
 
   RETURN jsonb_build_object(

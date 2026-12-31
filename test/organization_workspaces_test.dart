@@ -172,7 +172,8 @@ void main() {
       () async {
     final ids = <String>[];
     final client = _client(MockClient((request) async {
-      expect(request.url.path, '/rest/v1/rpc/commit_organization_room_note');
+      expect(
+          request.url.path, '/rest/v1/rpc/commit_organization_room_note_once');
       final body = jsonDecode(request.body) as Map;
       expect(body['p_room_id'], _workspace);
       expect(body['p_expected_revision'], isNull);
