@@ -93,6 +93,58 @@ class AuthRepository {
     return controller.stream;
   }
 
+  /// Emits when a sign-in or reset link could not be used. Failed token
+  /// refreshes share the same stream and are left out.
+  Stream<AuthLinkFailure> authLinkFailures() {
+    final client = _maybeClient;
+    if (client == null) {
+      return const Stream<AuthLinkFailure>.empty();
+    }
+
+    late final StreamController<AuthLinkFailure> controller;
+    StreamSubscription<AuthState>? sub;
+
+    controller = StreamController<AuthLinkFailure>.broadcast(
+      onListen: () {
+        sub = client.auth.onAuthStateChange.listen(
+          (_) {},
+          onError: (Object error) {
+            final failure = _linkFailure(
+              error,
+              hasSession: client.auth.currentSession != null,
+            );
+            if (failure != null && !controller.isClosed) {
+              controller.add(failure);
+            }
+          },
+        );
+      },
+      onCancel: () async {
+        await sub?.cancel();
+      },
+    );
+
+    return controller.stream;
+  }
+
+  static AuthLinkFailure? _linkFailure(
+    Object error, {
+    required bool hasSession,
+  }) {
+    if (error is! sb.AuthException) return null;
+    if (error is AuthRetryableFetchException) {
+      // Only a signed-in user has a token to refresh.
+      return hasSession ? null : AuthLinkFailure.connection;
+    }
+    // Reported when a stored session cannot be restored at startup.
+    if (error.code == 'session_missing' || error.code == 'session_expired') {
+      return null;
+    }
+    return error.message.toLowerCase().contains('code verifier could not')
+        ? AuthLinkFailure.otherDevice
+        : AuthLinkFailure.expired;
+  }
+
   Future<void> completePasswordRecovery(String newPassword) async {
     try {
       await _client.auth.updateUser(UserAttributes(password: newPassword));
@@ -498,6 +550,19 @@ class AuthRepository {
         ? error.message
         : 'Authentication failed. Please try again.';
   }
+}
+
+/// Why a sign-in or reset link could not be used.
+enum AuthLinkFailure {
+  /// Expired, already used, or replaced by a newer link.
+  expired,
+
+  /// Already used here, or requested from another device or installation. The
+  /// device forgets a request once its link is used, so both look the same.
+  otherDevice,
+
+  /// The link could not be checked over the network.
+  connection,
 }
 
 class SignUpResult {

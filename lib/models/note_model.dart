@@ -30,6 +30,12 @@ class NoteModel {
   final List<String> liveMemberIds;
   final Map<String, String> liveRoles;
   final int revision;
+
+  /// Marks a copy whose text the server has not confirmed. It never equals a
+  /// stored revision, so saving from it always merges instead of overwriting.
+  static const unconfirmedRevision = -1;
+
+  bool get isUnconfirmed => revision < 0;
   final DateTime? deletedAt;
   final List<Map<String, dynamic>> attachments;
   bool get isLive => liveMemberIds.isNotEmpty;

@@ -11,6 +11,7 @@ import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
@@ -223,38 +224,10 @@ class _OrganizationChannelProgressPageState
     }
   }
 
-  Widget _metric(String label, int value, {bool highlightDanger = false}) {
-    final theme = Theme.of(context);
-    return Semantics(
-      label: '$label, $value',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$value',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: highlightDanger
-                  ? theme.colorScheme.error
-                  : theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Channel progress')),
       body: Center(
@@ -295,9 +268,6 @@ class _OrganizationChannelProgressPageState
                   final rooms = {
                     for (final room in data.rooms) room.id: room.name
                   };
-                  final percent = progress.completionPercent;
-                  final percentLabel =
-                      '${percent.toStringAsFixed(percent % 1 == 0 ? 0 : 1)}% complete';
                   final hasFilters =
                       _room != null || _assignee != null || _status != null;
                   final roomSummaries = data.data.roomSummary
@@ -394,107 +364,16 @@ class _OrganizationChannelProgressPageState
                           ],
                         ),
                         const SizedBox(height: 18),
-                        SurfacePanel(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      percentLabel,
-                                      style: theme.textTheme.titleLarge,
-                                    ),
-                                  ),
-                                  if (data.data.overdue > 0)
-                                    Text(
-                                      '${data.data.overdue} overdue',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: scheme.error,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${progress.completed} of ${progress.total} active tasks completed',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 12),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(AppRadii.pill),
-                                child: LinearProgressIndicator(
-                                  value: percent / 100,
-                                  minHeight: 8,
-                                  backgroundColor:
-                                      scheme.surfaceContainerHighest,
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Wrap(
-                                spacing: 24,
-                                runSpacing: 12,
-                                children: [
-                                  _metric('Active tasks', progress.total),
-                                  _metric('To Do', progress.todo),
-                                  _metric('In Progress', progress.inProgress),
-                                  _metric('Completed', progress.completed),
-                                  if (data.data.overdue > 0)
-                                    _metric(
-                                      'Overdue',
-                                      data.data.overdue,
-                                      highlightDanger: true,
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                        OrgProgressPanel(
+                            progress: progress, overdue: data.data.overdue),
                         if (_room == null && roomSummaries.length > 1) ...[
                           const SectionHeader('Rooms'),
                           OrgSectionCard(
                             children: [
                               for (final summary in roomSummaries)
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 6),
-                                  title: Text(
-                                    rooms[summary.roomId] ?? 'Room',
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(AppRadii.pill),
-                                          child: LinearProgressIndicator(
-                                            value: summary.total == 0
-                                                ? 0
-                                                : summary.completed /
-                                                    summary.total,
-                                            minHeight: 5,
-                                            backgroundColor:
-                                                scheme.surfaceContainerHighest,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          '${summary.completed}/${summary.total} completed${summary.overdue > 0 ? ' · ${summary.overdue} overdue' : ''}',
-                                          style: theme.textTheme.bodySmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing:
-                                      const ReferenceIcon('next', size: 16),
+                                OrgRoomProgressTile(
+                                  name: rooms[summary.roomId] ?? 'Room',
+                                  summary: summary,
                                   onTap: () => _changeFilter(
                                       () => _room = summary.roomId),
                                 ),
@@ -567,7 +446,7 @@ class _OrganizationChannelProgressPageState
                             ],
                           ),
                         if (data.start > 0 ||
-                            data.start + _pageSize < progress.total) ...[
+                            data.start + _pageSize < data.data.taskCount) ...[
                           const SizedBox(height: 12),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -587,7 +466,8 @@ class _OrganizationChannelProgressPageState
                               ),
                               TextButton(
                                 onPressed:
-                                    data.start + _pageSize >= progress.total
+                                    data.start + _pageSize >=
+                                            data.data.taskCount
                                         ? null
                                         : () => setState(() {
                                               _start = data.start + _pageSize;

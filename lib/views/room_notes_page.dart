@@ -8,7 +8,7 @@ import '../repositories/organization_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../services/organization_realtime.dart';
 import '../utils/app_colors.dart';
-import '../utils/markdown_formatter.dart';
+import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
@@ -18,6 +18,8 @@ import '../utils/app_tokens.dart';
 import 'add_edit_note_page.dart';
 
 enum _RoomNoteSort { updated, title, created }
+
+enum _TextSearch { idle, running, done, failed, unavailable }
 
 typedef _RoomNotesData = ({
   List<NoteModel> notes,
@@ -55,6 +57,11 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   late Future<_RoomNotesData> _notes;
   String? _category;
   String _query = '';
+  _TextSearch _textSearch = _TextSearch.idle;
+  Set<String> _textMatches = const {};
+  Timer? _searchDebounce;
+  int _searchGen = 0;
+  Object? _notesVersion;
   _RoomNoteSort _sort = _RoomNoteSort.updated;
   bool _opening = false;
   Timer? _refreshTimer;
@@ -102,6 +109,7 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
+    _searchDebounce?.cancel();
     _search.dispose();
     unawaited(_realtime?.dispose());
     super.dispose();
@@ -118,7 +126,60 @@ class _RoomNotesPageState extends State<RoomNotesPage>
       if (gen != _loadGen) throw StateError('Stale refresh');
       return value;
     });
-    _notes.ignore();
+    // The app bar is outside the FutureBuilder and depends on the loaded role.
+    _notes.then<void>((data) {
+      if (!mounted) return;
+      final version =
+          (data.notes.length, data.notes.firstOrNull?.updatedAt);
+      final changed = version != _notesVersion;
+      setState(() => _notesVersion = version);
+      if (changed && _query.trim().isNotEmpty) {
+        _searchText(delay: Duration.zero, keepMatches: true);
+      }
+    }, onError: (Object _) {
+      if (mounted && gen == _loadGen) setState(() {});
+    });
+  }
+
+  void _setQuery(String value) {
+    final changed = value.trim() != _query.trim();
+    setState(() {
+      _query = value;
+      if (changed) _searchText();
+    });
+  }
+
+  /// Titles and categories are matched on the device as you type. The text of
+  /// the notes is only on the server, so its matches follow after a pause.
+  void _searchText({
+    Duration delay = const Duration(milliseconds: 300),
+    bool keepMatches = false,
+  }) {
+    _searchDebounce?.cancel();
+    final gen = ++_searchGen;
+    final query = _query.trim();
+    if (!keepMatches) {
+      _textMatches = const {};
+      _textSearch = query.isEmpty ? _TextSearch.idle : _TextSearch.running;
+    }
+    if (query.isEmpty) return;
+    _searchDebounce = Timer(delay, () async {
+      var matches = const <String>{};
+      _TextSearch outcome;
+      try {
+        matches = await _repository.search(query);
+        outcome = _TextSearch.done;
+      } catch (error) {
+        outcome = isMissingRpc(error)
+            ? _TextSearch.unavailable
+            : _TextSearch.failed;
+      }
+      if (!mounted || gen != _searchGen) return;
+      setState(() {
+        _textMatches = matches;
+        _textSearch = outcome;
+      });
+    });
   }
 
   Future<_RoomNotesData> _load() async {
@@ -248,9 +309,7 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                       if (q.isEmpty) return true;
                       return note.title.toLowerCase().contains(q) ||
                           note.category.toLowerCase().contains(q) ||
-                          MarkdownFormatter.toPlainText(note.content)
-                              .toLowerCase()
-                              .contains(q);
+                          _textMatches.contains(note.noteId);
                     }).toList();
                     filtered.sort((a, b) => switch (_sort) {
                           _RoomNoteSort.updated =>
@@ -314,21 +373,31 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                 Expanded(
                                   child: TextField(
                                     controller: _search,
-                                    onChanged: (v) =>
-                                        setState(() => _query = v),
+                                    onChanged: _setQuery,
                                     decoration: InputDecoration(
                                       labelText: 'Search room notes',
-                                      prefixIcon: const Padding(
-                                        padding: EdgeInsets.all(14),
-                                        child:
-                                            ReferenceIcon('search', size: 18),
+                                      prefixIcon: Padding(
+                                        padding: const EdgeInsets.all(14),
+                                        child: _textSearch ==
+                                                _TextSearch.running
+                                            ? const SizedBox.square(
+                                                dimension: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  semanticsLabel:
+                                                      'Searching inside notes',
+                                                ),
+                                              )
+                                            : const ReferenceIcon('search',
+                                                size: 18),
                                       ),
                                       suffixIcon: _query.isNotEmpty
                                           ? IconButton(
                                               tooltip: 'Clear search',
                                               onPressed: () {
                                                 _search.clear();
-                                                setState(() => _query = '');
+                                                _setQuery('');
                                               },
                                               icon: const ReferenceIcon('x',
                                                   size: 16),
@@ -381,6 +450,21 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                               ],
                             ),
                           ],
+                          if (_textSearch == _TextSearch.failed) ...[
+                            const SizedBox(height: 12),
+                            InlineError(
+                              'Couldn’t search inside notes. Showing title and category matches.',
+                              onRetry: () => setState(_searchText),
+                            ),
+                          ],
+                          if (_textSearch == _TextSearch.unavailable) ...[
+                            const SizedBox(height: 12),
+                            const OrgNoticeBanner(
+                              icon: 'search',
+                              message:
+                                  'Searching inside notes isn’t available yet. Showing title and category matches.',
+                            ),
+                          ],
                           const SizedBox(height: 16),
                           if (notes.isEmpty)
                             EmptyState(
@@ -394,6 +478,9 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                                   ? null
                                   : () => _open(null),
                             )
+                          else if (filtered.isEmpty &&
+                              _textSearch == _TextSearch.running)
+                            const Text('Searching inside notes…')
                           else if (filtered.isEmpty)
                             EmptyState(
                               title: 'No matching notes',
@@ -402,10 +489,8 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                               actionLabel: 'Clear filters',
                               onAction: () {
                                 _search.clear();
-                                setState(() {
-                                  _query = '';
-                                  _category = null;
-                                });
+                                _setQuery('');
+                                setState(() => _category = null);
                               },
                             )
                           else

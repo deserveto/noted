@@ -23,6 +23,7 @@ class SettingsModel {
     this.presence = true,
     this.reshare = false,
     this.nLive = true,
+    this.nOrganizations,
     this.nRequests = true,
     this.nCopies = true,
     this.nRecap = false,
@@ -53,6 +54,9 @@ class SettingsModel {
   final bool presence;
   final bool reshare;
   final bool nLive;
+
+  /// Null until the person chooses. See [organizationEmails].
+  final bool? nOrganizations;
   final bool nRequests;
   final bool nCopies;
   final bool nRecap;
@@ -118,6 +122,9 @@ class SettingsModel {
       reshare:
           (map['reshare'] is bool ? map['reshare'] as bool : null) ?? false,
       nLive: (map['nLive'] is bool ? map['nLive'] as bool : null) ?? true,
+      nOrganizations: map['nOrganizations'] is bool
+          ? map['nOrganizations'] as bool
+          : null,
       nRequests:
           (map['nRequests'] is bool ? map['nRequests'] as bool : null) ?? true,
       nCopies: (map['nCopies'] is bool ? map['nCopies'] as bool : null) ?? true,
@@ -155,6 +162,7 @@ class SettingsModel {
         'presence': presence,
         'reshare': reshare,
         'nLive': nLive,
+        if (nOrganizations != null) 'nOrganizations': nOrganizations,
         'nRequests': nRequests,
         'nCopies': nCopies,
         'nRecap': nRecap,
@@ -162,6 +170,10 @@ class SettingsModel {
         'appLock': appLock,
         'analytics': analytics,
       };
+
+  /// `nLive` controlled organization emails before they had their own setting,
+  /// so it still decides for anyone who has not set one.
+  bool get organizationEmails => nOrganizations ?? nLive;
 
   SettingsModel merge(Map<String, dynamic> changes) =>
       SettingsModel.fromMap({...toMap(), ...changes});

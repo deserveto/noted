@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +7,7 @@ import '../models/note_model.dart';
 import '../services/offline_note_store.dart';
 import '../services/supabase_service.dart';
 import '../utils/note_draft_reconciliation.dart';
+import 'connection_failure.dart';
 import 'library_sync.dart';
 import 'note_editor_store.dart';
 import 'paginated_query.dart';
@@ -78,21 +78,13 @@ class NoteRepository implements NoteEditorStore {
 
   SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
+  static String newNoteId() => _randomId();
+
   static String _randomId([int length = 20]) {
     const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final rng = Random.secure();
     return List.generate(length, (_) => chars[rng.nextInt(chars.length)])
         .join();
-  }
-
-  static bool _isTransientOfflineError(Object error) {
-    if (error is SocketException) return true;
-    final msg = error.toString().toLowerCase();
-    return msg.contains('socketexception') ||
-        msg.contains('failed host lookup') ||
-        msg.contains('clientexception') ||
-        msg.contains('network is unreachable') ||
-        msg.contains('connection refused');
   }
 
   Future<void> prepareAccount() async {
@@ -152,17 +144,29 @@ class NoteRepository implements NoteEditorStore {
       return;
     }
 
-    final outbox = await _offlineStore.loadOutbox(userId);
-    if (outbox.isEmpty) return;
+    if ((await _offlineStore.loadOutbox(userId)).isEmpty) return;
+
+    final sent = <String>{};
+    final heldNotes = <String>{};
+    // A server that answers with an error for one note may accept the others.
+    // Several in a row mean the server itself is in trouble.
+    bool stopAfter(Object error, String noteId) {
+      if (error is! PostgrestException) return true;
+      heldNotes.add(noteId);
+      return heldNotes.length >= 3;
+    }
 
     var applied = 0;
     var rejected = 0;
     Object? rejectionCause;
     try {
-      for (final op in outbox) {
-        if (client.auth.currentUser?.id != userId) break;
+      while (client.auth.currentUser?.id == userId) {
         // A rejected change waits for a person to retry, copy or discard it.
-        if (op.rejected) continue;
+        final claim = await _offlineStore.claimNext(userId, sent,
+            heldNotes: heldNotes);
+        if (claim == null) break;
+        final op = claim.op;
+        sent.add(op.opId);
         try {
           switch (op.kind) {
             case PendingNoteOpKind.create:
@@ -173,13 +177,17 @@ class NoteRepository implements NoteEditorStore {
                       );
                 } on PostgrestException catch (error) {
                   if (error.code != '23505') rethrow;
-                  // An earlier attempt may have committed before its response
-                  // was lost. Rebase later queued edits rather than overwrite it.
-                  await _commitCollaborativeOnline(
-                    client: client,
-                    local: op.local!,
-                    base: op.base ?? op.local!,
-                  );
+                  // An earlier attempt committed before its response was lost.
+                  // Only a write queued by an older version can carry edits
+                  // that attempt did not include.
+                  if (op.base != null) {
+                    await _commitCollaborativeOnline(
+                      client: client,
+                      local: op.local!,
+                      base: op.base!,
+                      operationId: op.opId,
+                    );
+                  }
                 }
               }
             case PendingNoteOpKind.saveCollaborative:
@@ -188,6 +196,7 @@ class NoteRepository implements NoteEditorStore {
                   client: client,
                   local: op.local!,
                   base: op.base!,
+                  operationId: op.opId,
                 );
               }
             case PendingNoteOpKind.softDelete:
@@ -217,23 +226,28 @@ class NoteRepository implements NoteEditorStore {
           await _offlineStore.removeOp(userId, op.opId);
           applied++;
         } catch (err) {
-          if (_isTransientOfflineError(err)) {
-            // Stop replay and preserve remaining queue for next reconnect.
-            break;
+          if (isConnectionFailure(err)) {
+            // Everything unsent stays queued for the next reconnect.
+            if (stopAfter(err, op.noteId)) break;
+            continue;
           }
-          if (err is NoteConflictException &&
-              op.local != null &&
-              op.local!.attachments.isEmpty &&
-              !op.local!.content.contains('noted-media://') &&
+          // A conflict is an answer: the server holds no attempt of this write.
+          final reopened = err is NoteConflictException
+              ? await _offlineStore.reopen(userId, op.opId)
+              : null;
+          final draft = reopened?.local;
+          if (reopened != null &&
+              draft != null &&
+              draft.attachments.isEmpty &&
+              !draft.content.contains('noted-media://') &&
               client.auth.currentUser?.id == userId) {
             // Preserve the user's offline draft as a recovery copy before clearing outbox.
             // Stable identity also makes recovery idempotent after response loss.
-            final recoveryId = 'offline-${op.opId}';
-            final baseTitle = op.local!.title.trim().isEmpty
-                ? 'Untitled'
-                : op.local!.title.trim();
+            final recoveryId = 'offline-${reopened.opId}';
+            final baseTitle =
+                draft.title.trim().isEmpty ? 'Untitled' : draft.title.trim();
             final recoveryTitle = '$baseTitle (Offline conflict copy)';
-            final recoveryNote = op.local!.copyWith(
+            final recoveryNote = draft.copyWith(
               noteId: recoveryId,
               userId: userId,
               title: recoveryTitle.length > 1000
@@ -257,12 +271,13 @@ class NoteRepository implements NoteEditorStore {
                   recoveryNote.toInsertRow(assignedNoteId: recoveryId),
                   onConflict: 'note_id',
                   ignoreDuplicates: true);
-              await _offlineStore.removeOp(userId, op.opId);
+              await _offlineStore.removeOp(userId, reopened.opId);
               applied++;
               continue;
             } catch (copyErr) {
-              if (_isTransientOfflineError(copyErr)) {
-                break;
+              if (isConnectionFailure(copyErr)) {
+                if (stopAfter(copyErr, op.noteId)) break;
+                continue;
               }
             }
           }
@@ -272,14 +287,22 @@ class NoteRepository implements NoteEditorStore {
           rejected++;
           await _offlineStore.markRejected(
             userId,
-            op.opId,
+            reopened?.opId ?? op.opId,
             _pendingMessage(err),
+            mayBeApplied:
+                reopened == null && claim.resent && !isContentRefusal(err),
           );
         }
       }
     } finally {
       if (applied > 0) {
         _flushSeqs[userId] = (_flushSeqs[userId] ?? 0) + 1;
+        // An open note still shows only this device's text. Reload it now, as
+        // the upload may have merged in other people's edits.
+        _notifyLocalRefresh(
+          userId: userId,
+          coveredByFlushSeq: _flushSeqFor(userId),
+        );
       }
     }
     if (rejected > 0) throw OfflineSyncException(rejected, rejectionCause);
@@ -386,7 +409,7 @@ class NoteRepository implements NoteEditorStore {
       flushOutbox: flushOfflineOutbox,
       currentFlushSeq: _flushSeqFor,
       fetchRemoteSnapshot: (uid) => _fetchLibrarySnapshot(client, uid),
-      isTransientOfflineError: _isTransientOfflineError,
+      isTransientOfflineError: isConnectionFailure,
       isOfflineSyncError: (err) => err is OfflineSyncException,
       localRefreshStream: _localRefresh.stream,
       pollInterval: _libraryPollInterval,
@@ -450,7 +473,7 @@ class NoteRepository implements NoteEditorStore {
       );
       return assignedId;
     } catch (err) {
-      if (_isTransientOfflineError(err) && note.userId.isNotEmpty) {
+      if (isConnectionFailure(err) && note.userId.isNotEmpty) {
         await _offlineStore.enqueue(
           note.userId,
           PendingNoteOperation(
@@ -459,6 +482,7 @@ class NoteRepository implements NoteEditorStore {
             noteId: assignedId,
             queuedAt: now,
             local: savedNote,
+            attempted: true,
           ),
         );
         _notifyLocalRefresh(
@@ -472,23 +496,42 @@ class NoteRepository implements NoteEditorStore {
     }
   }
 
-  Future<void> updateNote(NoteModel note) async {
-    await saveCollaborative(note, note);
+  /// Pass the unedited [base] so a change made elsewhere is merged. Without it
+  /// the edit cannot be told apart from what was already stored.
+  Future<void> updateNote(NoteModel note, {NoteModel? base}) async {
+    await saveCollaborative(note, base ?? note);
+  }
+
+  Future<dynamic> _commitRevision(
+    SupabaseClient client,
+    Map<String, dynamic> params,
+    String operationId,
+  ) async {
+    try {
+      return await client.rpc('commit_note_revision',
+          params: {...params, 'p_operation_id': operationId});
+    } on PostgrestException catch (error) {
+      // An older backend, or a schema cache that is reloading. The next save
+      // tries again with the operation id.
+      if (error.code != 'PGRST202') rethrow;
+    }
+    return client.rpc('commit_note_revision', params: params);
   }
 
   Future<NoteModel> _commitCollaborativeOnline({
     required SupabaseClient client,
     required NoteModel local,
     required NoteModel base,
+    required String operationId,
   }) async {
     final currentUid = client.auth.currentUser?.id ?? local.userId;
     var candidate = local;
     var expectedRevision = base.revision;
 
     for (var attempt = 0; attempt < 5; attempt++) {
-      final raw = await client.rpc(
-        'commit_note_revision',
-        params: {
+      final raw = await _commitRevision(
+        client,
+        {
           'p_note_id': local.noteId,
           'p_expected_revision': expectedRevision,
           'p_title': candidate.title,
@@ -499,6 +542,7 @@ class NoteRepository implements NoteEditorStore {
           'p_attachments': candidate.attachments,
           'p_created_at': candidate.createdAt.toUtc().toIso8601String(),
         },
+        operationId,
       );
 
       final response = raw is Map
@@ -549,7 +593,10 @@ class NoteRepository implements NoteEditorStore {
     final uid = _maybeClient?.auth.currentUser?.id ?? local.userId;
     final pending = await _offlineStore.loadOutbox(uid);
     if (pending.any((op) => op.noteId == local.noteId)) {
-      final optimistic = local.copyWith(updatedAt: DateTime.now());
+      final optimistic = local.copyWith(
+        updatedAt: DateTime.now(),
+        revision: NoteModel.unconfirmedRevision,
+      );
       await _offlineStore.enqueue(
           uid,
           PendingNoteOperation(
@@ -567,11 +614,13 @@ class NoteRepository implements NoteEditorStore {
       );
       return optimistic;
     }
+    final operationId = _randomId(16);
     try {
       final saved = await _commitCollaborativeOnline(
         client: _client,
         local: local,
         base: base,
+        operationId: operationId,
       );
       _notifyLocalRefresh(
         userId: uid,
@@ -579,13 +628,18 @@ class NoteRepository implements NoteEditorStore {
       );
       return saved;
     } catch (err) {
-      final uid = _maybeClient?.auth.currentUser?.id ?? local.userId;
-      if (_isTransientOfflineError(err) && uid.isNotEmpty) {
-        final optimistic = local.copyWith(updatedAt: DateTime.now());
+      // [uid] is the account that made this edit, even if another one has
+      // signed in since.
+      if (isConnectionFailure(err) && uid.isNotEmpty) {
+        final optimistic = local.copyWith(
+          updatedAt: DateTime.now(),
+          revision: NoteModel.unconfirmedRevision,
+        );
         await _offlineStore.enqueue(
           uid,
           PendingNoteOperation(
-            opId: _randomId(16),
+            opId: operationId,
+            attempted: true,
             kind: PendingNoteOpKind.saveCollaborative,
             noteId: local.noteId,
             queuedAt: DateTime.now(),
@@ -734,7 +788,7 @@ class NoteRepository implements NoteEditorStore {
       if (note != null && note.userId == uid) return note;
       return note;
     } catch (err) {
-      if (_isTransientOfflineError(err)) return null;
+      if (isConnectionFailure(err)) return null;
       return null;
     }
   }
@@ -836,7 +890,7 @@ class NoteRepository implements NoteEditorStore {
           controller.add(overlaid);
         }
       } catch (err) {
-        if (_isTransientOfflineError(err)) {
+        if (isConnectionFailure(err)) {
           await emitCachedIfAvailable(request);
           return;
         }
@@ -935,7 +989,17 @@ class NoteRepository implements NoteEditorStore {
           if (!controller.isClosed) controller.add(null);
           return;
         }
-        final note = await getNoteById(noteId);
+        final queuedBefore = allowOffline
+            ? await _offlineStore.opsForNote(uid!, noteId)
+            : const <PendingNoteOperation>[];
+        var note = await getNoteById(noteId);
+        if (queuedBefore.isNotEmpty &&
+            (await _offlineStore.opsForNote(uid!, noteId)).length <
+                queuedBefore.length) {
+          // The queue drained while this row was loading, so the row may
+          // predate the upload and would briefly hide the person's text.
+          note = await getNoteById(noteId);
+        }
         if (request != generation || client.auth.currentUser?.id != uid) return;
         // Pending-share previews must never revive cached or queued content
         // after server authorization has been lost.
@@ -965,7 +1029,7 @@ class NoteRepository implements NoteEditorStore {
           controller.add(overlay.where((n) => n.noteId == noteId).firstOrNull);
         }
       } catch (err) {
-        if (allowOffline && _isTransientOfflineError(err) && uid != null) {
+        if (allowOffline && isConnectionFailure(err) && uid != null) {
           final cache = await _offlineStore.loadLibraryCache(uid);
           final outbox = await _offlineStore.loadOutbox(uid);
           final overlay = _offlineStore.applyOutboxOverlay(
@@ -1199,7 +1263,7 @@ class NoteRepository implements NoteEditorStore {
         localMutation: true,
       );
     } catch (err) {
-      if (_isTransientOfflineError(err)) {
+      if (isConnectionFailure(err)) {
         await _offlineStore.enqueue(
           uid,
           PendingNoteOperation(
@@ -1305,7 +1369,7 @@ class NoteRepository implements NoteEditorStore {
           controller.add(notes);
         }
       } catch (err) {
-        if (_isTransientOfflineError(err)) {
+        if (isConnectionFailure(err)) {
           final cached = await _offlineStore.loadCachedPendingShares(userId);
           if (request == generation &&
               client.auth.currentUser?.id == userId &&

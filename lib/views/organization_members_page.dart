@@ -33,6 +33,7 @@ typedef _MembersSnapshot = ({
   bool archived,
   List<OrganizationMember> members,
   List<OrganizationInvitation> invitations,
+  List<AreaInvitation> areaInvitations,
 });
 
 enum _MemberAction { admin, member, viewer, remove, transfer }
@@ -84,15 +85,21 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       invitations: role?.managesMembers == true
           ? await _repo.invitations(_id)
           : const <OrganizationInvitation>[],
+      areaInvitations: role?.managesMembers == true
+          ? await _repo.areaInvitations(_id)
+          : const <AreaInvitation>[],
     );
   }
 
-  Future<void> _run(Future<void> Function() operation, String message) async {
+  Future<void> _run(Future<void> Function() operation,
+      [String? message]) async {
     if (_busy || !_sameAccount) return;
     setState(() => _busy = true);
     try {
       await operation();
-      if (mounted && _sameAccount) notedToast(context, message);
+      if (message != null && mounted && _sameAccount) {
+        notedToast(context, message);
+      }
     } on BackendFunctionException catch (error) {
       if (mounted && _sameAccount) notedToast(context, error.message);
     } on PostgrestException catch (error) {
@@ -134,23 +141,70 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       },
     );
     if (!mounted || invitation == null) return;
-    await _run(() => _repo.invite(_id, invitation.email, invitation.role),
-        'Invitation sent.');
+    await _run(() async {
+      final receipt = await _repo.invite(
+          _id, invitation.email, invitation.role, invitation.delivery);
+      if (!mounted || !_sameAccount) return;
+      reportInvitation(context,
+          receipt: receipt,
+          request: invitation,
+          area: widget.organization.name);
+    });
   }
 
-  Future<void> _revoke(OrganizationInvitation invitation) async {
+  Future<void> _revoke(String email, String invitationId) async {
     final confirmed = await notedConfirm(
       context,
       title: 'Revoke invitation?',
-      message:
-          '${invitation.email} will no longer be able to accept this invitation.',
+      message: '$email will no longer be able to accept this invitation.',
       confirmLabel: 'Revoke',
       destructive: true,
     );
     if (!confirmed || !mounted) return;
     await _run(
-      () => _repo.revokeInvitation(_id, invitation.id),
+      () => _repo.revokeInvitation(_id, invitationId),
       'Invitation revoked.',
+    );
+  }
+
+  Widget _invitationTile({
+    required String id,
+    required String email,
+    required String role,
+    required String status,
+    String? area,
+  }) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      title: Text(email),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (area != null) ...[
+              Text(area, style: small),
+              const SizedBox(height: 4),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OrgRolePill(role),
+                Text(invitationStatusLabel(status), style: small),
+              ],
+            ),
+          ],
+        ),
+      ),
+      trailing: status == 'pending'
+          ? TextButton(
+              onPressed: _busy ? null : () => _revoke(email, id),
+              child: const Text('Revoke'),
+            )
+          : null,
     );
   }
 
@@ -357,7 +411,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                           leading: const ReferenceIcon('plus'),
                                           title: 'Invite member',
                                           subtitle:
-                                              'Send an invitation email with a link and fallback code',
+                                              'Invite directly in Noted or by email',
                                           onTap: _busy
                                               ? null
                                               : () => _invite(role),
@@ -374,45 +428,33 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                   OrgSectionCard(
                                     children: [
                                       for (final invitation in data.invitations)
-                                        ListTile(
-                                          contentPadding:
-                                              const EdgeInsets.symmetric(
-                                                  horizontal: 16, vertical: 4),
-                                          title: Text(invitation.email),
-                                          subtitle: Padding(
-                                            padding:
-                                                const EdgeInsets.only(top: 4),
-                                            child: Wrap(
-                                              spacing: 8,
-                                              runSpacing: 4,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              children: [
-                                                OrgRolePill(
-                                                    invitation.role.label),
-                                                Text(
-                                                  invitationStatusLabel(
-                                                      invitation.status),
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          trailing: invitation.status ==
-                                                  'pending'
-                                              ? TextButton(
-                                                  onPressed: _busy
-                                                      ? null
-                                                      : () =>
-                                                          _revoke(invitation),
-                                                  child: const Text('Revoke'),
-                                                )
-                                              : null,
+                                        _invitationTile(
+                                          id: invitation.id,
+                                          email: invitation.email,
+                                          role: invitation.role.label,
+                                          status: invitation.status,
                                         ),
                                     ],
                                   ),
+                                if (data.areaInvitations.isNotEmpty) ...[
+                                  const SectionHeader(
+                                      'Channel and room invitations'),
+                                  OrgSectionCard(
+                                    children: [
+                                      for (final invitation
+                                          in data.areaInvitations)
+                                        _invitationTile(
+                                          id: invitation.id,
+                                          email: invitation.email,
+                                          role: invitation.role.label,
+                                          status: invitation.status,
+                                          area: invitation.areaArchived
+                                              ? '${invitation.area} (archived)'
+                                              : invitation.area,
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             ],
                           ),

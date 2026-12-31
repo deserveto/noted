@@ -7,6 +7,7 @@ import 'package:noted/repositories/profile_repository.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/widgets/note_card.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:provider/provider.dart';
 
 class _Auth extends ChangeNotifier implements AuthViewModel {
@@ -73,6 +74,11 @@ void main() {
         ),
       ),
     ));
+    await tester.pumpAndSettle();
+    final stack = tester.getRect(find.byType(LiveAvatarStack));
+    final avatar = tester.getRect(find.byType(NotedAvatar));
+    expect(avatar.right, lessThanOrEqualTo(stack.right),
+        reason: 'The last avatar must not be cut off');
     await tester.pump();
 
     expect(presence.watched, ['note-1']);

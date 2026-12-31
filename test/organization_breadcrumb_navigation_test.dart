@@ -123,6 +123,23 @@ void main() {
     OrgRecentContext.clearUser(_actor);
   });
 
+  testWidgets('a short path stays on one line at 360px', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: OrgBreadcrumb([
+      (label: 'PTI', onTap: () {}),
+      (label: 'Operations', onTap: () {}),
+    ]))));
+    expect(tester.getCenter(find.text('PTI')).dy,
+        tester.getCenter(find.text('Operations')).dy);
+    expect(tester.getSize(find.byType(InkWell).first).height,
+        greaterThanOrEqualTo(44));
+  });
+
   testWidgets(
       'tapping the organization breadcrumb segment from room tasks pops to the organization page',
       (tester) async {

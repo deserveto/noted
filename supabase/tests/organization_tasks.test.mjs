@@ -68,3 +68,57 @@ test('room tasks enforce assignment, checklist, archive and room boundaries', as
 
 
 
+
+test('a removed checklist item can be restored with its state and position', async (t) => {
+  const ctx = await createSupabaseTestDb();
+  t.after(() => ctx.db.close());
+  const {owner,member,viewer,outsider} = actors;
+  for (const [name,id] of Object.entries(actors)) {
+    await ctx.createAuthUser({id,name,email:name+'@example.com'});
+  }
+  const call = (uid,sql,args=[]) => ctx.asUser(uid, tx=>tx.query(sql,args));
+  const value = async (uid,sql,args=[]) => (await call(uid,sql,args)).rows[0].value;
+  const org=await value(owner,"select public.create_organization('Studio','') as value");
+  const channel=await value(owner,"select public.manage_organization_scope($1,null,null,'channel','save','Design') as value",[org]);
+  const room=await value(owner,"select public.manage_organization_scope($1,$2,null,'room','save','Workshop') as value",[org,channel]);
+  await ctx.db.query("insert into public.organization_members(organization_id,user_id,role) values ($1,$2,'member'),($1,$3,'viewer')",[org,member,viewer]);
+  await call(owner,"select public.set_organization_scope_member($1,$2,$3,$4,'member')",[org,channel,room,member]);
+  await call(owner,"select public.set_organization_scope_member($1,$2,$3,$4,'viewer')",[org,channel,room,viewer]);
+  const task=await value(owner,"select public.save_organization_task($1,null,$2::jsonb) as value",
+    [room,JSON.stringify({title:'Ship',assignee_id:member})]);
+  const other=await value(owner,"select public.save_organization_task($1,null,$2::jsonb) as value",
+    [room,JSON.stringify({title:'Other'})]);
+  const checklist = (uid, item, action, text=null, checked=null, target=task) => value(uid,
+    "select public.manage_organization_task_checklist($1,$2,$3,$4,$5) as value",[target,item,action,text,checked]);
+  const items = async uid => (await call(uid,
+    'select title, completed from public.organization_task_checklist where task_id=$1 order by created_at,id',[task]
+  )).rows.map(row => `${row.title}:${row.completed}`);
+
+  const ids = {};
+  for (const title of ['One','Two','Three']) ids[title] = await checklist(owner,null,'save',title);
+  await checklist(member,ids.Two,'toggle',null,true);
+  assert.deepEqual(await items(viewer),['One:false','Two:true','Three:false']);
+
+  await checklist(owner,ids.Two,'delete');
+  assert.deepEqual(await items(viewer),['One:false','Three:false']);
+  assert.deepEqual(await items(owner),['One:false','Three:false']);
+  // A removed item is gone for every other action.
+  for (const args of [['toggle',null,false],['save','Renamed'],['delete']]) {
+    await assert.rejects(checklist(owner,ids.Two,...args),{code:'42501'});
+  }
+  // Only the people who may remove an item may bring it back.
+  for (const uid of [member,viewer,outsider]) {
+    await assert.rejects(checklist(uid,ids.Two,'restore'),{code:'42501'});
+  }
+  await assert.rejects(checklist(owner,ids.Two,'restore',null,null,other),{code:'42501'});
+  assert.equal(await checklist(owner,ids.Two,'restore'),ids.Two);
+  assert.deepEqual(await items(viewer),['One:false','Two:true','Three:false']);
+  await assert.rejects(checklist(owner,ids.Two,'restore'),{code:'42501'});
+
+  // Removed rows do not pile up: the next removal drops the expired ones.
+  await checklist(owner,ids.One,'delete');
+  await ctx.db.query("update public.organization_task_checklist set deleted_at = now() - interval '2 days' where id=$1",[ids.One]);
+  await checklist(owner,ids.Three,'delete');
+  assert.deepEqual((await ctx.db.query('select title from public.organization_task_checklist order by created_at')).rows,
+    [{title:'Two'},{title:'Three'}]);
+});

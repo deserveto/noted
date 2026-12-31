@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
+import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
@@ -56,6 +57,7 @@ typedef _Hierarchy = ({
   List<OrganizationMember> members,
   Map<String, ScopeRole> grants,
   Map<String, ScopeRole> channelGrants,
+  bool? hasContent,
 });
 
 enum _GrantAction { manager, member, viewer, remove }
@@ -71,6 +73,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
   bool get _isRoot => _channelId == null;
 
   late final String? _uid = _repo.userId;
+  late final _tasks = _repo.tasks();
   late Future<_Hierarchy> _snapshot;
   bool _busy = false;
   bool get _sameAccount => _uid != null && _uid == _repo.userId;
@@ -163,8 +166,11 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           ? await _repo.scopeMembers(channelId, roomId: _roomId)
           : const <String, ScopeRole>{},
       channelGrants: canGrant && channelId != null && _roomId != null
-          ? await _repo.scopeMembers(channelId)
+          ? await _repo.inheritedRoomRoles(channelId, _roomId!)
           : const <String, ScopeRole>{},
+      hasContent: manager && channelId != null && scope!.archived
+          ? await _repo.areaHasContent(channelId, roomId: _roomId)
+          : null,
     );
   }
 
@@ -256,7 +262,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         context,
         title: deleting ? 'Delete $kind?' : 'Archive $kind?',
         message: deleting
-            ? 'This permanently removes the archived $kind if it contains no shared content.'
+            ? 'Only an empty $kind can be deleted. This can’t be undone.'
             : 'Members will lose access until a manager restores this $kind.',
         confirmLabel: deleting ? 'Delete' : 'Archive',
         destructive: deleting,
@@ -273,7 +279,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     }, deleting ? 'Deleted.' : 'Updated.');
   }
 
-  Future<void> _inviteScope(bool mayDelegate) async {
+  Future<void> _inviteScope(bool mayDelegate, String areaName) async {
     final channelId = _channelId;
     if (channelId == null) return;
     final invitation = await showOrganizationInviteDialog(
@@ -295,15 +301,19 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       },
     );
     if (!mounted || invitation == null) return;
-    await _run(
-        () => _repo.inviteToScope(
-              _organizationId,
-              channelId,
-              _roomId,
-              invitation.email,
-              invitation.role,
-            ),
-        'Invitation sent.');
+    await _run(() async {
+      final receipt = await _repo.inviteToScope(
+        _organizationId,
+        channelId,
+        _roomId,
+        invitation.email,
+        invitation.role,
+        invitation.delivery,
+      );
+      if (!mounted || !_sameAccount) return;
+      reportInvitation(context,
+          receipt: receipt, request: invitation, area: areaName);
+    });
   }
 
   Future<void> _revokeInvitation(ScopeInvitation invitation) async {
@@ -322,12 +332,14 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     );
   }
 
-  Future<void> _run(Future<void> Function() action, String success) async {
+  Future<void> _run(Future<void> Function() action, [String? success]) async {
     if (_busy || !_sameAccount) return;
     setState(() => _busy = true);
     try {
       await action();
-      if (mounted && _sameAccount) notedToast(context, success);
+      if (success != null && mounted && _sameAccount) {
+        notedToast(context, success);
+      }
     } on BackendFunctionException catch (error) {
       if (mounted && _sameAccount) notedToast(context, error.message);
     } on PostgrestException catch (error) {
@@ -336,8 +348,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             context,
             switch (error.code) {
               '42501' => 'You no longer have permission for this change.',
-              '23503' =>
-                'Remove the remaining content before deleting this area.',
+              '23503' => _undeletableReason,
               _ => 'Couldn’t save the change. Try again.',
             });
       }
@@ -354,6 +365,10 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       }
     }
   }
+
+  String get _undeletableReason => _roomId == null
+      ? 'This channel can’t be deleted because it has rooms. You can restore it from the top-right menu.'
+      : 'This room can’t be deleted because it has notes or tasks, including archived ones. You can restore it from the top-right menu.';
 
   List<Widget> _permissions(_Hierarchy data) {
     final eligible = data.members
@@ -496,7 +511,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                             : _ScopeMenuAction.archive,
                         child: Text(scope.archived ? 'Restore' : 'Archive'),
                       ),
-                      if (scope.archived)
+                      if (scope.archived && data?.hasContent != true)
                         PopupMenuItem(
                           value: _ScopeMenuAction.delete,
                           child: Text(
@@ -661,13 +676,14 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
               const SizedBox(height: 14),
               OrgNoticeBanner(
                 icon: 'lock',
-                message:
-                    'This ${_roomId == null ? 'channel' : 'room'} is archived. Use the top-right menu to restore or delete it.',
+                message: data.hasContent == true
+                    ? _undeletableReason
+                    : 'This ${_roomId == null ? 'channel' : 'room'} is archived. Use the top-right menu to restore or delete it.',
               ),
             ],
             const SizedBox(height: 18),
           ],
-          if (_roomId != null && scope?.archived != true)
+          if (_roomId != null && scope?.archived != true) ...[
             OrgSectionCard(
               children: [
                 OrgNavTile(
@@ -702,6 +718,24 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                 ),
               ],
             ),
+            OrgTaskProgressSection(
+              repository: _tasks,
+              scopeId: _roomId!,
+              watches: [
+                for (final table in const [
+                  'organization_tasks',
+                  'organization_room_members',
+                ])
+                  (
+                    table: table,
+                    filterColumn: 'room_id',
+                    filterValue: _roomId,
+                  ),
+              ],
+              load: () => _tasks.roomProgress(_channelId!, _roomId!),
+              emptyMessage: 'No active tasks in this room yet.',
+            ),
+          ],
           if (_channelId != null && _roomId == null && scope?.archived != true)
             OrgSectionCard(
               children: [
@@ -778,7 +812,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             SectionHeader(
               'Invitations',
               action: 'Invite member',
-              onAction: _busy ? null : () => _inviteScope(data.grantManager),
+              onAction: _busy
+                  ? null
+                  : () => _inviteScope(
+                      data.grantManager,
+                      scope == null
+                          ? data.organizationName
+                          : '${scope.name} in ${data.organizationName}'),
             ),
             if (data.invitations.isEmpty)
               const Padding(

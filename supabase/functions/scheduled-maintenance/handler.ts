@@ -9,9 +9,13 @@ import {
 } from '../_shared/cors.ts';
 import {
   buildNotificationEmailHtml,
+  describeActivityLocation,
   isNotificationEmailEnabled,
+  isNotificationEmailMuted,
+  liveWebUrl,
   sendResendEmail,
   type EmailEnv,
+  type OrganizationActivityLocation,
 } from '../_shared/email.ts';
 import { deleteNoteMediaObjects, type StorageAdmin } from '../_shared/media.ts';
 import {
@@ -40,6 +44,7 @@ export interface ScheduledMaintenanceStore {
   listPendingEmailNotifications(limit: number, offset: number): Promise<QueuedNotificationRow[]>;
   markNotificationEmailDispatched(id: string): Promise<void>;
   organizationActivityEmail(id: string): Promise<string | null>;
+  organizationActivityLocation?(id: string): Promise<OrganizationActivityLocation | null>;
   getRecipientContext(uid: string): Promise<{
     email: string;
     preferences: Record<string, unknown>;
@@ -110,6 +115,11 @@ export function createSupabaseScheduledMaintenanceStore(
       const { data, error } = await admin.rpc('organization_activity_email_address', { p_id: id });
       if (error) throw new AppError('unavailable', 'Could not check organization activity delivery.');
       return typeof data === 'string' && data.trim() ? data : null;
+    },
+    async organizationActivityLocation(id) {
+      // The email is still useful without a place, so a failure is not fatal.
+      const { data, error } = await admin.rpc('organization_activity_location', { p_id: id });
+      return !error && typeof data?.organization === 'string' ? data : null;
     },
     async markNotificationEmailDispatched(id) {
       const { error } = await admin.from('notifications')
@@ -252,6 +262,7 @@ export async function handleScheduledMaintenanceRequest(
           ) {
             if (attempts >= 200) break;
             attempts++;
+            const isOrganization = notif.type === 'organization';
             const result = await sendResendEmail({
               fetchImpl: deps.fetchImpl,
               env: deps.env,
@@ -260,8 +271,12 @@ export async function handleScheduledMaintenanceRequest(
               html: buildNotificationEmailHtml({
                 title: notif.title,
                 body: notif.body,
-                appUrl: deps.env.appUrl,
+                appUrl: liveWebUrl(deps.env),
                 noteId: notif.note_id,
+                location: isOrganization
+                  ? describeActivityLocation(
+                    await deps.store.organizationActivityLocation?.(notif.id) ?? null)
+                  : undefined,
               }),
               idempotencyKey: `activity-${notif.id}`,
             }).catch(() => ({ sent: false, reason: 'error' }));
@@ -270,9 +285,7 @@ export async function handleScheduledMaintenanceRequest(
               await deps.store.markNotificationEmailDispatched(notif.id);
               removed++;
             }
-          } else if (ctx && ((notif.type === 'request' && ctx.preferences.nRequests === false) ||
-            (notif.type === 'copy' && ctx.preferences.nCopies === false) ||
-            ((notif.type === 'live' || notif.type === 'organization') && ctx.preferences.nLive === false))) {
+          } else if (ctx && isNotificationEmailMuted(notif.type, ctx.preferences)) {
             await deps.store.markNotificationEmailDispatched(notif.id);
             removed++;
           }
@@ -306,7 +319,7 @@ export async function handleScheduledMaintenanceRequest(
           .slice(0, 6)
           .map((n) => `<li>${escapeHtml(n.title || 'Untitled')}</li>`)
           .join('');
-        const appUrl = deps.env.appUrl?.trim().replace(/\/+$/, '') ?? '';
+        const appUrl = liveWebUrl(deps.env);
 
         const result = await sendResendEmail({
           fetchImpl: deps.fetchImpl,
@@ -318,7 +331,7 @@ export async function handleScheduledMaintenanceRequest(
             `<p style="font-size:18px;margin:0 0 8px"><strong>Your week in Noted</strong></p>` +
             `<p style="color:#57534E;margin:0 0 12px">${recentNotes.length} note${recentNotes.length === 1 ? '' : 's'} updated in the last week.</p>` +
             `<ul style="color:#1C1917;padding-left:18px">${titles}</ul>` +
-            (appUrl.startsWith('https://')
+            (appUrl
               ? `<p><a href="${escapeHtml(appUrl)}" style="color:#2D6A4F;font-weight:600">Open Noted</a></p>`
               : '') +
             `</div>`,

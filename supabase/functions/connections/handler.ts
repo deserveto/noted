@@ -6,6 +6,7 @@ import {
   jsonResponse,
 } from '../_shared/cors.ts';
 import {
+  liveWebUrl,
   sendResendEmail,
   type EmailEnv,
 } from '../_shared/email.ts';
@@ -398,6 +399,8 @@ export async function handleConnectionsRequest(
         );
       }
 
+      const webUrl = liveWebUrl(deps.env);
+
       const me = await deps.store.getProfile(caller.uid);
       const sender = me?.name || caller.email || 'A collaborator';
       const day = new Date().toISOString().slice(0, 10);
@@ -412,7 +415,10 @@ export async function handleConnectionsRequest(
           `<div style="font-family:Georgia,serif;color:#1C1917;line-height:1.6;max-width:480px">` +
           `<p style="font-size:18px;margin:0 0 8px"><strong>${escapeHtml(sender)} invited you to Noted</strong></p>` +
           `<p style="color:#57534E;margin:0 0 18px">Create your account with ${escapeHtml(email)} to share and edit notes together.</p>` +
-          `<p><a href="${escapeHtml(appUrl)}" style="color:#2D6A4F;font-weight:600">Open Noted</a></p></div>`,
+          (webUrl
+            ? `<p><a href="${escapeHtml(webUrl)}" style="color:#2D6A4F;font-weight:600">Open Noted</a></p>`
+            : `<p style="color:#57534E;margin:0">Noted is an Android app. If you don’t have it yet, ask ${escapeHtml(sender)} for the download.</p>`) +
+          `</div>`,
         idempotencyKey: `invite-${caller.uid}-${emailHash.slice(0, 24)}-${day}`,
         requireConfigured: true,
       });

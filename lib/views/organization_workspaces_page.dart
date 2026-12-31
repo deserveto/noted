@@ -11,6 +11,7 @@ import '../utils/organization_links.dart';
 import '../widgets/activity_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
@@ -44,6 +45,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     with WidgetsBindingObserver {
   late final OrganizationRepository _repository;
   late final String? _userId;
+  late final _tasks = _repository.tasks();
   StreamSubscription<AuthState>? _authSubscription;
   late Future<_DirectoryOrHome> _items;
   bool _busy = false;
@@ -484,7 +486,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
           OrgNavTile(
             leading: const ReferenceIcon('mail'),
             title: 'Enter invitation code',
-            subtitle: 'Review an invitation code or link from your email',
+            subtitle: 'Paste the code or link you received',
             onTap: _busy ? null : _respondToInvitation,
           ),
         ],
@@ -594,6 +596,31 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         ],
       ),
       if (!organization.isArchived) ...[
+        if (activeChannels.isNotEmpty)
+          OrgTaskProgressSection(
+            repository: _tasks,
+            scopeId: organization.id,
+            watches: [
+              (
+                table: 'organization_tasks',
+                filterColumn: null,
+                filterValue: null,
+              ),
+              for (final table in const [
+                'organization_channels',
+                'organization_rooms',
+                'organization_channel_members',
+                'organization_room_members',
+              ])
+                (
+                  table: table,
+                  filterColumn: 'organization_id',
+                  filterValue: organization.id,
+                ),
+            ],
+            load: () => _tasks.overview(organization.id),
+            emptyMessage: 'No active tasks in these rooms yet.',
+          ),
         SectionHeader(
           'Channels',
           action: mayCreateChannel ? 'New channel' : null,
@@ -817,7 +844,7 @@ class _OrganizationInvitationDialogState
           key: _form,
           child: TextFormField(
             decoration: const InputDecoration(
-              labelText: 'Code or link from your email',
+              labelText: 'Invitation code or link',
             ),
             autofocus: true,
             autocorrect: false,
@@ -826,7 +853,7 @@ class _OrganizationInvitationDialogState
                 organizationInviteTokenFromLink(_input, allowRawCode: true) !=
                         null
                     ? null
-                    : 'Paste the full invitation code or link from your email.',
+                    : 'Paste the full invitation code or link.',
           ),
         ),
         actions: [

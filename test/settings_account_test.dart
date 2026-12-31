@@ -68,6 +68,41 @@ void main() {
     second.dispose();
     await repository.controller.close();
   });
+  test('organization emails follow live-note emails until changed', () async {
+    expect(SettingsModel.fromMap(const {}).organizationEmails, true);
+    expect(SettingsModel.fromMap(const {'nLive': false}).organizationEmails,
+        false);
+    expect(
+        SettingsModel.fromMap(const {'nLive': false, 'nOrganizations': true})
+            .organizationEmails,
+        true);
+    expect(const SettingsModel().toMap(), isNot(contains('nOrganizations')));
+
+    for (final before in [true, false]) {
+      final repository = MemorySettings();
+      final vm = SettingsViewModel(repository)..bindUser('alice');
+      repository.controller.add(SettingsModel(nLive: before));
+      await Future<void>.delayed(Duration.zero);
+      await vm.update({'nLive': !before});
+      expect(vm.settings.organizationEmails, before);
+      expect(repository.users['alice']!.nOrganizations, before);
+      await vm.reset();
+      expect(repository.users['alice']!.organizationEmails, true);
+      vm.dispose();
+      await repository.controller.close();
+    }
+  });
+  test('an unsynced device never records an organization email opt-in',
+      () async {
+    final repository = MemorySettings();
+    final vm = SettingsViewModel(repository)..bindUser('alice');
+    await Future<void>.delayed(Duration.zero);
+    await vm.update({'nLive': false});
+    expect(repository.users['alice']!.nOrganizations, isNull);
+    expect(vm.settings.organizationEmails, false);
+    vm.dispose();
+    await repository.controller.close();
+  });
   test('reset persists complete defaults without losing other account data',
       () async {
     final repository = MemorySettings();

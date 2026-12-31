@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show StorageException;
 
 import '../models/note_model.dart';
+import '../repositories/connection_failure.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/note_editor_store.dart';
 import '../repositories/room_note_repository.dart';
@@ -128,6 +129,23 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   NoteModel? _baseNote;
   NoteModel? _pendingRemote;
   NoteModel? _conflict;
+
+  /// A refused save, waiting in Pending changes. Once it leaves the queue the
+  /// server has its text, so later edits must be compared with it.
+  NoteModel? _parkedNote;
+
+  NoteModel get _mergeBase {
+    final parked = _parkedNote;
+    return parked != null &&
+            OfflineNoteStore.statusFor(_uid, parked.noteId) == null
+        ? parked.copyWith(revision: NoteModel.unconfirmedRevision)
+        : _baseNote!;
+  }
+
+  String _titleText = '';
+
+  /// A room save got no answer, so the server may or may not hold its text.
+  bool _roomSaveUnanswered = false;
   RoomNoteDraft? _recoveredDraft;
   bool _checkedRecoveredDraft = false;
   bool _foreground = true;
@@ -172,7 +190,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _attachments = widget.attachmentService ??
         AttachmentService(roomId: widget.roomNotes?.roomId);
     _pickImage = widget.pickImage ?? _pickImageFromGallery;
-    _title.addListener(_changed);
+    _titleText = _title.text;
+    _title.addListener(_titleChanged);
     _body.addListener(_changed);
     _rich.addListener(_richChanged);
     _titleFocus.addListener(() {
@@ -372,6 +391,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     if (move == null || target == null || _imageMoveBusy) return;
     setState(() => _imageMoveBusy = true);
     var moved = false;
+    DocumentInsertionAnchor? origin;
+    final String movedReference;
     try {
       final document = _rich.document;
       final maximum = (document.length - 1).clamp(0, document.length);
@@ -390,6 +411,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           });
           return;
         }
+        movedReference = inline.reference;
+        origin = DocumentInsertionAnchor(
+            document: document,
+            // Skips the image itself, which is about to leave this spot.
+            offset: inline.index + 1);
         if (!NoteImageDocument.moveImage(
           _rich,
           from: inline.index,
@@ -409,7 +435,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           throw StateError('This image is not available.');
         }
         final existing = NoteImageDocument.indexOf(document, reference);
+        movedReference = reference;
         if (existing != null) {
+          origin = DocumentInsertionAnchor(
+              document: document, offset: existing + 1);
           if (destination != existing && destination != existing + 1) {
             NoteImageDocument.moveImage(
               _rich,
@@ -422,6 +451,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         }
       }
       moved = true;
+      final placed = DocumentImageAnchor(
+          document: _rich.document,
+          reference: movedReference,
+          index: NoteImageDocument.indexOf(_rich.document, movedReference,
+                  nearestTo: destination) ??
+              -1);
       if (mounted) {
         setState(() {
           _imageMove = null;
@@ -432,7 +467,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       final saved = await _save();
       if (saved && mounted) {
         notedUndoSnackBar(context, 'Image moved', onUndo: () {
-          _rich.undo();
+          if (!mounted || !_editable) return;
+          placed.update(_rich.document);
+          if (!placed.isValid) return;
+          final at = placed.index;
+          if (origin case final origin?) {
+            origin.update(_rich.document);
+            NoteImageDocument.moveImage(_rich, from: at, to: origin.offset);
+          } else {
+            // It came from the attachment list, where it shows again once it
+            // is no longer inside the text.
+            _rich.replaceText(at, 1, '', null);
+          }
           _save();
         });
       }
@@ -466,13 +512,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   }
 
   bool _mergeRemote(NoteModel remote, {NoteModel? original}) {
-    final base = original ?? _baseNote!;
+    final base = original ?? _mergeBase;
     final local = _note!.copyWith(title: _title.text, content: _body.text);
     try {
       final merged =
           reconcileNoteDraft(base: base, local: local, remote: remote);
       setState(() {
         _baseNote = remote;
+        _parkedNote = null;
         _note = merged;
         _loadText(merged);
         _dirty = true;
@@ -546,6 +593,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
       _accessUnavailable = false;
       if (_isRoom && remote.revision < _baseNote!.revision) return;
+      if (_roomSaveUnanswered && _dirty) {
+        // This row may already hold the unanswered save. Merging it against
+        // the old base would repeat that text, so settle the save first.
+        if (!_saving && _conflict == null) {
+          _debounce?.cancel();
+          _debounce = Timer(const Duration(milliseconds: 650), _save);
+        }
+        return;
+      }
       if (remote.deletedAt != null) {
         setState(() => _error =
             'This note was moved to trash. Your unsaved text is still here.');
@@ -559,9 +615,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() {
           _note = remote;
           _baseNote = remote;
+          _parkedNote = null;
           _loadText(remote);
         });
-      } else if (remote.revision != _baseNote!.revision) {
+      } else if (!remote.isUnconfirmed &&
+          remote.revision != _baseNote!.revision) {
         _mergeRemote(remote);
       } else {
         setState(() {
@@ -621,6 +679,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         _note == null) {
       return;
     }
+    // An empty new note must not replace a draft that can still be restored.
+    if (_note!.noteId.isEmpty &&
+        _title.text.trim().isEmpty &&
+        _rich.document.isEmpty()) {
+      return;
+    }
     await const RoomDraftStore().saveDraft(
       RoomNoteDraft(
         userId: _uid,
@@ -632,6 +696,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         category: _note!.category,
         color: _note!.color,
         baseRevision: _baseNote?.revision ?? _note!.revision,
+        base: _baseNote == null
+            ? null
+            : (
+                title: _baseNote!.title,
+                content: _baseNote!.content,
+                category: _baseNote!.category,
+                color: _baseNote!.color,
+              ),
+        unanswered: room
+            .unansweredSave(_note!.noteId,
+                editorBase: _note!.noteId.isEmpty ? null : _baseNote)
+            ?.toJson(),
         savedAt: DateTime.now(),
       ),
     );
@@ -685,38 +761,62 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final draft = _recoveredDraft;
     final current = _note;
     if (draft == null || current == null || !_editable) return;
+    final unanswered = RoomNoteSave.fromJson(draft.unanswered);
     final local = current.copyWith(
       title: draft.title,
       content: draft.content,
       category: draft.category,
       color: draft.color,
+      attachments: unanswered?.local.attachments,
+      // Reopening a new note starts from a later time, which is not an edit.
+      createdAt: unanswered?.local.createdAt,
     );
-    if (current.noteId.isEmpty || draft.baseRevision == current.revision) {
-      setState(() {
-        _recoveredDraft = null;
-        _note = local;
-        _loadText(local);
-        _dirty = true;
-        _error = null;
-      });
-      _editVersion++;
-      _debounce?.cancel();
-      _debounce = Timer(const Duration(milliseconds: 200), _save);
-    } else {
-      // Server revision moved while offline: reconcile draft or surface review.
-      _loadingText = true;
-      try {
-        _title.text = draft.title;
-        _body.text = draft.content;
-      } finally {
-        _loadingText = false;
+    final original = switch (draft.base) {
+      final base? => current.copyWith(
+          title: base.title,
+          content: base.content,
+          category: base.category,
+          color: base.color,
+          // Both sides must predate the same attachments, or one added by
+          // someone else since then would look removed here.
+          attachments: unanswered?.base?.attachments,
+          revision: draft.baseRevision,
+        ),
+      null => null,
+    };
+    _editVersion++;
+    setState(() {
+      _recoveredDraft = null;
+      _note = local;
+      _loadText(local);
+      _dirty = true;
+      _error = null;
+    });
+    if (unanswered != null && (original != null || current.noteId.isEmpty)) {
+      // The text is back on screen. The next save settles the earlier one
+      // before it compares anything with the server.
+      final isNew = current.noteId.isEmpty;
+      widget.roomNotes!.resume(unanswered, editorBase: isNew ? null : original);
+      if (!isNew) _baseNote = original;
+      _roomSaveUnanswered = true;
+    } else if (current.noteId.isNotEmpty &&
+        draft.baseRevision != current.revision) {
+      if (original == null) {
+        // Without the original text, others' edits cannot be told apart from
+        // this draft's, so ask instead of replacing them.
+        setState(() {
+          _conflict = current;
+          _error =
+              'This note changed elsewhere. Review both versions before saving.';
+        });
+      } else {
+        _baseNote = original;
+        _mergeRemote(current);
       }
-      setState(() => _recoveredDraft = null);
-      _mergeRemote(
-        current,
-        original: current.copyWith(revision: draft.baseRevision),
-      );
+      return;
     }
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), _save);
   }
 
   Future<void> _discardRecoveredDraft() async {
@@ -763,6 +863,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               typing: (_titleFocus.hasFocus || _bodyFocus.hasFocus) && _dirty)
           .catchError((Object _) {});
     }
+  }
+
+  /// The controller also reports cursor moves, such as the first focus.
+  void _titleChanged() {
+    if (_title.text == _titleText) return;
+    _titleText = _title.text;
+    _changed();
   }
 
   void _changed() {
@@ -818,18 +925,29 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     });
     try {
       NoteModel saved;
-      if (snapshot.noteId.isEmpty || snapshot.noteId.startsWith('local-')) {
-        // A note parked after a rejected create has a synthetic id; a later
-        // edit must retry creation, not a collaborative save against no row.
-        final id = await _editorStore.createNote(
-            snapshot.copyWith(noteId: ''));
-        if (snapshot.noteId.startsWith('local-')) {
+      // Older versions parked a refused new note under a temporary id. Until it
+      // leaves the queue there is no row to update.
+      final parkedDraft = snapshot.noteId.startsWith('local-') &&
+          OfflineNoteStore.statusFor(_uid, snapshot.noteId) != null;
+      if (snapshot.noteId.isEmpty || parkedDraft) {
+        final creating =
+            _editorStore.createNote(snapshot.copyWith(noteId: ''));
+        if (_isRoom) unawaited(_persistRoomDraftNow());
+        final id = await creating;
+        if (parkedDraft) {
           await const OfflineNoteStore().removeOpsForNote(
               _uid, snapshot.noteId);
         }
         saved = snapshot.copyWith(noteId: id, updatedAt: DateTime.now());
       } else {
-        saved = await _editorStore.saveCollaborative(snapshot, _baseNote!);
+        // While a refused save is parked the queue supplies the base itself.
+        // After it leaves, its text is what this edit builds on.
+        final saving = _editorStore.saveCollaborative(
+            snapshot,
+            _parkedNote?.copyWith(revision: NoteModel.unconfirmedRevision) ??
+                _baseNote!);
+        if (_isRoom) unawaited(_persistRoomDraftNow());
+        saved = await saving;
       }
       if (!mounted) return true;
       if (_isRoom && (_accessUnavailable || !widget.roomNotes!.sameAccount)) {
@@ -837,17 +955,16 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         return false;
       }
       setState(() => _saving = false);
+      _roomSaveUnanswered = false;
       if (_editVersion == version) {
         if (_isRoom) {
           _roomDraftTimer?.cancel();
-          if (snapshot.noteId.isEmpty) {
-            unawaited(_clearRoomDraft(noteId: ''));
-          }
           unawaited(_clearRoomDraft(noteId: saved.noteId));
         }
         setState(() {
           _note = saved;
           _baseNote = saved;
+          _parkedNote = null;
           _dirty = false;
           _loadText(saved);
         });
@@ -856,10 +973,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         // Rebase those later operations on the actual committed result.
         _mergeRemote(saved, original: snapshot);
       }
+      if (_isRoom && snapshot.noteId.isEmpty) {
+        // The note has an id now, so later text is stored under that instead.
+        unawaited(_persistRoomDraftNow());
+        unawaited(_clearRoomDraft(noteId: ''));
+      }
       if (snapshot.noteId.isEmpty) _listen();
       final pending = _pendingRemote;
       _pendingRemote = null;
-      if (pending != null && pending.revision > _baseNote!.revision) {
+      // A queued save is not on the server yet, so that row lacks its text.
+      // The next refresh after the upload brings both together.
+      if (pending != null &&
+          !_baseNote!.isUnconfirmed &&
+          pending.revision > _baseNote!.revision) {
         _mergeRemote(pending);
       }
       if (_dirty && _conflict == null) {
@@ -882,13 +1008,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return false;
     } catch (e) {
       if (!mounted) return false;
-      final base = _baseNote;
+      if (_isRoom) {
+        // Only an accepted save or the person's choice settles this. A refusal
+        // says nothing about an earlier save that got no answer.
+        _roomSaveUnanswered = _roomSaveUnanswered || isConnectionFailure(e);
+        unawaited(_persistRoomDraftNow());
+      }
+      final base = _baseNote == null ? null : _mergeBase;
       if (!_isRoom && base != null && _uid.isNotEmpty) {
         // A permanent rejection becomes a parked change, so the status chip
         // offers the same Retry / Save as copy / Discard path as offline edits.
         final id = snapshot.noteId.isNotEmpty
             ? snapshot.noteId
-            : 'local-${DateTime.now().microsecondsSinceEpoch}';
+            : NoteRepository.newNoteId();
         final local = snapshot.copyWith(noteId: id);
         final opId = 'rejected-${DateTime.now().microsecondsSinceEpoch}';
         try {
@@ -911,9 +1043,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             _saving = false;
             _dirty = false;
             _note = local;
-            if (snapshot.noteId.isEmpty) _baseNote = local;
+            if (snapshot.noteId.isEmpty) {
+              _baseNote = local;
+            } else {
+              _parkedNote = local;
+            }
             _error = null;
           });
+          if (snapshot.noteId.isEmpty) _listen();
           return false;
         } catch (_) {
           // Fall through to the plain error when the local queue fails too.
@@ -1179,21 +1316,25 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                       });
                       _listen();
                     },
-                    onDiscarded: () {
+                    onDiscarded: (original, {required neverSaved}) {
                       if (!mounted) return;
-                      if (noteId.startsWith('local-')) {
+                      if (neverSaved) {
                         Navigator.pop(context);
                         return;
                       }
-                      final base = _baseNote;
+                      final base = original ?? _baseNote;
                       if (base != null) {
+                        _debounce?.cancel();
                         setState(() {
                           _note = base;
+                          _baseNote = base;
+                          _parkedNote = null;
                           _dirty = false;
                           _conflict = null;
                           _error = null;
                           _loadText(base);
                         });
+                        _listen();
                       }
                     }))));
   }
@@ -1251,6 +1392,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                     tooltip: 'Collaborators',
                     onPressed: note.isOwner(_uid) ? _share : _members,
                     icon: LiveAvatarStack(note: note, size: 26)),
+              // The formatting toolbar has its own while it is open.
+              if (_editable && !_format)
+                ListenableBuilder(
+                    listenable: _rich,
+                    builder: (context, _) => IconButton(
+                        tooltip: 'Undo',
+                        onPressed: _rich.hasUndo ? _rich.undo : null,
+                        icon: const ReferenceIcon('undo', size: 20))),
               if (writing)
                 IconButton(
                     tooltip: 'Done',
@@ -1902,7 +2051,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _category() async {
     final vm = context.read<NoteViewModel>();
     final categories = {
-      ...vm.categories,
+      // Personal category names stay out of shared room notes.
+      if (!_isRoom) ...vm.categories,
       if (_note!.category.trim().isNotEmpty) _note!.category,
     }.toList()
       ..sort();
@@ -2409,38 +2559,75 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
     if (!_editable) return;
     if (action == 'remove') {
-      final note = _note;
-      if (note != null) {
-        final target = NoteImageDocument.canonicalReference(reference);
-        final at = note.attachments.indexWhere((attachment) {
-          final attached = NoteImageDocument.attachmentReference(attachment);
-          return attached != null &&
-              NoteImageDocument.canonicalReference(attached) == target;
-        });
-        if (at != -1) {
-          final removed = note.attachments[at];
-          final items = [...note.attachments]..removeAt(at);
-          _changeNote(note.copyWith(attachments: items));
-          final path = NoteImageDocument.attachmentReference(removed);
-          if (path != null) unawaited(_discardUpload(path));
+      // The sheet was open while others could edit, so find the image again.
+      final at = NoteImageDocument.indexOf(_rich.document, reference,
+          nearestTo: index);
+      if (at == null) return;
+      int copies() => NoteImageDocument.images(_rich.document)
+          .where((image) => image.reference == reference)
+          .length;
+      final before = copies();
+      // The same picture can appear twice; its entry serves both.
+      final attachment = before == 1 ? _detachAttachment(reference) : null;
+      _rich.replaceText(at, 1, '', null);
+      final place =
+          DocumentInsertionAnchor(document: _rich.document, offset: at);
+      // The file stays in storage: Undo and older versions still point to it.
+      notedUndoSnackBar(context, 'Image removed', onUndo: () {
+        if (!mounted || !_editable) return;
+        place.update(_rich.document);
+        // The toolbar's Undo may have restored it already.
+        if (copies() < before) {
+          NoteImageDocument.insertImage(_rich, place.offset, reference);
         }
-      }
-      _rich.replaceText(index, 1, '', null);
+        _reattach(attachment);
+      });
       return;
     }
+    final anchor = DocumentImageAnchor(
+        document: _rich.document, reference: reference, index: index);
     try {
       final image = await _pickImage();
       if (image == null || !mounted) return;
       final bytes = await image.readAsBytes();
       if (!mounted) return;
-      _replaceImageAnchor = DocumentImageAnchor(
-          document: _rich.document, reference: reference, index: index);
+      _replaceImageAnchor = anchor;
       await _uploadAttachment('image', bytes, image.name,
           image.mimeType ?? 'image/jpeg', null, null);
     } catch (_) {
-      _replaceImageAnchor = null;
       if (mounted) notedToast(context, 'Could not replace the image.');
+    } finally {
+      _replaceImageAnchor = null;
+      if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  /// Drops the attachment entry behind an inline image, if it has one, and
+  /// returns it with its position so an Undo can put it back.
+  ({Map<String, dynamic> item, int index})? _detachAttachment(
+      String reference) {
+    final target = NoteImageDocument.canonicalReference(reference);
+    final index = _note!.attachments.indexWhere((attachment) {
+      final attached = NoteImageDocument.attachmentReference(attachment);
+      return attached != null &&
+          NoteImageDocument.canonicalReference(attached) == target;
+    });
+    if (index == -1) return null;
+    final item = _note!.attachments[index];
+    _changeNote(_note!.copyWith(
+        attachments: [..._note!.attachments]..removeAt(index)));
+    return (item: item, index: index);
+  }
+
+  void _reattach(({Map<String, dynamic> item, int index})? removed) {
+    if (removed == null) return;
+    final key = NoteImageDocument.attachmentKey(removed.item);
+    final items = [..._note!.attachments];
+    if (items.any((item) => NoteImageDocument.attachmentKey(item) == key)) {
+      return;
+    }
+    items.insert(removed.index.clamp(0, items.length), removed.item);
+    _changeNote(_note!.copyWith(attachments: items));
   }
 
   Future<void> _attach(String type) async {
@@ -2582,9 +2769,24 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           throw StateError(
               'The image moved while it was uploading. Try again.');
         }
+        final attachment = _detachAttachment(replace.reference);
         _rich.replaceText(replace.index, 1, '', null);
         NoteImageDocument.insertImage(_rich, replace.index, reference);
+        final placed = DocumentImageAnchor(
+            document: _rich.document,
+            reference: reference,
+            index: replace.index);
         await _save();
+        if (!mounted) return;
+        notedUndoSnackBar(context, 'Image replaced', onUndo: () {
+          if (!mounted || !_editable) return;
+          placed.update(_rich.document);
+          if (!placed.isValid) return;
+          _rich.replaceText(placed.index, 1, '', null);
+          NoteImageDocument.insertImage(
+              _rich, placed.index, replace.reference);
+          _reattach(attachment);
+        });
         return;
       }
       if (anchor == null || reference.isEmpty) {
@@ -2848,13 +3050,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           _applyLatest(remote);
           break;
         case 'mine':
+          _roomSaveUnanswered = false;
           setState(() {
-            _note = mine;
+            _note = mine.copyWith(noteId: remote.noteId);
             _baseNote = remote;
             _conflict = null;
             _error = null;
             _dirty = true;
           });
+          _adoptSavedNote(mine);
           await _save();
           break;
         case 'merge':
@@ -2868,6 +3072,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           try {
             final merged =
                 reconcileNoteDraft(base: base, local: mine, remote: remote);
+            _roomSaveUnanswered = false;
             setState(() {
               _note = merged;
               _baseNote = remote;
@@ -2876,6 +3081,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               _dirty = true;
               _loadText(merged);
             });
+            _adoptSavedNote(mine);
             await _save();
           } on NoteConflictException {
             if (mounted) {
@@ -2890,6 +3096,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() => _error = 'Could not recover changes.');
       }
     }
+  }
+
+  /// A new note can conflict with its own first save, which got no answer. From
+  /// here on this page edits that note instead of creating another.
+  void _adoptSavedNote(NoteModel before) {
+    if (!_isRoom || before.noteId.isNotEmpty) return;
+    unawaited(_persistRoomDraftNow());
+    unawaited(_clearRoomDraft(noteId: ''));
+    _listen();
   }
 
   Widget _conflictColumn(BuildContext context, String label, NoteModel note) {
@@ -2908,6 +3123,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   void _applyLatest(NoteModel remote) {
     if (!mounted) return;
     if (_isRoom) unawaited(_clearRoomDraft());
+    _roomSaveUnanswered = false;
     setState(() {
       _note = remote;
       _baseNote = remote;

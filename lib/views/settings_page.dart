@@ -125,8 +125,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _toggle(String key, String label, [String? desc]) {
-    final value =
-        context.watch<SettingsViewModel>().settings.toMap()[key] == true;
+    final settings = context.watch<SettingsViewModel>().settings;
+    final value = key == 'nOrganizations'
+        ? settings.organizationEmails
+        : settings.toMap()[key] == true;
     return SwitchListTile.adaptive(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
         title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
@@ -635,6 +637,11 @@ class _SettingsPageState extends State<SettingsPage> {
                           _toggle('nLive', 'Live note activity')
                         ),
                         (
+                          'Organization emails',
+                          _toggle('nOrganizations', 'Organization emails',
+                              'Assigned tasks and access changes')
+                        ),
+                        (
                           'Connection requests',
                           _toggle('nRequests', 'Connection requests')
                         ),
@@ -963,12 +970,17 @@ Future<void> showEditProfile(BuildContext context) =>
         showDragHandle: true,
         builder: (c) => const _AccountForm(mode: 'profile'));
 
+/// Closes only through its own buttons, so a stray tap cannot end recovery.
 Future<void> showPasswordRecoverySheet(BuildContext context) =>
     showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        showDragHandle: true,
-        builder: (c) => const _AccountForm(mode: 'recovery'));
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        showDragHandle: false,
+        builder: (c) => const PopScope(
+            canPop: false, child: _AccountForm(mode: 'recovery')));
 
 class _AccountForm extends StatefulWidget {
   const _AccountForm({required this.mode});
@@ -1030,7 +1042,7 @@ class _AccountFormState extends State<_AccountForm> {
         child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
                 AppSpacing.sheetGutter,
-                0,
+                recovery ? 24 : 0,
                 AppSpacing.sheetGutter,
                 24 + MediaQuery.viewInsetsOf(context).bottom),
             child: Form(
@@ -1053,7 +1065,7 @@ class _AccountFormState extends State<_AccountForm> {
                         const Padding(
                             padding: EdgeInsets.only(top: 8),
                             child: Text(
-                                'Choose a new password for your Noted account.')),
+                                'Choose a new password for your Noted account. If you keep your current one, you’ll need it the next time you sign in.')),
                       if (profile)
                         Align(
                             alignment: Alignment.centerLeft,
@@ -1155,7 +1167,20 @@ class _AccountFormState extends State<_AccountForm> {
                                           : recovery
                                               ? 'Set new password'
                                               : 'Update password'))),
+                      if (recovery) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                            width: double.infinity,
+                            child: TextButton(
+                                onPressed: _busy ? null : _keepPassword,
+                                child: const Text('Keep current password')))
+                      ],
                     ]))));
+  }
+
+  void _keepPassword() {
+    context.read<AuthViewModel>().dismissPasswordRecovery();
+    Navigator.pop(context);
   }
 
   Future<void> _pickAvatar() async {

@@ -16,6 +16,8 @@ class RoomNoteDraft {
     required this.baseRevision,
     required this.savedAt,
     this.organizationId,
+    this.base,
+    this.unanswered,
   });
 
   factory RoomNoteDraft.fromJson(Map<String, dynamic> json) => RoomNoteDraft(
@@ -30,6 +32,20 @@ class RoomNoteDraft {
         baseRevision: json['baseRevision'] as int? ?? 0,
         savedAt: DateTime.tryParse(json['savedAt'] as String? ?? '') ??
             DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        base: switch (json['base']) {
+          {
+            'title': final String title,
+            'content': final String content,
+            'category': final String category,
+            'color': final String color,
+          } =>
+            (title: title, content: content, category: category, color: color),
+          _ => null,
+        },
+        unanswered: switch (json['unanswered']) {
+          final Map<String, dynamic> save => save,
+          _ => null,
+        },
       );
 
   final String userId;
@@ -42,6 +58,14 @@ class RoomNoteDraft {
   final String color;
   final int baseRevision;
   final DateTime savedAt;
+
+  /// The note as it was when these edits began, so a restore can tell the
+  /// person's changes from what others changed since. Older drafts lack it.
+  final ({String title, String content, String category, String color})? base;
+
+  /// A save that had no answer when the draft was stored. It has to be settled
+  /// before the draft is merged, or its text could appear twice.
+  final Map<String, dynamic>? unanswered;
 
   bool isExpiredAt(DateTime now, Duration ttl) =>
       now.toUtc().difference(savedAt.toUtc()) > ttl;
@@ -57,6 +81,14 @@ class RoomNoteDraft {
         'color': color,
         'baseRevision': baseRevision,
         'savedAt': savedAt.toUtc().toIso8601String(),
+        if (base case final base?)
+          'base': {
+            'title': base.title,
+            'content': base.content,
+            'category': base.category,
+            'color': base.color,
+          },
+        if (unanswered != null) 'unanswered': unanswered,
       };
 }
 

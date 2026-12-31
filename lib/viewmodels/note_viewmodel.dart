@@ -224,7 +224,8 @@ class NoteViewModel extends ChangeNotifier {
     notifyListeners();
     for (final note in affected) {
       try {
-        await _repository.updateNote(note.copyWith(category: target));
+        await _repository.updateNote(note.copyWith(category: target),
+            base: note);
       } catch (_) {
         // The stream reports the real state; one failed row keeps its category.
       }

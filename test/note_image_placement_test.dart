@@ -686,4 +686,171 @@ void main() {
         'First paragraph\nSecond paragraph');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  group('undo for inline images', () {
+    const attached = {
+      'type': 'image',
+      'name': 'photo.png',
+      'path': 'users/owner/notes/note/1_photo.png',
+      'url': _imageRef,
+    };
+    NoteModel withImage({bool entry = false}) =>
+        NoteModel.empty('owner').copyWith(
+          noteId: 'note',
+          revision: 1,
+          content: _richContent([
+            {'insert': 'First\n'},
+            {
+              'insert': {'image': _imageRef}
+            },
+            {'insert': '\nSecond\n'},
+          ]),
+          attachments: [if (entry) attached],
+        );
+    Future<void> choose(WidgetTester tester, String action) async {
+      await tester.tap(find.byTooltip('Image actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    for (final entry in [false, true]) {
+      testWidgets(
+          'removing an image ${entry ? 'with' : 'without'} an attachment entry can be undone after more typing',
+          (tester) async {
+        final note = withImage(entry: entry);
+        final harness = _harness(note);
+        addTearDown(harness.dispose);
+        await _pumpEditor(tester, harness, note);
+        final controller = _controller(tester);
+
+        await choose(tester, 'Remove image');
+        expect(NoteImageDocument.images(controller.document), isEmpty);
+        expect(find.text('Image removed'), findsOneWidget);
+        expect(harness.attachments.removed, isEmpty);
+
+        controller.replaceText(0, 0, 'New ', null);
+        await tester.pump();
+        await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+        await tester.pump();
+        final images = NoteImageDocument.images(controller.document);
+        expect(images.single.index, 'New First\n'.length);
+        expect(controller.document.toPlainText(), startsWith('New First\n'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(harness.repo.saved.last.attachments, entry ? [attached] : isEmpty);
+        expect(harness.repo.saved.last.content, contains(_imageRef));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+    }
+
+    testWidgets('undo restores the image after a remote edit', (tester) async {
+      final note = withImage();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+      await choose(tester, 'Remove image');
+      await tester.pump(const Duration(seconds: 1));
+      harness.repo.updates.add(harness.repo.saved.last.copyWith(
+          revision: 9,
+          content: _richContent([
+            {'insert': 'Remote\nFirst\n\nSecond\n'}
+          ])));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pump();
+      expect(NoteImageDocument.images(controller.document).single.index,
+          'Remote\nFirst\n'.length);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('replacing an image can be undone', (tester) async {
+      final note = withImage();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      const other =
+          'noted-media://note-media/users/owner/notes/note/2_new.png';
+      harness.attachments.pending = Completer()
+        ..complete({
+          'type': 'image',
+          'path': 'users/owner/notes/note/2_new.png',
+          'url': other
+        });
+      harness.picker.file = _file();
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+      await tester.tap(find.byTooltip('Image actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace image'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      }
+      await tester.pumpAndSettle();
+      expect(NoteImageDocument.images(controller.document).single.reference,
+          other);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pump();
+      expect(NoteImageDocument.images(controller.document).single.reference,
+          _imageRef);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('undoing a move keeps text typed after it', (tester) async {
+      final note = withImage();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+      await tester.tap(find.byTooltip('Move image'));
+      await tester.pump();
+      controller.updateSelection(
+          const TextSelection.collapsed(offset: 0), quill.ChangeSource.local);
+      await tester.pump();
+      await tester.tap(find.text('Move here'));
+      await tester.pumpAndSettle();
+      expect(NoteImageDocument.images(controller.document).single.index, 0);
+      controller.replaceText(
+          controller.document.length - 1, 0, ' typed', null);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.pumpAndSettle();
+      expect(NoteImageDocument.images(controller.document).single.index,
+          'First\n'.length);
+      expect(controller.document.toPlainText(), contains('typed'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('Undo is reachable without opening formatting', (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final note = withImage();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+      IconButton button() => tester.widget<IconButton>(find.ancestor(
+          of: find.byTooltip('Undo'), matching: find.byType(IconButton)));
+      expect(button().onPressed, isNull);
+      controller.replaceText(0, 0, 'Oops ', null);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pump();
+      expect(controller.document.toPlainText(), startsWith('First'));
+      await tester.tap(find.byTooltip('Formatting'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Undo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    });
+  });
 }

@@ -22,7 +22,14 @@ class OrganizationTask {
         description = row['description'] as String,
         status = OrganizationTaskStatus.fromKey(row['status'] as String),
         dueOn = DateTime.tryParse(row['due_on'] as String? ?? ''),
-        revision = row['revision'] as int;
+        revision = row['revision'] as int,
+        checklistTotal = _checklist(row).length,
+        checklistDone =
+            _checklist(row).where((item) => item['completed'] == true).length;
+
+  static Iterable<Map<String, dynamic>> _checklist(Map<String, dynamic> row) =>
+      (row['organization_task_checklist'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>();
 
   final String id;
   final String roomId;
@@ -34,6 +41,10 @@ class OrganizationTask {
   final OrganizationTaskStatus status;
   final DateTime? dueOn;
   final int revision;
+
+  /// Zero unless the query embedded the checklist, as the room list does.
+  final int checklistTotal;
+  final int checklistDone;
 }
 
 class OrganizationTaskDraft {
@@ -63,7 +74,7 @@ class TaskChecklistItem {
   final bool completed;
 }
 
-enum TaskChecklistAction { save, toggle, delete }
+enum TaskChecklistAction { save, toggle, delete, restore }
 
 class OrganizationChannelProgress {
   OrganizationChannelProgress.fromMap(Map<String, dynamic> row)
@@ -85,12 +96,46 @@ class OrganizationRoomProgressSummary {
       : roomId = row['room_id'] as String,
         total = row['total'] as int,
         completed = row['completed'] as int,
-        overdue = row['overdue'] as int? ?? 0;
+        overdue = row['overdue'] as int? ?? 0,
+        name = row['name'] as String?,
+        channelName = row['channel_name'] as String?;
 
   final String roomId;
   final int total;
   final int completed;
   final int overdue;
+
+  /// Sent with the organization overview only.
+  final String? name;
+  final String? channelName;
+}
+
+/// Progress across the rooms of an organization, or of a single room.
+class OrganizationTaskOverview {
+  OrganizationTaskOverview.fromMap(Map<String, dynamic> row)
+      : progress = OrganizationChannelProgress.fromMap(
+            row['progress'] as Map<String, dynamic>),
+        overdue = row['overdue'] as int,
+        roomCount = row['room_count'] as int,
+        rooms = (row['rooms'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(OrganizationRoomProgressSummary.fromMap)
+            .toList();
+
+  OrganizationTaskOverview.room(OrganizationChannelDashboard dashboard)
+      : progress = dashboard.progress,
+        overdue = dashboard.overdue,
+        roomCount = null,
+        rooms = const [];
+
+  final OrganizationChannelProgress progress;
+  final int overdue;
+
+  /// Rooms the caller can open, with or without tasks. Null for one room.
+  final int? roomCount;
+
+  /// Rooms with active tasks, those needing attention first.
+  final List<OrganizationRoomProgressSummary> rooms;
 }
 
 class OrganizationChannelDashboard {
@@ -102,6 +147,8 @@ class OrganizationChannelDashboard {
             .whereType<Map<String, dynamic>>()
             .map(OrganizationRoomProgressSummary.fromMap)
             .toList(),
+        taskCount = row['task_count'] as int? ??
+            (row['progress'] as Map<String, dynamic>)['total'] as int,
         tasks = (row['tasks'] as List)
             .cast<Map<String, dynamic>>()
             .map(OrganizationTask.fromMap)
@@ -110,5 +157,9 @@ class OrganizationChannelDashboard {
   final OrganizationChannelProgress progress;
   final int overdue;
   final List<OrganizationRoomProgressSummary> roomSummary;
+
+  /// Tasks matching every filter, across all pages. [progress] ignores the
+  /// status filter, so it cannot be used for paging.
+  final int taskCount;
   final List<OrganizationTask> tasks;
 }

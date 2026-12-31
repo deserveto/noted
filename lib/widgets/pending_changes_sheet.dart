@@ -26,7 +26,11 @@ class PendingChangesSheet extends StatefulWidget {
 
   /// Lets the editor reconcile its open draft after a copy or discard.
   final ValueChanged<String>? onCopied;
-  final VoidCallback? onDiscarded;
+
+  /// Receives the note as it was before the discarded changes, when known.
+  /// `neverSaved` is true for a note that has no server copy to return to.
+  final void Function(NoteModel? original, {required bool neverSaved})?
+      onDiscarded;
   @override
   State<PendingChangesSheet> createState() => _PendingChangesSheetState();
 }
@@ -111,7 +115,10 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
         'Couldn’t retry these changes.');
   }
 
-  Future<void> _copy(String noteId, List<PendingNoteOperation> ops) async {
+  Future<void> _copy(String noteId) async {
+    const store = OfflineNoteStore();
+    // The editor can queue more text while this sheet is open.
+    final ops = await store.opsForNote(widget.uid, noteId);
     NoteModel? source;
     for (final op in ops.reversed) {
       if (op.local != null) {
@@ -135,7 +142,9 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
     String? newId;
     final saved = await _run(() async {
       newId = await NoteRepository().createNote(copy);
-      await const OfflineNoteStore().removeOpsForNote(widget.uid, noteId);
+      for (final op in ops) {
+        await store.removeOp(widget.uid, op.opId);
+      }
     }, 'Couldn’t save a copy.');
     if (saved && mounted) notedToast(context, 'Saved as a copy');
     if (saved && newId != null) widget.onCopied?.call(newId!);
@@ -152,12 +161,22 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
         confirmLabel: neverSaved ? 'Discard note' : 'Discard',
         destructive: true);
     if (!confirmed || !mounted) return;
+    NoteModel? original;
+    for (final op in await const OfflineNoteStore()
+        .opsForNote(widget.uid, noteId)) {
+      if (op.base case final base? when !base.isUnconfirmed) {
+        original = base;
+        break;
+      }
+    }
     final discarded = await _run(
         () => const OfflineNoteStore()
             .removeOpsForNote(widget.uid, noteId),
         'Couldn’t discard these changes.');
     if (discarded && mounted) notedToast(context, 'Pending changes discarded');
-    if (discarded) widget.onDiscarded?.call();
+    if (discarded) {
+      widget.onDiscarded?.call(original, neverSaved: neverSaved);
+    }
   }
 
   @override
@@ -265,8 +284,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
                                           OutlinedButton(
                                               onPressed: _busy
                                                   ? null
-                                                  : () => _copy(
-                                                      entry.key, entry.value),
+                                                  : () => _copy(entry.key),
                                               child:
                                                   const Text('Save as copy')),
                                         TextButton(
