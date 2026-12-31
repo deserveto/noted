@@ -57,6 +57,12 @@ export async function sendResendEmail(params: {
   return { sent: true };
 }
 
+/** The website address for email links, or '' until the website is live. */
+export function liveWebUrl(env: { appUrl?: string; webLinksEnabled?: boolean }): string {
+  const url = env.appUrl?.trim().replace(/\/+$/, '') ?? '';
+  return env.webLinksEnabled && url.startsWith('https://') ? url : '';
+}
+
 export interface OrganizationActivityLocation {
   event: string;
   organization: string;

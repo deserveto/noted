@@ -12,6 +12,7 @@ import {
   describeActivityLocation,
   isNotificationEmailEnabled,
   isNotificationEmailMuted,
+  liveWebUrl,
   sendResendEmail,
   type EmailEnv,
   type OrganizationActivityLocation,
@@ -270,7 +271,7 @@ export async function handleScheduledMaintenanceRequest(
               html: buildNotificationEmailHtml({
                 title: notif.title,
                 body: notif.body,
-                appUrl: isOrganization && !deps.env.webLinksEnabled ? undefined : deps.env.appUrl,
+                appUrl: liveWebUrl(deps.env),
                 noteId: notif.note_id,
                 location: isOrganization
                   ? describeActivityLocation(
@@ -318,7 +319,7 @@ export async function handleScheduledMaintenanceRequest(
           .slice(0, 6)
           .map((n) => `<li>${escapeHtml(n.title || 'Untitled')}</li>`)
           .join('');
-        const appUrl = deps.env.appUrl?.trim().replace(/\/+$/, '') ?? '';
+        const appUrl = liveWebUrl(deps.env);
 
         const result = await sendResendEmail({
           fetchImpl: deps.fetchImpl,
@@ -330,7 +331,7 @@ export async function handleScheduledMaintenanceRequest(
             `<p style="font-size:18px;margin:0 0 8px"><strong>Your week in Noted</strong></p>` +
             `<p style="color:#57534E;margin:0 0 12px">${recentNotes.length} note${recentNotes.length === 1 ? '' : 's'} updated in the last week.</p>` +
             `<ul style="color:#1C1917;padding-left:18px">${titles}</ul>` +
-            (appUrl.startsWith('https://')
+            (appUrl
               ? `<p><a href="${escapeHtml(appUrl)}" style="color:#2D6A4F;font-weight:600">Open Noted</a></p>`
               : '') +
             `</div>`,
