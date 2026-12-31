@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../repositories/auth_repository.dart' show AuthLinkFailure;
 import '../utils/app_routes.dart';
 import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
@@ -149,7 +150,9 @@ class _SignInPageState extends State<SignInPage> {
                               Align(
                                   alignment: Alignment.centerRight,
                                   child: TextButton(
-                                      onPressed: _resetPassword,
+                                      onPressed: () => showPasswordResetSheet(
+                                          context,
+                                          initialEmail: _email.text),
                                       style: TextButton.styleFrom(
                                           textStyle: Theme.of(context).textTheme.labelSmall),
                                       child: const Text('Forgot password?'))),
@@ -182,77 +185,107 @@ class _SignInPageState extends State<SignInPage> {
             noteIdFromLink(route.settings.name ?? '') != null ||
             isOrganizationInviteRoute(route.settings.name));
   }
+}
 
-  Future<void> _resetPassword() async {
-    final email = TextEditingController(text: _email.text);
-    final form = GlobalKey<FormState>();
+const linkFailureRouteName = '/link-failure';
+
+/// Asks for a reset link. With [failure], explains first why the link that was
+/// just opened did not work.
+Future<void> showPasswordResetSheet(BuildContext context,
+    {String initialEmail = '', AuthLinkFailure? failure}) async {
+  final sent = await showModalBottomSheet<bool>(
+      context: context,
+      routeSettings: failure == null
+          ? null
+          : const RouteSettings(name: linkFailureRouteName),
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) =>
+          _PasswordResetForm(initialEmail: initialEmail, failure: failure));
+  if (sent == true && context.mounted) {
+    notedToast(context, 'Password reset link sent. Check your email.');
+  }
+}
+
+class _PasswordResetForm extends StatefulWidget {
+  const _PasswordResetForm({required this.initialEmail, this.failure});
+  final String initialEmail;
+  final AuthLinkFailure? failure;
+  @override
+  State<_PasswordResetForm> createState() => _PasswordResetFormState();
+}
+
+class _PasswordResetFormState extends State<_PasswordResetForm> {
+  final _form = GlobalKey<FormState>();
+  late final _email = TextEditingController(text: widget.initialEmail);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+      child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(AppSpacing.sheetGutter, 0,
+              AppSpacing.sheetGutter, 24 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Form(
+              key: _form,
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        widget.failure == null
+                            ? 'Reset your password'
+                            : 'This link didn’t work',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    Text(switch (widget.failure) {
+                      null => 'We’ll send a password reset link to your email.',
+                      AuthLinkFailure.expired =>
+                        'It may have expired, been used already or been replaced by a newer one. To reset your password, request a new link.',
+                      AuthLinkFailure.otherDevice =>
+                        'This link only works on the device that requested it. To reset your password here, request a new link.',
+                      AuthLinkFailure.connection =>
+                        'Noted couldn’t reach the server. To reset your password, check your connection and request a new link.',
+                    }),
+                    const SizedBox(height: 20),
+                    CustomTextField(
+                        controller: _email,
+                        label: 'Email',
+                        keyboardType: TextInputType.emailAddress,
+                        validator: Validators.email),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      InlineError(_error!)
+                    ],
+                    const SizedBox(height: 20),
+                    CustomButton(
+                        label: 'Send reset link',
+                        isLoading: _busy,
+                        onPressed: _send)
+                  ]))));
+
+  Future<void> _send() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     final auth = context.read<AuthViewModel>();
-    await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (sheetContext) {
-          bool busy = false;
-          String? error;
-          return StatefulBuilder(
-              builder: (context, setSheetState) => SafeArea(
-                  child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                          AppSpacing.sheetGutter,
-                          0,
-                          AppSpacing.sheetGutter,
-                          24 + MediaQuery.viewInsetsOf(context).bottom),
-                      child: Form(
-                          key: form,
-                          child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Reset your password',
-                                    style: Theme.of(context).textTheme.titleLarge),
-                                const SizedBox(height: 8),
-                                const Text(
-                                    'We’ll send a password reset link to your email.'),
-                                const SizedBox(height: 20),
-                                CustomTextField(
-                                    controller: email,
-                                    label: 'Email',
-                                    keyboardType: TextInputType.emailAddress,
-                                    validator: Validators.email),
-                                if (error != null) ...[
-                                  const SizedBox(height: 12),
-                                  InlineError(error!)
-                                ],
-                                const SizedBox(height: 20),
-                                CustomButton(
-                                    label: 'Send reset link',
-                                    isLoading: busy,
-                                    onPressed: () async {
-                                      if (!form.currentState!.validate()) {
-                                        return;
-                                      }
-                                      setSheetState(() {
-                                        busy = true;
-                                        error = null;
-                                      });
-                                      final ok =
-                                          await auth.resetPassword(email.text);
-                                      if (!sheetContext.mounted) return;
-                                      if (ok) {
-                                        Navigator.pop(sheetContext);
-                                        if (mounted) {
-                                          notedToast(this.context,
-                                              'Password reset link sent. Check your email.');
-                                        }
-                                      } else {
-                                        setSheetState(() {
-                                          busy = false;
-                                          error = auth.errorMessage;
-                                        });
-                                      }
-                                    })
-                              ])))));
-        });
-    email.dispose();
+    final ok = await auth.resetPassword(_email.text);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _busy = false;
+        _error = auth.errorMessage;
+      });
+    }
   }
 }
