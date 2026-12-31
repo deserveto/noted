@@ -484,7 +484,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
           OrgNavTile(
             leading: const ReferenceIcon('mail'),
             title: 'Enter invitation code',
-            subtitle: 'Review an invitation code or link from your email',
+            subtitle: 'Paste the code or link you received',
             onTap: _busy ? null : _respondToInvitation,
           ),
         ],
@@ -817,7 +817,7 @@ class _OrganizationInvitationDialogState
           key: _form,
           child: TextFormField(
             decoration: const InputDecoration(
-              labelText: 'Code or link from your email',
+              labelText: 'Invitation code or link',
             ),
             autofocus: true,
             autocorrect: false,
@@ -826,7 +826,7 @@ class _OrganizationInvitationDialogState
                 organizationInviteTokenFromLink(_input, allowRawCode: true) !=
                         null
                     ? null
-                    : 'Paste the full invitation code or link from your email.',
+                    : 'Paste the full invitation code or link.',
           ),
         ),
         actions: [

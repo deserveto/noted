@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Invite people to an organization, channel or room directly in Noted or by email. Either way you can copy or share the code, and the confirmation says whether an email was sent.
+- Open an invitation from Activity and accept it without typing a code. Invitation emails now show the code and where to use it instead of a button to a website that isn't live.
+- One person can be invited to several channels and rooms at once. Owners and admins see all channel and room invitations on the Members page, including those for archived areas.
+- Transferring ownership keeps assigned tasks and pending invitations. Pending Admin invitations sent by the former owner are revoked, because only an owner can offer that role.
+- Room managers see which members inherit access from the channel. Archived channels and rooms that still hold content explain why they can't be deleted.
+- Organization emails have their own switch in Settings and say where to find the item in Noted.
 - Noted now opens in the theme you last used instead of flashing light mode before switching to dark. New accounts follow the device theme, and on Android 12 and later the launch screen matches your choice.
 - Headings, buttons and labels now use DM Sans' real Medium, SemiBold and Bold weights instead of artificially thickened text. Text fields have clearer outlines, and the status and navigation bars follow the app theme.
 - Redesigned Noted AI for work: a simpler header, and quick actions for summaries, action items, decisions, risks and open questions, status updates and related notes. Study decks and flashcards have been removed.

@@ -16,11 +16,19 @@ import 'organization_workspaces_page.dart';
 class OrganizationInvitationPage extends StatefulWidget {
   const OrganizationInvitationPage({
     super.key,
-    required this.token,
+    required String this.token,
     this.repository,
-  });
+  }) : invitationId = null;
 
-  final String token;
+  /// Opens an invitation from the signed-in account's own Activity.
+  const OrganizationInvitationPage.fromActivity({
+    super.key,
+    required String this.invitationId,
+    this.repository,
+  }) : token = null;
+
+  final String? token;
+  final String? invitationId;
   final OrganizationRepository? repository;
 
   /// Survives sign-in or an account switch so the invitation stays open.
@@ -57,7 +65,10 @@ class _OrganizationInvitationPageState
 
   void _reload(String uid) {
     _loadedUid = uid;
-    _preview = _repository.previewInvitation(widget.token);
+    final token = widget.token;
+    _preview = token != null
+        ? _repository.previewInvitation(token)
+        : _repository.previewInvitationById(widget.invitationId!);
     _preview!.ignore();
   }
 
@@ -68,7 +79,13 @@ class _OrganizationInvitationPageState
     if (_submitting) return;
     setState(() => _submitting = true);
     try {
-      await _repository.respondToInvitation(widget.token, accept: accept);
+      final token = widget.token;
+      if (token != null) {
+        await _repository.respondToInvitation(token, accept: accept);
+      } else {
+        await _repository.respondToInvitationById(widget.invitationId!,
+            accept: accept);
+      }
       if (!mounted) return;
       notedToast(
         context,
@@ -261,7 +278,9 @@ class _OrganizationInvitationPageState
   }
 
   Widget _buildUnavailable(BuildContext context, Object? error, String uid) {
-    final isPermission = error is PostgrestException && error.code == '42501';
+    final code = error is PostgrestException ? error.code : null;
+    final isPermission = code == '42501';
+    final needsCode = code == missingFunctionCode;
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.gutter),
       children: [
@@ -275,19 +294,23 @@ class _OrganizationInvitationPageState
                 icon: 'lock',
                 message: isPermission
                     ? 'This invitation is unavailable. It may have expired, been revoked, already been used, or been sent to a different verified email address.'
-                    : 'Could not verify this invitation right now. Check your connection and try again.',
+                    : needsCode
+                        ? 'Invitations can’t be opened from Activity yet. Go to Teams > Organizations > Enter invitation code and paste your code there.'
+                        : 'Could not verify this invitation right now. Check your connection and try again.',
               ),
               const SizedBox(height: 20),
               Wrap(
                 spacing: 12,
                 runSpacing: 10,
                 children: [
-                  if (isPermission)
+                  // An Activity entry belongs to this account, so switching
+                  // accounts cannot help there.
+                  if (isPermission && widget.token != null)
                     FilledButton(
                       onPressed: _useAnotherAccount,
                       child: const Text('Use another account'),
                     )
-                  else
+                  else if (!isPermission && !needsCode)
                     FilledButton(
                       onPressed: () => setState(() => _reload(uid)),
                       child: const Text('Retry'),

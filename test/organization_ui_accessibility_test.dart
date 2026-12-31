@@ -250,6 +250,17 @@ void main() {
                 'expires_at': '2026-01-08T00:00:00Z',
               },
             ], request),
+          '/rest/v1/rpc/list_organization_area_invitations' => _json([
+              {
+                'id': _channelId,
+                'email': 'contractor.with.a.long.address@example.com',
+                'scope_role': 'manager',
+                'status': 'pending',
+                'channel_name': 'Design Systems & Research',
+                'room_name': 'Product launch sprint',
+                'area_archived': true,
+              },
+            ], request),
           '/rest/v1/rpc/list_organization_scope_invitations' =>
             _json(const [], request),
           '/rest/v1/organization_channel_members' => _json([
