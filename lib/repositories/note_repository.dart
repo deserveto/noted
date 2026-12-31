@@ -78,6 +78,8 @@ class NoteRepository implements NoteEditorStore {
 
   SupabaseClient get _client => _clientOverride ?? SupabaseService.client;
 
+  static String newNoteId() => _randomId();
+
   static String _randomId([int length = 20]) {
     const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final rng = Random.secure();
@@ -151,8 +153,9 @@ class NoteRepository implements NoteEditorStore {
     try {
       while (client.auth.currentUser?.id == userId) {
         // A rejected change waits for a person to retry, copy or discard it.
-        final op = await _offlineStore.claimNext(userId, sent);
-        if (op == null) break;
+        final claim = await _offlineStore.claimNext(userId, sent);
+        if (claim == null) break;
+        final op = claim.op;
         sent.add(op.opId);
         try {
           switch (op.kind) {
@@ -217,16 +220,19 @@ class NoteRepository implements NoteEditorStore {
             // Stop replay and preserve remaining queue for next reconnect.
             break;
           }
-          final draft = err is NoteConflictException
-              ? (await _offlineStore.reopen(userId, op.opId))?.local
+          // A conflict is an answer: the server holds no attempt of this write.
+          final reopened = err is NoteConflictException
+              ? await _offlineStore.reopen(userId, op.opId)
               : null;
-          if (draft != null &&
+          final draft = reopened?.local;
+          if (reopened != null &&
+              draft != null &&
               draft.attachments.isEmpty &&
               !draft.content.contains('noted-media://') &&
               client.auth.currentUser?.id == userId) {
             // Preserve the user's offline draft as a recovery copy before clearing outbox.
             // Stable identity also makes recovery idempotent after response loss.
-            final recoveryId = 'offline-${op.opId}';
+            final recoveryId = 'offline-${reopened.opId}';
             final baseTitle =
                 draft.title.trim().isEmpty ? 'Untitled' : draft.title.trim();
             final recoveryTitle = '$baseTitle (Offline conflict copy)';
@@ -254,7 +260,7 @@ class NoteRepository implements NoteEditorStore {
                   recoveryNote.toInsertRow(assignedNoteId: recoveryId),
                   onConflict: 'note_id',
                   ignoreDuplicates: true);
-              await _offlineStore.removeOp(userId, op.opId);
+              await _offlineStore.removeOp(userId, reopened.opId);
               applied++;
               continue;
             } catch (copyErr) {
@@ -269,8 +275,10 @@ class NoteRepository implements NoteEditorStore {
           rejected++;
           await _offlineStore.markRejected(
             userId,
-            op.opId,
+            reopened?.opId ?? op.opId,
             _pendingMessage(err),
+            mayBeApplied:
+                reopened == null && claim.resent && !isContentRefusal(err),
           );
         }
       }
@@ -482,22 +490,18 @@ class NoteRepository implements NoteEditorStore {
     await saveCollaborative(note, base ?? note);
   }
 
-  // Backends without the retry-safe parameter reject the call by signature.
-  bool _supportsOperationId = true;
-
   Future<dynamic> _commitRevision(
     SupabaseClient client,
     Map<String, dynamic> params,
     String operationId,
   ) async {
-    if (_supportsOperationId) {
-      try {
-        return await client.rpc('commit_note_revision',
-            params: {...params, 'p_operation_id': operationId});
-      } on PostgrestException catch (error) {
-        if (error.code != 'PGRST202') rethrow;
-        _supportsOperationId = false;
-      }
+    try {
+      return await client.rpc('commit_note_revision',
+          params: {...params, 'p_operation_id': operationId});
+    } on PostgrestException catch (error) {
+      // An older backend, or a schema cache that is reloading. The next save
+      // tries again with the operation id.
+      if (error.code != 'PGRST202') rethrow;
     }
     return client.rpc('commit_note_revision', params: params);
   }
@@ -612,7 +616,8 @@ class NoteRepository implements NoteEditorStore {
       );
       return saved;
     } catch (err) {
-      final uid = _maybeClient?.auth.currentUser?.id ?? local.userId;
+      // [uid] is the account that made this edit, even if another one has
+      // signed in since.
       if (isConnectionFailure(err) && uid.isNotEmpty) {
         final optimistic = local.copyWith(
           updatedAt: DateTime.now(),

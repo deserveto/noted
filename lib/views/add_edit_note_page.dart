@@ -144,6 +144,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   /// A room save got no answer, so the server may or may not hold its text.
   bool _roomSaveUnanswered = false;
+  bool _restoringDraft = false;
   RoomNoteDraft? _recoveredDraft;
   bool _checkedRecoveredDraft = false;
   bool _foreground = true;
@@ -695,6 +696,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                 category: _baseNote!.category,
                 color: _baseNote!.color,
               ),
+        unanswered: room.unansweredSave(_note!.noteId)?.toJson(),
         savedAt: DateTime.now(),
       ),
     );
@@ -744,10 +746,53 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     setState(() => _recoveredDraft = draft);
   }
 
-  void _restoreRecoveredDraft() {
+  Future<void> _restoreRecoveredDraft() async {
     final draft = _recoveredDraft;
     final current = _note;
-    if (draft == null || current == null || !_editable) return;
+    if (draft == null || current == null || !_editable || _restoringDraft) {
+      return;
+    }
+    final unanswered = RoomNoteSave.fromJson(draft.unanswered);
+    if (unanswered != null) {
+      _restoringDraft = true;
+      NoteModel? settled;
+      try {
+        settled = await widget.roomNotes!.resend(unanswered);
+      } catch (error) {
+        if (error is! NoteConflictException && !isContentRefusal(error)) {
+          if (mounted) {
+            setState(() => _error =
+                'Couldn’t restore this draft. Check your connection and try again.');
+          }
+          return;
+        }
+        // It was never applied, so the draft can be merged as it is.
+      } finally {
+        _restoringDraft = false;
+      }
+      if (!mounted || !identical(_recoveredDraft, draft)) return;
+      if (settled != null) {
+        final isNew = current.noteId.isEmpty;
+        final restored = settled.copyWith(
+          title: draft.title,
+          content: draft.content,
+          category: draft.category,
+          color: draft.color,
+        );
+        setState(() {
+          _recoveredDraft = null;
+          _note = restored;
+          _loadText(restored);
+        });
+        _editVersion++;
+        _mergeRemote(settled, original: unanswered.local);
+        if (isNew) {
+          unawaited(_clearRoomDraft(noteId: ''));
+          _listen();
+        }
+        return;
+      }
+    }
     final local = current.copyWith(
       title: draft.title,
       content: draft.content,
@@ -904,18 +949,29 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     });
     try {
       NoteModel saved;
-      if (snapshot.noteId.isEmpty || snapshot.noteId.startsWith('local-')) {
-        // A note parked after a rejected create has a synthetic id; a later
-        // edit must retry creation, not a collaborative save against no row.
-        final id = await _editorStore.createNote(
-            snapshot.copyWith(noteId: ''));
-        if (snapshot.noteId.startsWith('local-')) {
+      // Older versions parked a refused new note under a temporary id. Until it
+      // leaves the queue there is no row to update.
+      final parkedDraft = snapshot.noteId.startsWith('local-') &&
+          OfflineNoteStore.statusFor(_uid, snapshot.noteId) != null;
+      if (snapshot.noteId.isEmpty || parkedDraft) {
+        final creating =
+            _editorStore.createNote(snapshot.copyWith(noteId: ''));
+        if (_isRoom) unawaited(_persistRoomDraftNow());
+        final id = await creating;
+        if (parkedDraft) {
           await const OfflineNoteStore().removeOpsForNote(
               _uid, snapshot.noteId);
         }
         saved = snapshot.copyWith(noteId: id, updatedAt: DateTime.now());
       } else {
-        saved = await _editorStore.saveCollaborative(snapshot, _mergeBase);
+        // While a refused save is parked the queue supplies the base itself.
+        // After it leaves, its text is what this edit builds on.
+        final saving = _editorStore.saveCollaborative(
+            snapshot,
+            _parkedNote?.copyWith(revision: NoteModel.unconfirmedRevision) ??
+                _baseNote!);
+        if (_isRoom) unawaited(_persistRoomDraftNow());
+        saved = await saving;
       }
       if (!mounted) return true;
       if (_isRoom && (_accessUnavailable || !widget.roomNotes!.sameAccount)) {
@@ -960,7 +1016,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return !_dirty;
     } on NoteConflictException catch (e) {
       if (mounted) {
-        _roomSaveUnanswered = false;
         setState(() {
           _saving = false;
           if (_isRoom &&
@@ -975,14 +1030,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return false;
     } catch (e) {
       if (!mounted) return false;
-      if (_isRoom) _roomSaveUnanswered = isConnectionFailure(e);
-      final base = _baseNote;
+      if (_isRoom) {
+        // Only an accepted save or the person's choice settles this. A refusal
+        // says nothing about an earlier save that got no answer.
+        _roomSaveUnanswered = _roomSaveUnanswered || isConnectionFailure(e);
+        unawaited(_persistRoomDraftNow());
+      }
+      final base = _baseNote == null ? null : _mergeBase;
       if (!_isRoom && base != null && _uid.isNotEmpty) {
         // A permanent rejection becomes a parked change, so the status chip
         // offers the same Retry / Save as copy / Discard path as offline edits.
         final id = snapshot.noteId.isNotEmpty
             ? snapshot.noteId
-            : 'local-${DateTime.now().microsecondsSinceEpoch}';
+            : NoteRepository.newNoteId();
         final local = snapshot.copyWith(noteId: id);
         final opId = 'rejected-${DateTime.now().microsecondsSinceEpoch}';
         try {
@@ -1012,6 +1072,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             }
             _error = null;
           });
+          if (snapshot.noteId.isEmpty) _listen();
           return false;
         } catch (_) {
           // Fall through to the plain error when the local queue fails too.
@@ -1277,9 +1338,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                       });
                       _listen();
                     },
-                    onDiscarded: (original) {
+                    onDiscarded: (original, {required neverSaved}) {
                       if (!mounted) return;
-                      if (noteId.startsWith('local-')) {
+                      if (neverSaved) {
                         Navigator.pop(context);
                         return;
                       }
@@ -3011,6 +3072,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           _applyLatest(remote);
           break;
         case 'mine':
+          _roomSaveUnanswered = false;
           setState(() {
             _note = mine;
             _baseNote = remote;
@@ -3031,6 +3093,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           try {
             final merged =
                 reconcileNoteDraft(base: base, local: mine, remote: remote);
+            _roomSaveUnanswered = false;
             setState(() {
               _note = merged;
               _baseNote = remote;
@@ -3071,6 +3134,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   void _applyLatest(NoteModel remote) {
     if (!mounted) return;
     if (_isRoom) unawaited(_clearRoomDraft());
+    _roomSaveUnanswered = false;
     setState(() {
       _note = remote;
       _baseNote = remote;

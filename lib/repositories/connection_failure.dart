@@ -13,7 +13,11 @@ bool isConnectionFailure(Object error) {
     return true;
   }
   if (error is PostgrestException) {
-    return const {'502', '503', '504'}.contains(error.code);
+    final code = error.code ?? '';
+    // PostgREST reports its own connection and schema problems as PGRST000 to
+    // PGRST003. A bare HTTP status means a gateway answered, not the database.
+    // Database refusals carry a five-character SQLSTATE instead.
+    return RegExp(r'^(5\d\d|408|429|PGRST00[0-3])$').hasMatch(code);
   }
   final msg = error.toString().toLowerCase();
   return msg.contains('socketexception') ||
@@ -22,3 +26,9 @@ bool isConnectionFailure(Object error) {
       msg.contains('network is unreachable') ||
       msg.contains('connection refused');
 }
+
+/// True when the database refused the values themselves. The same write would
+/// have been refused before, so no earlier attempt can have been applied.
+bool isContentRefusal(Object error) =>
+    error is PostgrestException &&
+    RegExp(r'^2[23][0-9A-Z]{3}$').hasMatch(error.code ?? '');

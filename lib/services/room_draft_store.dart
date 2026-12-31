@@ -17,6 +17,7 @@ class RoomNoteDraft {
     required this.savedAt,
     this.organizationId,
     this.base,
+    this.unanswered,
   });
 
   factory RoomNoteDraft.fromJson(Map<String, dynamic> json) => RoomNoteDraft(
@@ -41,6 +42,10 @@ class RoomNoteDraft {
             (title: title, content: content, category: category, color: color),
           _ => null,
         },
+        unanswered: switch (json['unanswered']) {
+          final Map<String, dynamic> save => save,
+          _ => null,
+        },
       );
 
   final String userId;
@@ -57,6 +62,10 @@ class RoomNoteDraft {
   /// The note as it was when these edits began, so a restore can tell the
   /// person's changes from what others changed since. Older drafts lack it.
   final ({String title, String content, String category, String color})? base;
+
+  /// A save that had no answer when the draft was stored. It has to be settled
+  /// before the draft is merged, or its text could appear twice.
+  final Map<String, dynamic>? unanswered;
 
   bool isExpiredAt(DateTime now, Duration ttl) =>
       now.toUtc().difference(savedAt.toUtc()) > ttl;
@@ -79,6 +88,7 @@ class RoomNoteDraft {
             'category': base.category,
             'color': base.color,
           },
+        if (unanswered != null) 'unanswered': unanswered,
       };
 }
 

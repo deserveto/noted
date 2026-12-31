@@ -55,12 +55,13 @@ class PendingNoteOperation {
     PendingNoteOpState? state,
     String? lastError,
     bool clearError = false,
+    String? opId,
     NoteModel? local,
     bool clearBase = false,
     bool? attempted,
   }) {
     return PendingNoteOperation(
-      opId: opId,
+      opId: opId ?? this.opId,
       kind: kind,
       noteId: noteId,
       queuedAt: queuedAt,
@@ -460,16 +461,26 @@ class OfflineNoteStore {
       op.kind == PendingNoteOpKind.saveCollaborative;
 
   /// The next write to replay, frozen before it is sent. Reads the live queue,
-  /// so edits queued during a replay are sent by that same replay.
-  Future<PendingNoteOperation?> claimNext(String uid, Set<String> done) async {
+  /// so edits queued during a replay are sent by that same replay. `resent` is
+  /// true when an earlier attempt may already have been applied.
+  Future<({PendingNoteOperation op, bool resent})?> claimNext(
+      String uid, Set<String> done) async {
     if (uid.isEmpty) return null;
-    PendingNoteOperation? claimed;
+    ({PendingNoteOperation op, bool resent})? claimed;
     await _mutate(uid, () async {
       final current = List<PendingNoteOperation>.from(await loadOutbox(uid));
-      final index =
-          current.indexWhere((op) => !op.rejected && !done.contains(op.opId));
+      // Text typed after a parked write builds on it, so it waits as well.
+      final parked = {
+        for (final op in current)
+          if (op.rejected && _isContentWrite(op)) op.noteId
+      };
+      final index = current.indexWhere((op) =>
+          !op.rejected &&
+          !done.contains(op.opId) &&
+          !(_isContentWrite(op) && parked.contains(op.noteId)));
       if (index < 0) return;
       var op = current[index];
+      final resent = _isContentWrite(op) && op.attempted != false;
       if (_isContentWrite(op) && op.attempted != true) {
         op = op.copyWith(
           attempted: true,
@@ -481,13 +492,14 @@ class OfflineNoteStore {
         current[index] = op;
         await _writeOutbox(uid, current);
       }
-      claimed = op;
+      claimed = (op: op, resent: resent);
     });
     return claimed;
   }
 
-  /// Reopens a write the server definitely refused, together with the edits
-  /// queued behind it, so one draft holds everything the person typed.
+  /// Reopens a write that was certainly never applied, together with the edits
+  /// queued behind it, so one draft holds everything the person typed. Changed
+  /// content gets a new id: the old one may already name a stored copy.
   Future<PendingNoteOperation?> reopen(
     String uid,
     String opId, {
@@ -512,7 +524,7 @@ class OfflineNoteStore {
             later.noteId == op.noteId &&
             later.kind == PendingNoteOpKind.saveCollaborative &&
             later.local != null) {
-          op = op.copyWith(local: later.local);
+          op = op.copyWith(opId: later.opId, local: later.local);
         } else {
           next.add(later);
         }
@@ -541,8 +553,26 @@ class OfflineNoteStore {
 
   /// Parks a rejected write with friendly text. Auto replay skips it until a
   /// person asks to retry, so one rejected change cannot retry forever.
-  Future<void> markRejected(String uid, String opId, String message) =>
-      reopen(uid, opId, rejectedMessage: message);
+  ///
+  /// With [mayBeApplied] the write stays frozen under its id, because an
+  /// earlier attempt could have reached the server. Retrying it is then safe.
+  Future<void> markRejected(String uid, String opId, String message,
+      {bool mayBeApplied = false}) async {
+    if (!mayBeApplied) {
+      await reopen(uid, opId, rejectedMessage: message);
+      return;
+    }
+    if (uid.isEmpty) return;
+    await _mutate(uid, () async {
+      await _writeOutbox(uid, [
+        for (final op in await loadOutbox(uid))
+          if (op.opId == opId)
+            op.copyWith(state: PendingNoteOpState.rejected, lastError: message)
+          else
+            op
+      ]);
+    });
+  }
 
   Future<void> retryRejected(String uid, {String? noteId}) {
     if (uid.isEmpty) return Future<void>.value();

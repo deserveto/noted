@@ -47,6 +47,8 @@ class _FakeRoomRepo extends Fake implements RoomNoteRepository {
 
   @override
   bool sameAccount = true;
+  @override
+  RoomNoteSave? unansweredSave(String noteId) => null;
 
   @override
   bool canEdit;

@@ -20,6 +20,7 @@ import 'package:noted/repositories/settings_repository.dart';
 import 'package:noted/services/offline_note_store.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/document_codec.dart';
+import 'package:noted/utils/note_draft_reconciliation.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
@@ -33,7 +34,9 @@ class Server {
   Server(this.row);
   NoteModel row;
   bool offline = false, loseNextAck = false, retrySafe = true;
-  bool refuse = false;
+  bool loseNextCopyAck = false;
+  bool refuse = false, gatewayAfterApply = false;
+  String refuseCode = '42501';
   final receipts = <String>{};
   Completer<void>? holdAck, holdRequest;
   Completer<void> reached = Completer<void>();
@@ -58,7 +61,7 @@ class Server {
       final operationId = p['p_operation_id'] as String?;
       if (refuse) {
         return http.Response(
-            jsonEncode({'code': '42501', 'message': 'denied'}), 403,
+            jsonEncode({'code': refuseCode, 'message': 'denied'}), 403,
             request: r, headers: {'content-type': 'application/json'});
       }
       if (operationId != null && !retrySafe) {
@@ -85,6 +88,10 @@ class Server {
         loseNextAck = false;
         throw http.ClientException('Connection closed before full header');
       }
+      if (gatewayAfterApply) {
+        gatewayAfterApply = false;
+        return http.Response('<html>timeout</html>', 524, request: r);
+      }
       if (holdAck != null) {
         if (!reached.isCompleted) reached.complete();
         await holdAck!.future;
@@ -96,7 +103,14 @@ class Server {
     }
     if (r.url.path.endsWith('/notes') && r.method == 'POST') {
       final b = jsonDecode(r.body);
-      other.add(Map<String, dynamic>.from(b is List ? b.first : b));
+      final copy = Map<String, dynamic>.from(b is List ? b.first : b);
+      if (!other.any((stored) => stored['note_id'] == copy['note_id'])) {
+        other.add(copy);
+      }
+      if (loseNextCopyAck) {
+        loseNextCopyAck = false;
+        throw http.ClientException('Connection reset');
+      }
       return ok([]);
     }
     return ok([]);
@@ -120,6 +134,15 @@ class Server {
 class StreamRepo extends NoteRepository {
   StreamRepo({super.client});
   final updates = StreamController<NoteModel?>.broadcast();
+  @override
+  Stream<NoteModel?> watchNote(String noteId) => updates.stream;
+}
+
+class StreamRoom extends RoomNoteRepository {
+  StreamRoom({super.client}) : super('room');
+  final updates = StreamController<NoteModel?>.broadcast();
+  @override
+  bool get canEdit => true;
   @override
   Stream<NoteModel?> watchNote(String noteId) => updates.stream;
 }
@@ -335,6 +358,117 @@ void main() {
     expect(await store.loadOutbox(uid), isEmpty);
   });
 
+  for (final code in ['42501', 'PGRST002']) {
+    test('text typed before a refused resend ($code) survives Retry', () async {
+      final (s, repo) = await open();
+      s.loseNextAck = true;
+      final first = await repo.saveCollaborative(
+          start.copyWith(content: doc('Base\nA line\n')), start);
+      final second = await repo.saveCollaborative(
+          first.copyWith(content: doc('Base\nA line\nB line\n')), first);
+      s
+        ..refuse = true
+        ..refuseCode = code;
+      await repo
+          .flushOfflineOutbox(uid)
+          .catchError((Object _) {}, test: (e) => e is OfflineSyncException);
+      await repo.saveCollaborative(
+          second.copyWith(content: doc('Base\nA line\nB line\nC line\n')),
+          second);
+      await repo
+          .flushOfflineOutbox(uid)
+          .catchError((Object _) {}, test: (e) => e is OfflineSyncException);
+      s.refuse = false;
+      await repo.retryRejectedOutbox(uid);
+      expect(text(s.row.content), 'Base\nA line\nB line\nC line\n');
+      expect(await store.loadOutbox(uid), isEmpty);
+    });
+  }
+
+  test('a write refused for its content reopens with later typing', () async {
+    final (s, repo) = await open();
+    s
+      ..refuse = true
+      ..refuseCode = '22023';
+    await store.enqueue(
+        uid,
+        PendingNoteOperation(
+            opId: 'first-attempt',
+            kind: PendingNoteOpKind.saveCollaborative,
+            noteId: 'n1',
+            queuedAt: DateTime(2026),
+            base: start,
+            local: start.copyWith(content: doc('Base\nA line\n'))));
+    await expectLater(
+        repo.flushOfflineOutbox(uid), throwsA(isA<OfflineSyncException>()));
+    final parked = (await store.loadOutbox(uid)).single;
+    s.refuse = false;
+    await repo.saveCollaborative(
+        parked.local!.copyWith(content: doc('Base\nA line\nB line\n')),
+        parked.local!);
+    await repo.flushOfflineOutbox(uid);
+    expect(text(s.row.content), 'Base\nA line\nB line\n');
+    expect(await store.loadOutbox(uid), isEmpty);
+  });
+
+  test('text typed after an unanswered conflict copy reaches a copy', () async {
+    final (s, repo) = await open();
+    s.offline = true;
+    final mine = await repo.saveCollaborative(
+        start.copyWith(title: 'A title', content: doc('Base\nA line\n')), start);
+    s.editByB(doc('Base\nB line\n'), title: 'B title');
+    s
+      ..offline = false
+      ..loseNextCopyAck = true;
+    await repo.flushOfflineOutbox(uid);
+    final hold = s.holdRequest = Completer<void>();
+    s.reached = Completer<void>();
+    final flush = repo.flushOfflineOutbox(uid);
+    await s.reached.future;
+    await repo.saveCollaborative(
+        mine.copyWith(content: doc('Base\nA line\nmore\n')), mine);
+    s.holdRequest = null;
+    hold.complete();
+    await flush;
+    expect(s.other.map((copy) => text(copy['content'] as String)),
+        contains('Base\nA line\nmore\n'));
+    expect(await store.loadOutbox(uid), isEmpty);
+  });
+
+  test('a gateway timeout after the save was applied does not repeat it',
+      () async {
+    final (s, repo) = await open();
+    s.gatewayAfterApply = true;
+    final queued = await repo.saveCollaborative(
+        start.copyWith(content: doc('Base\nA line\n')), start);
+    expect(queued.isUnconfirmed, isTrue);
+    s.editByB(doc('Base\nA line\nB line\n'));
+    await repo.saveCollaborative(
+        queued.copyWith(content: doc('Base\nA line\nmore\n')), queued);
+    await repo.flushOfflineOutbox(uid);
+    expect('A line'.allMatches(text(s.row.content)), hasLength(1));
+    expect(text(s.row.content), allOf(contains('B line'), contains('more')));
+  });
+
+  test('an edit stays with the account that made it', () async {
+    final (s, repo) = await open();
+    final hold = s.holdRequest = Completer<void>();
+    final saving = repo.saveCollaborative(
+        start.copyWith(content: doc('Base\nA line\n')), start);
+    await s.reached.future;
+    const other = '22222222-2222-4222-8222-222222222222';
+    final session = s.client.auth.currentSession!.toJson();
+    await s.client.auth.setInitialSession(jsonEncode({
+      ...session,
+      'user': {...session['user'] as Map, 'id': other}
+    }));
+    s.offline = true;
+    hold.complete();
+    await saving;
+    expect(await store.loadOutbox(other), isEmpty);
+    expect(await store.loadOutbox(uid), hasLength(1));
+  });
+
   test('a quick category change survives an edit made elsewhere', () async {
     final (s, repo) = await open();
     s.editByB(doc('Base\nB line\n'));
@@ -427,6 +561,29 @@ void main() {
     await closeEditor(tester);
   });
 
+  testWidgets('a second refusal keeps the text accepted in between once',
+      (tester) async {
+    final s = Server(start)..refuse = true;
+    await tester.runAsync(s.signIn);
+    final repo = StreamRepo(client: s.client);
+    final rich = await pumpEditor(tester, s, repo);
+    Future<void> type(String words) async {
+      rich.replaceText((rich.document.length as int) - 1, 0, words, null);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await type(' first');
+    s.refuse = false;
+    await tester.runAsync(() => repo.retryRejectedOutbox(uid));
+    s.refuse = true;
+    await type(' second');
+    s.refuse = false;
+    await tester.runAsync(() => repo.retryRejectedOutbox(uid));
+    expect(text(s.row.content).trim(), 'Base first second');
+    await closeEditor(tester);
+  });
+
   testWidgets('discarding pending changes brings the original text back',
       (tester) async {
     final s = Server(start)..offline = true;
@@ -452,7 +609,7 @@ void main() {
   group('room notes', () {
     late NoteModel row;
     late Set<String> receipts;
-    late bool loseNextAck, retrySafe;
+    late bool loseNextAck, retrySafe, refuse;
     late SupabaseClient client;
 
     Map<String, dynamic> roomRow() => {
@@ -471,6 +628,7 @@ void main() {
     setUp(() async {
       row = start.copyWith(category: 'General', color: 'blue');
       receipts = {};
+      refuse = false;
       loseNextAck = false;
       retrySafe = true;
       client = SupabaseClient('https://example.invalid', 'fake',
@@ -481,12 +639,14 @@ void main() {
         final p = jsonDecode(r.body) as Map<String, dynamic>;
         final once = r.url.path.endsWith('_once');
         if (once && !retrySafe) return ok({'code': 'PGRST202'}, 404);
+        if (refuse) return ok({'code': '42501', 'message': 'denied'}, 403);
         final operation = p['p_operation_id'] as String?;
         if (receipts.contains(operation)) return ok({'note': roomRow()});
         if (p['p_expected_revision'] != row.revision) {
           return ok({'remote': roomRow()});
         }
         row = row.copyWith(
+            title: p['p_draft']['title'] as String,
             content: p['p_draft']['content'] as String,
             revision: row.revision + 1);
         if (operation != null) receipts.add(operation);
@@ -519,6 +679,137 @@ void main() {
       expect('A line'.allMatches(text(saved.content)), hasLength(1));
       expect(
           text(saved.content), allOf(contains('B line'), contains('more')));
+    });
+
+    test('a conflict after an unanswered save can still be resolved', () async {
+      final repo = RoomNoteRepository('room', client: client);
+      final base = row;
+      loseNextAck = true;
+      await expectLater(
+          repo.saveCollaborative(
+              base.copyWith(content: doc('Base\nA line\n')), base),
+          throwsA(isA<http.ClientException>()));
+      row = row.copyWith(
+          title: 'Theirs',
+          content: doc('Base\nA line\nB line\n'),
+          revision: row.revision + 1);
+      final mine = base.copyWith(
+          title: 'Mine', content: doc('Base\nA line\nmore\n'));
+      late NoteModel theirs;
+      try {
+        await repo.saveCollaborative(mine, base);
+        fail('Both people changed the title');
+      } on NoteConflictException catch (conflict) {
+        theirs = conflict.currentNote;
+      }
+      final latest = await repo.saveCollaborative(
+          theirs.copyWith(content: doc('Base\nA line\nB line\nnew\n')), theirs);
+      expect(text(latest.content), 'Base\nA line\nB line\nnew\n');
+      final kept = await repo.saveCollaborative(
+          mine.copyWith(revision: latest.revision), latest);
+      expect(text(kept.content), 'Base\nA line\nmore\n');
+    });
+
+    test('an unanswered save survives a refusal and a restart', () async {
+      final repo = RoomNoteRepository('room', client: client);
+      final base = row;
+      loseNextAck = true;
+      await expectLater(
+          repo.saveCollaborative(
+              base.copyWith(content: doc('Base\nA line\n')), base),
+          throwsA(isA<http.ClientException>()));
+      refuse = true;
+      final more = base.copyWith(content: doc('Base\nA line\nmore\n'));
+      await expectLater(repo.saveCollaborative(more, base),
+          throwsA(isA<PostgrestException>()));
+      final stored = jsonDecode(jsonEncode(repo.unansweredSave('n1')!.toJson()));
+      refuse = false;
+
+      final reopened = RoomNoteRepository('room', client: client);
+      final save = RoomNoteSave.fromJson(stored)!;
+      final current = await reopened.resend(save);
+      expect(text(current.content), 'Base\nA line\n');
+      final merged = reconcileNoteDraft(
+          base: save.local, local: more, remote: current);
+      expect(text(merged.content), 'Base\nA line\nmore\n');
+      expect(
+          text((await repo.saveCollaborative(more, base)).content),
+          'Base\nA line\nmore\n');
+    });
+
+    Future<dynamic> pumpRoom(WidgetTester tester, StreamRoom room) async {
+      await tester.pumpWidget(MultiProvider(
+          key: UniqueKey(),
+          providers: [
+            ChangeNotifierProvider<AuthViewModel>(create: (_) => _Auth()),
+            ChangeNotifierProvider<SettingsViewModel>(
+                create: (_) => _Settings()),
+          ],
+          child: MaterialApp(
+              theme: AppTheme.light,
+              localizationsDelegates: const [
+                FlutterQuillLocalizations.delegate
+              ],
+              home: AddEditNotePage(
+                  note: row, roomNotes: room, roomLabel: 'Studio / Design'))));
+      await tester.pump();
+      return (tester
+              .widgetList(find.byWidgetPredicate(
+                  (w) => w.runtimeType.toString() == 'QuillEditor'))
+              .first as dynamic)
+          .controller;
+    }
+
+    Future<void> type(WidgetTester tester, dynamic rich, String words) async {
+      rich.replaceText((rich.document.length as int) - 1, 0, words, null);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('a draft restored after the app was killed repeats nothing',
+        (tester) async {
+      final opened = row;
+      final rich =
+          await pumpRoom(tester, StreamRoom(client: client));
+      loseNextAck = true;
+      await type(tester, rich, ' first');
+      expect(text(row.content).trim(), 'Base first');
+      refuse = true;
+      await type(tester, rich, ' second');
+      // Killed here: only what was stored on the device is left.
+      await tester.pumpWidget(const SizedBox());
+      refuse = false;
+      expect(opened.revision, lessThan(row.revision));
+
+      final reopened = await pumpRoom(tester, StreamRoom(client: client));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Restore'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect((reopened.document.toPlainText() as String).trim(),
+          'Base first second');
+      await tester.pump(const Duration(seconds: 1));
+      expect(text(row.content).trim(), 'Base first second');
+      await closeEditor(tester);
+    });
+
+    testWidgets('a refresh after an unanswered and a refused save is safe',
+        (tester) async {
+      final room = StreamRoom(client: client);
+      final rich = await pumpRoom(tester, room);
+      loseNextAck = true;
+      await type(tester, rich, ' first');
+      refuse = true;
+      await type(tester, rich, ' second');
+      room.updates.add(row);
+      await tester.pump();
+      expect((rich.document.toPlainText() as String).trim(),
+          'Base first second');
+      refuse = false;
+      await type(tester, rich, ' third');
+      await tester.pump(const Duration(seconds: 1));
+      expect(text(row.content).trim(), 'Base first second third');
+      await closeEditor(tester);
     });
 
     test('saving works before the retry-safe function is deployed', () async {
