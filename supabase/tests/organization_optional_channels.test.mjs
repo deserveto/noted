@@ -93,8 +93,11 @@ test('notifications, emails and invitations name a channel only when there are s
 
   const invite = async (code, channelId, roomId) => (await ctx.asService(tx => tx.query(
     "select prepare_organization_scoped_invitation(p_organization_id=>$1,p_inviter_id=>$2,p_email=>'outsider@example.com',p_role=>'member',p_token_hash=>$3,p_channel_id=>$4,p_room_id=>$5) v",
-    [org, owner, createHash('sha256').update(code).digest('hex'), channelId, roomId]))).rows[0].v.id;
-  const invitation = await invite('a'.repeat(64), it.channel_id, it.room_id);
+    [org, owner, createHash('sha256').update(code).digest('hex'), channelId, roomId]))).rows[0].v;
+  const roomInvite = await invite('a'.repeat(64), it.channel_id, it.room_id);
+  assert.equal(roomInvite.scopeName, 'IT');
+  assert.equal((await invite('b'.repeat(64), it.channel_id, null)).scopeName, null);
+  const invitation = roomInvite.id;
   const preview = () => value(outsider, 'select preview_organization_invitation_by_id($1) v', [invitation]);
   assert.equal((await preview()).shows_channels, false);
   assert.equal((await preview()).room_name, 'IT');
@@ -102,6 +105,8 @@ test('notifications, emails and invitations name a channel only when there are s
 
   await channel(owner, 'save', null, 'Sales');
   assert.equal((await preview()).shows_channels, true);
+  await ctx.db.query("update organization_invitations set status='revoked' where scope_room_id is null");
+  assert.equal((await invite('c'.repeat(64), it.channel_id, null)).scopeName, 'General');
   await grant(it.channel_id, it.room_id, viewer, 'viewer');
   assert.match((await latest(viewer)).body, / PTI \/ General \/ IT$/);
 

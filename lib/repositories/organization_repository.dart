@@ -36,7 +36,7 @@ class OrganizationRepository {
         _client
             .from('organizations')
             .select(_columns)
-            .order('name')
+            .order('name', ascending: true)
             .order('id')
             .range(start, end));
     _checkUser(uid);
@@ -230,7 +230,7 @@ class OrganizationRepository {
       final query = _scopesQuery(id, isRoom: channelId != null);
       final filtered =
           channelId == null ? query : query.eq('channel_id', channelId);
-      return filtered.order('name').order('id').range(start, end);
+      return filtered.order('name', ascending: true).order('id').range(start, end);
     });
     _checkUser(uid);
     return rows.map(OrganizationScope.fromMap).toList();
@@ -244,7 +244,7 @@ class OrganizationRepository {
             .from('organization_rooms')
             .select('id, name, archived_at, channel_id')
             .eq('organization_id', id)
-            .order('name')
+            .order('name', ascending: true)
             .order('id')
             .range(start, end));
     _checkUser(uid);

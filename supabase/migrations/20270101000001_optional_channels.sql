@@ -124,6 +124,47 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
   WHERE n.id = p_id AND public.can_deliver_organization_activity(n.id)
 $$;
 
+CREATE OR REPLACE FUNCTION public.prepare_organization_scoped_invitation(
+  p_organization_id uuid, p_inviter_id uuid, p_email text, p_role text, p_token_hash text,
+  p_channel_id uuid, p_room_id uuid
+)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  org_name text;
+  scope_name text;
+  recipient text := lower(btrim(p_email));
+  invitation_id uuid;
+BEGIN
+  IF NOT public.is_privileged_context() THEN
+    RAISE EXCEPTION 'Permission denied.' USING ERRCODE = '42501';
+  END IF;
+  SELECT o.name INTO org_name FROM public.organizations o WHERE id = p_organization_id FOR UPDATE;
+  scope_name := public.organization_invitation_scope_name(
+    p_organization_id, p_channel_id, p_room_id, p_inviter_id, p_role
+  );
+  IF scope_name IS NULL THEN
+    RAISE EXCEPTION 'You cannot invite a member to this area.' USING ERRCODE = '42501';
+  END IF;
+  IF recipient IS NULL OR char_length(recipient) > 254 OR recipient !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+     OR p_token_hash IS NULL OR p_token_hash !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Invalid invitation.' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.organization_invitations SET status = 'expired'
+  WHERE organization_id = p_organization_id AND email = recipient
+    AND status = 'pending' AND expires_at <= clock_timestamp();
+  INSERT INTO public.organization_invitations
+    (organization_id, inviter_id, email, role, token_hash, scope_channel_id, scope_room_id, scope_role)
+  VALUES (p_organization_id, p_inviter_id, recipient, CASE WHEN p_role = 'viewer' THEN 'viewer' ELSE 'member' END,
+    p_token_hash, p_channel_id, p_room_id, p_role)
+  RETURNING id INTO invitation_id;
+  -- A lone channel covers the whole organization, so the email leaves it out.
+  IF p_room_id IS NULL AND NOT public.organization_shows_channels(p_organization_id) THEN
+    scope_name := NULL;
+  END IF;
+  RETURN jsonb_build_object('id', invitation_id, 'organizationName', org_name, 'scopeName', scope_name);
+END;
+$$;
+
 -- The preview says whether the organization uses channels, because someone who
 -- has not joined yet cannot look that up. Every check stays in the original.
 ALTER FUNCTION public.preview_organization_invitation_by_id(uuid)

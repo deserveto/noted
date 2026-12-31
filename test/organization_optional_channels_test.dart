@@ -65,6 +65,9 @@ class _Backend {
   final bool failTasks;
   final calls = <(String, Map<String, dynamic>)>[];
 
+  /// Rooms the progress list already knows and the page does not.
+  List<Map<String, Object?>> addedElsewhere = const [];
+
   Iterable<Map<String, dynamic>> bodies(String name) =>
       calls.where((call) => call.$1 == name).map((call) => call.$2);
 
@@ -114,12 +117,15 @@ class _Backend {
             {'channel_id': channel, 'user_id': _me, 'role': 'manager'}
         ]);
       case 'organization_scope_role':
-        return reply(_managesAll || managed.contains(body['p_channel_id'])
+        return reply(_managesAll ||
+                managed.contains(body['p_channel_id']) ||
+                managed.contains(body['p_room_id'])
             ? 'manager'
             : 'member');
       case 'list_organization_members':
         return reply([
-          {'user_id': _me, 'display_name': 'Maya Chen', 'role': role}
+          {'user_id': _me, 'display_name': 'Maya Chen', 'role': role},
+          {'user_id': _other, 'display_name': 'Sam Okoro', 'role': 'member'},
         ]);
       case 'organization_task_overview':
         return reply({
@@ -127,7 +133,7 @@ class _Backend {
           'overdue': 0,
           'room_count': rooms.length,
           'rooms': [
-            for (final room in rooms)
+            for (final room in [...rooms, ...addedElsewhere])
               {
                 'room_id': room['id'],
                 'name': room['name'],
@@ -163,15 +169,19 @@ class _Backend {
         return reply(_add(channel as String, body['p_name'] as String));
       case 'manage_organization_scope':
         if (body['p_kind'] == 'channel') {
-          channels = [_channelRow(_general, body['p_name'] as String)];
-          return reply(_general);
+          final id = channels.isEmpty ? _general : _sales;
+          channels = [...channels, _channelRow(id, body['p_name'] as String)];
+          return reply(id);
         }
         _add(body['p_channel_id'] as String, body['p_name'] as String);
         return reply(_created);
       case 'list_organization_scope_invitations' ||
-            'list_organization_room_inherited_access' ||
             'organization_room_members':
         return reply([]);
+      case 'list_organization_room_inherited_access':
+        return reply([
+          {'user_id': _other, 'role': 'member'}
+        ]);
     }
     throw StateError('Unexpected call: $name');
   }
@@ -428,7 +438,92 @@ void main() {
     await tester.tap(find.text('Channels'));
     await tester.pumpAndSettle();
     expect(find.text('Operations'), findsOneWidget);
-    expect(find.text('New channel'), findsOneWidget);
+    // Frame by frame, so the closing dialog is still on screen when the
+    // request finishes.
+    await tester.tap(find.text('New channel'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Sales');
+    await tester.pump();
+    await tester.tap(find.text('Create'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Sales'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Operations'), findsOneWidget);
+    expect(find.text('Sales'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a room added by someone else opens from the progress list',
+      (tester) async {
+    final backend = _Backend(role: 'member', channels: one, rooms: [
+      itRoom,
+      _roomRow(_partners, 'Support', _general),
+    ]);
+    final added = _roomRow(_created, 'Helpdesk', _general);
+    backend.addedElsewhere = [added];
+    await _show(tester, backend);
+    await tester.tap(find.text('Show progress by room'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Helpdesk'));
+    await tester.pumpAndSettle();
+    expect(find.text('This room is unavailable. Try again.'), findsOneWidget);
+    expect(find.text('Rooms'), findsOneWidget);
+
+    backend
+      ..rooms = [...backend.rooms, added]
+      ..addedElsewhere = const [];
+    await tester.tap(find.text('Helpdesk').first);
+    await tester.pumpAndSettle();
+    expect(find.text('All tasks'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('an archived only channel is not mistaken for an empty start',
+      (tester) async {
+    await _show(
+        tester,
+        _Backend(channels: [
+          _channelRow(_general, 'Operations', archived: true)
+        ]));
+    expect(find.text('No rooms yet'), findsNothing);
+    expect(find.text('Rooms are archived'), findsOneWidget);
+    await tester.tap(find.text('Open channels'));
+    await tester.pumpAndSettle();
+    expect(find.text('Operations'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('the full task list does not mention a lone channel',
+      (tester) async {
+    await _show(tester, _Backend(channels: one, rooms: [itRoom]));
+    await tester.tap(find.text('View tasks'));
+    await tester.pumpAndSettle();
+    expect(find.text('All rooms'), findsWidgets);
+    expect(find.textContaining(RegExp('channel', caseSensitive: false)),
+        findsNothing);
+    expect(find.textContaining('Operations'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('access from a channel is described only as far as it is known',
+      (tester) async {
+    await _show(tester, _Backend(channels: one, rooms: [itRoom]), roomId: _it);
+    expect(find.text('Member · Access to all rooms'), findsOneWidget);
+    await _close(tester);
+    // A room manager sees one channel whether or not there are others.
+    await _show(
+        tester,
+        _Backend(
+            role: 'member', channels: one, rooms: [itRoom], managed: [_it]),
+        roomId: _it);
+    expect(find.text('Member · Inherited access'), findsOneWidget);
+    expect(find.textContaining('all rooms'), findsNothing);
     await _close(tester);
   });
 
@@ -467,8 +562,46 @@ void main() {
     expect(find.text('Untitled note'), findsOneWidget);
     final tasks = backend.bodies('organization_tasks').first;
     expect([tasks['status'], tasks['limit']], ['neq.completed', '3']);
+    expect(tasks['order'], startsWith('due_on.asc.nullslast'));
     expect(backend.bodies('organization_room_notes').first['limit'], '3');
     await _close(tester);
+  });
+
+  test('lists run from A to Z and from the earliest due date', () async {
+    // The client library sorts in reverse unless a direction is given.
+    final backend = _Backend(channels: one, rooms: [itRoom], tasks: [
+      _task('Plan migration', null),
+    ]);
+    final client = SupabaseClient('https://example.invalid', 'test-key',
+        httpClient: MockClient(backend.handle), isolate: _InlineJson());
+    addTearDown(client.dispose);
+    await client.auth.setInitialSession(jsonEncode({
+      'access_token': 'test-token',
+      'refresh_token': 'test-refresh',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'user': {
+        'id': _me,
+        'aud': 'authenticated',
+        'app_metadata': {},
+        'user_metadata': {},
+        'created_at': '2026-01-01T00:00:00Z',
+      },
+    }));
+    final organizations = OrganizationRepository(client: client);
+    await organizations.list();
+    await organizations.scopes(_org);
+    await organizations.rooms(_org);
+    await organizations.tasks().list(_it);
+    for (final (table, order) in [
+      ('organizations', 'name.asc'),
+      ('organization_channels', 'name.asc'),
+      ('organization_rooms', 'name.asc'),
+      ('organization_tasks', 'due_on.asc.nullslast'),
+    ]) {
+      expect(backend.bodies(table).last['order'], startsWith(order),
+          reason: table);
+    }
   });
 
   testWidgets('a failed task list leaves the rest of the room usable',

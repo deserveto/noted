@@ -40,7 +40,7 @@ class WorkspaceRepository {
             .from('personal_workspaces')
             .select('id, name')
             .eq('user_id', uid)
-            .order('name')
+            .order('name', ascending: true)
             .order('id')
             .range(start, end));
     final workspaces = rows
@@ -145,7 +145,7 @@ class WorkspaceRepository {
           .from('personal_workspaces')
           .select('id, name')
           .eq('user_id', userId)
-          .order('name')
+          .order('name', ascending: true)
           .order('id')
           .range(start, end)),
       fetchAllPages<Map<String, dynamic>>((start, end) => client

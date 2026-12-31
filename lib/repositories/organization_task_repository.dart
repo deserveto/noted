@@ -85,7 +85,7 @@ class OrganizationTaskRepository {
           .eq('room_id', roomId);
       final selected = status == null ? query : query.eq('status', status.key);
       return selected
-          .order('due_on', nullsFirst: false)
+          .order('due_on', ascending: true)
           .order('id')
           .range(start, end);
     });
@@ -101,7 +101,7 @@ class OrganizationTaskRepository {
         .select('*, organization_task_checklist(completed)')
         .eq('room_id', roomId)
         .neq('status', OrganizationTaskStatus.completed.key)
-        .order('due_on', nullsFirst: false)
+        .order('due_on', ascending: true)
         .order('id')
         .limit(limit);
     _checkAccount();
@@ -113,7 +113,7 @@ class OrganizationTaskRepository {
     final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
         _client
             .rpc<List<Map<String, dynamic>>>('my_organization_tasks')
-            .order('due_on', nullsFirst: false)
+            .order('due_on', ascending: true)
             .order('id')
             .range(start, end));
     _checkAccount();
@@ -138,7 +138,7 @@ class OrganizationTaskRepository {
             .from('organization_task_checklist')
             .select()
             .eq('task_id', id)
-            .order('created_at')
+            .order('created_at', ascending: true)
             .order('id')
             .range(start, end));
     _checkAccount();
@@ -151,7 +151,7 @@ class OrganizationTaskRepository {
         _client
             .rpc<List<Map<String, dynamic>>>('organization_task_assignees',
                 params: {'p_room_id': roomId})
-            .order('display_name')
+            .order('display_name', ascending: true)
             .order('user_id')
             .range(start, end));
     _checkAccount();
@@ -203,7 +203,7 @@ class OrganizationTaskRepository {
             .rpc<List<Map<String, dynamic>>>(
                 'list_archived_organization_tasks',
                 params: {'p_room_id': roomId})
-            .order('due_on', nullsFirst: false)
+            .order('due_on', ascending: true)
             .order('id')
             .range(start, end));
     _checkAccount();

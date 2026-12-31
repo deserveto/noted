@@ -229,14 +229,14 @@ class _OrganizationChannelProgressPageState
     context.watch<AuthViewModel>();
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Channel progress')),
+      appBar: AppBar(title: const Text('Task progress')),
       body: Center(
           child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 700),
         child: !_tasks.sameAccount
             ? const Padding(
                 padding: EdgeInsets.all(AppSpacing.gutter),
-                child: Text('Sign in to view channel progress.'),
+                child: Text('Sign in to view task progress.'),
               )
             : FutureBuilder(
                 future: _snapshot,
@@ -244,23 +244,23 @@ class _OrganizationChannelProgressPageState
                   if (snapshot.hasError) {
                     return Padding(
                         padding: const EdgeInsets.all(AppSpacing.gutter),
-                        child: InlineError('Couldn’t load channel progress.',
+                        child: InlineError('Couldn’t load task progress.',
                             onRetry: () => setState(_refresh)));
                   }
                   if (!snapshot.hasData &&
                       snapshot.connectionState != ConnectionState.done) {
                     return const Center(
                         child: CircularProgressIndicator(
-                            semanticsLabel: 'Loading channel progress'));
+                            semanticsLabel: 'Loading task progress'));
                   }
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
                       padding: EdgeInsets.all(AppSpacing.gutter),
                       child: EmptyState(
-                        title: 'Channel unavailable',
+                        title: 'Tasks unavailable',
                         message:
-                            'This channel is archived or no longer accessible.',
+                            'These rooms are archived or no longer available to your account.',
                       ),
                     );
                   }
@@ -385,8 +385,8 @@ class _OrganizationChannelProgressPageState
                           EmptyState(
                             title: 'No tasks match',
                             message: hasFilters
-                                ? 'Clear or adjust your filters to see tasks in this channel.'
-                                : 'Tasks added to rooms in this channel will appear here.',
+                                ? 'Clear or adjust your filters to see more tasks.'
+                                : 'Tasks added to these rooms will appear here.',
                             actionLabel: hasFilters ? 'Reset filters' : null,
                             onAction: hasFilters
                                 ? () => _changeFilter(() {

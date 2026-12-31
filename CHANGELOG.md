@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Organizations list their rooms directly. Channels appear as headings only when there are two or more, and are managed under Administration. Creating the first room no longer needs a channel.
+- Organizations, rooms, channels, workspaces and members are listed from A to Z, tasks start with the earliest due date, and new checklist items go to the bottom. They were listed in reverse.
 - A room's page shows its next tasks and latest notes next to its progress. This needs the database migration `20270101000001` for one-step room creation and shorter paths in activity and email.
 
 - Editing a note offline or on an unstable connection no longer duplicates or drops text when it syncs, including text typed while an upload is running and edits made by someone else in the meantime.

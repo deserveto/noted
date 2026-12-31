@@ -240,46 +240,16 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     final isRoom = scope == null ? !_isRoot : _roomId != null;
     final kind = isRoom ? 'room' : 'channel';
     final creating = scope == null;
-    final form = GlobalKey<FormState>();
-    final controller = TextEditingController(text: scope?.name ?? '');
-    var valid = controller.text.trim().isNotEmpty;
-    final value = await showDialog<String>(
+    final value = (await showDialog<OrgNameRequest>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(creating ? 'New $kind' : 'Rename $kind'),
-          content: Form(
-            key: form,
-            child: OrgField(
-              controller: controller,
-              label: isRoom ? 'Room name' : 'Channel name',
-              autofocus: true,
-              maxLength: 100,
-              onChanged: (value) =>
-                  setState(() => valid = value.trim().isNotEmpty),
-              validator: (value) =>
-                  (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: !valid
-                  ? null
-                  : () {
-                      if (form.currentState!.validate()) {
-                        Navigator.pop(context, controller.text.trim());
-                      }
-                    },
-              child: Text(creating ? 'Create' : 'Save'),
-            ),
-          ],
-        ),
+      builder: (_) => OrgNameDialog(
+        title: creating ? 'New $kind' : 'Rename $kind',
+        label: isRoom ? 'Room name' : 'Channel name',
+        confirmLabel: creating ? 'Create' : 'Save',
+        initialName: scope?.name ?? '',
       ),
-    );
-    controller.dispose();
+    ))
+        ?.name;
     if (!mounted || value == null) return;
     await _run(
         () => _repo.manageScope(
@@ -424,7 +394,9 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
               ? 'Organization owners and admins automatically manage every channel. Channel grants apply to all rooms inside it.'
               : data.showChannel
                   ? 'Channel grants are inherited automatically here unless you set a direct room grant.'
-                  : 'People with access to all rooms can open this one too. You can also give someone access to just this room.',
+                  : _seesEveryRoom(data)
+                      ? 'People with access to all rooms can open this one too. You can also give someone access to just this room.'
+                      : 'Some people have access through a wider grant. You can also give someone access to just this room.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
@@ -453,6 +425,11 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         _ => data.scopeRole?.label ?? '',
       };
 
+  /// Only owners and admins see every channel. For anyone else, a single
+  /// visible channel does not mean there are no others.
+  bool _seesEveryRoom(_Hierarchy data) =>
+      data.organizationRole?.managesMembers == true;
+
   Widget _memberGrant(OrganizationMember member, _Hierarchy data) {
     final direct = data.grants[member.userId];
     final inherited =
@@ -462,7 +439,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             ? '${direct.label} · Direct channel grant'
             : '${direct.label} · Direct room grant'
         : inherited != null
-            ? '${inherited.label} · ${data.showChannel ? 'Inherited from channel' : 'Access to all rooms'}'
+            ? '${inherited.label} · ${data.showChannel ? 'Inherited from channel' : _seesEveryRoom(data) ? 'Access to all rooms' : 'Inherited access'}'
             : member.role == OrganizationRole.viewer
                 ? 'Organization Viewer · No direct grant'
                 : 'No direct grant';
@@ -581,7 +558,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                       : snapshot.connectionState != ConnectionState.done
                           ? const Center(
                               child: CircularProgressIndicator(
-                              semanticsLabel: 'Loading channels and rooms',
+                              semanticsLabel: 'Loading',
                             ))
                           : snapshot.hasError
                               ? Padding(
@@ -596,7 +573,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                                       child: EmptyState(
                                         title: 'Area unavailable',
                                         message:
-                                            'This channel or room is no longer available to your account.',
+                                            'This area is no longer available to your account.',
                                       ),
                                     )
                                   : _buildContent(data!),

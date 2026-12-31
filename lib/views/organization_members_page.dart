@@ -455,8 +455,9 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                           status: invitation.status,
                                           area: [
                                             invitation.area(
-                                                showChannel:
-                                                    widget.showChannels),
+                                                showChannel: widget
+                                                        .showChannels ||
+                                                    invitation.areaArchived),
                                             if (invitation.areaArchived)
                                               '(archived)',
                                           ].join(' '),

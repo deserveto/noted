@@ -236,7 +236,10 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
           builder: (_) => OrganizationMembersPage(
                 organization: organization,
                 repository: _repository,
-                showChannels: showsChannels(data.channels),
+                // An archived organization does not load its channels, so
+                // nothing says there was only one.
+                showChannels:
+                    organization.isArchived || showsChannels(data.channels),
               )),
     );
     if (mounted) setState(_refresh);
@@ -272,18 +275,45 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     if (mounted) setState(_refresh);
   }
 
+  /// The progress list refreshes on its own and can name a room that was added
+  /// after this page loaded.
+  Future<void> _openRoom(
+      Organization organization, String roomId, String? channelId) async {
+    var channel = channelId;
+    try {
+      channel ??= (await _repository.rooms(organization.id))
+          .where((room) => room.id == roomId)
+          .firstOrNull
+          ?.channelId;
+    } catch (_) {
+      // Reported below, like a room that is gone.
+    }
+    if (!mounted) return;
+    if (channel == null) {
+      notedToast(context, 'This room is unavailable. Try again.');
+      return;
+    }
+    await _openArea(organization, channelId: channel, roomId: roomId);
+  }
+
   Future<void> _createRoom(
       Organization organization, List<OrganizationScope> choices) async {
     if (!_sameAccount) return;
-    final request = await showDialog<({String name, String? channelId})>(
+    final request = await showDialog<OrgNameRequest>(
       context: context,
-      builder: (_) => _NewRoomDialog(choices),
+      builder: (_) => OrgNameDialog(
+        title: 'New room',
+        label: 'Room name',
+        confirmLabel: 'Create',
+        choiceLabel: 'Channel',
+        choices: {for (final channel in choices) channel.id: channel.name},
+      ),
     );
     if (request == null || !mounted || !_sameAccount) return;
     ({String channelId, String roomId})? created;
     await _run(() async {
       created = await _repository.createRoom(organization.id, request.name,
-          channelId: request.channelId);
+          channelId: request.choice);
       if (mounted) notedToast(context, 'Room created.');
     });
     final room = created;
@@ -644,8 +674,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             emptyMessage: 'No active tasks in these rooms yet.',
             action: activeChannels.length == 1 ? 'View tasks' : null,
             onAction: () => _openTasks(organization, activeChannels.single),
-            onOpenRoom: (roomId) => _openArea(organization,
-                channelId: channelOf[roomId], roomId: roomId),
+            onOpenRoom: (roomId) =>
+                _openRoom(organization, roomId, channelOf[roomId]),
           ),
         ..._roomSections(
           organization,
@@ -780,6 +810,14 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         ]
       else if (active.isNotEmpty)
         card(active)
+      else if (activeChannels.isEmpty && data.channels.isNotEmpty)
+        EmptyState(
+          title: 'Rooms are archived',
+          message:
+              'They belong to an archived channel. Restore it to bring its rooms, notes and tasks back.',
+          actionLabel: 'Open channels',
+          onAction: _busy ? null : () => _openArea(organization),
+        )
       else if (archived.isEmpty || onNewRoom != null)
         EmptyState(
           title: 'No rooms yet',
@@ -825,87 +863,6 @@ class _ChannelHeading extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-/// Asks for a name, and for a channel only when there is a choice.
-class _NewRoomDialog extends StatefulWidget {
-  const _NewRoomDialog(this.channels);
-
-  final List<OrganizationScope> channels;
-
-  @override
-  State<_NewRoomDialog> createState() => _NewRoomDialogState();
-}
-
-class _NewRoomDialogState extends State<_NewRoomDialog> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  late String? _channelId = widget.channels.firstOrNull?.id;
-  bool _valid = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('New room'),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OrgField(
-                controller: _name,
-                label: 'Room name',
-                autofocus: true,
-                maxLength: 100,
-                onChanged: (value) =>
-                    setState(() => _valid = value.trim().isNotEmpty),
-                validator: (value) =>
-                    (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
-              ),
-              if (widget.channels.length > 1) ...[
-                const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _channelId,
-                  isExpanded: true,
-                  icon: const ReferenceIcon('chevronDown', size: 16),
-                  decoration: const InputDecoration(labelText: 'Channel'),
-                  items: [
-                    for (final channel in widget.channels)
-                      DropdownMenuItem(
-                        value: channel.id,
-                        child:
-                            Text(channel.name, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (value) => _channelId = value,
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: !_valid
-                ? null
-                : () {
-                    if (_form.currentState!.validate()) {
-                      Navigator.pop(context,
-                          (name: _name.text.trim(), channelId: _channelId));
-                    }
-                  },
-            child: const Text('Create'),
-          ),
-        ],
       );
 }
 
