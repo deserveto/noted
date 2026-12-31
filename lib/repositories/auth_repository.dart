@@ -557,7 +557,8 @@ enum AuthLinkFailure {
   /// Expired, already used, or replaced by a newer link.
   expired,
 
-  /// Requested from another device or app installation.
+  /// Already used here, or requested from another device or installation. The
+  /// device forgets a request once its link is used, so both look the same.
   otherDevice,
 
   /// The link could not be checked over the network.

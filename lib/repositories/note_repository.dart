@@ -277,6 +277,12 @@ class NoteRepository implements NoteEditorStore {
     } finally {
       if (applied > 0) {
         _flushSeqs[userId] = (_flushSeqs[userId] ?? 0) + 1;
+        // An open note still shows only this device's text. Reload it now, as
+        // the upload may have merged in other people's edits.
+        _notifyLocalRefresh(
+          userId: userId,
+          coveredByFlushSeq: _flushSeqFor(userId),
+        );
       }
     }
     if (rejected > 0) throw OfflineSyncException(rejected, rejectionCause);

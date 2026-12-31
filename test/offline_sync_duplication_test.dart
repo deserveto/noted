@@ -174,6 +174,23 @@ void main() {
     expect(await store.loadOutbox(uid), isEmpty);
   });
 
+  test('an open note shows the merged text once its upload finishes', () async {
+    final (s, repo) = await open();
+    s.offline = true;
+    await repo.saveCollaborative(
+        start.copyWith(content: doc('Base\nA line\n')), start);
+    s.offline = false;
+    final shown = <String>[];
+    final watching =
+        repo.watchNote('n1').listen((note) => shown.add(text(note!.content)));
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
+    s.editByB(doc('Base\nB line\n'));
+    await repo.flushOfflineOutbox(uid);
+    await pumpEventQueue();
+    expect(shown.last, 'Base\nB line\nA line\n');
+  });
+
   test('a replay whose response is lost is not applied twice', () async {
     final (s, repo) = await open();
     s.offline = true;

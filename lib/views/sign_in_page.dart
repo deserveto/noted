@@ -249,7 +249,7 @@ class _PasswordResetFormState extends State<_PasswordResetForm> {
                       AuthLinkFailure.expired =>
                         'It may have expired, been used already or been replaced by a newer one. To reset your password, request a new link.',
                       AuthLinkFailure.otherDevice =>
-                        'This link only works on the device that requested it. To reset your password here, request a new link.',
+                        'It may have been used already, or requested on another device. To reset your password here, request a new link.',
                       AuthLinkFailure.connection =>
                         'Noted couldn’t reach the server. To reset your password, check your connection and request a new link.',
                     }),

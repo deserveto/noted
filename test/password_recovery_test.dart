@@ -523,7 +523,7 @@ void main() {
       await tester.open(backend);
       await backend.openLink();
       await tester.settle();
-      expect(find.textContaining('device that requested it'), findsOneWidget);
+      expect(find.textContaining('requested on another device'), findsOneWidget);
       await tester.close();
     });
 
