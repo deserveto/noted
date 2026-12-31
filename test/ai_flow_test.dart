@@ -15,6 +15,8 @@ import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/reference_icon.dart';
 import 'package:noted/utils/app_theme.dart';
 
+import 'support/close_frames.dart';
+
 class TestAi extends Fake implements AiRepository {
   int ids = 0, stops = 0;
   Map<String, dynamic>? scope;
@@ -42,6 +44,11 @@ class TestAi extends Fake implements AiRepository {
 
 class DelayedHistoryAi extends TestAi {
   final historyMessages = Completer<List<Map<String, dynamic>>>();
+  (String, String)? renamed;
+
+  @override
+  Future<void> rename(String uid, String id, String title) async =>
+      renamed = (id, title);
 
   @override
   Stream<List<Map<String, dynamic>>> history(String uid) => Stream.value([
@@ -474,6 +481,36 @@ void main() {
     expect(find.text('Current prompt'), findsOneWidget);
     expect(find.text('Saved prompt'), findsNothing);
     expect(find.text('Chat history'), findsNothing);
+  });
+
+  testWidgets('renaming a chat closes its dialog cleanly', (tester) async {
+    final repo = DelayedHistoryAi();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthViewModel>(
+            create: (_) => AiAuth(UserModel(
+                uid: 'account',
+                name: 'User',
+                email: 'test@example.com',
+                createdAt: DateTime.utc(2026, 1, 1)))),
+        ChangeNotifierProvider<NoteViewModel>(create: (_) => AiNotes()),
+        ChangeNotifierProvider<SettingsViewModel>(
+            create: (_) => AiSettings(history: true)),
+      ],
+      child:
+          MaterialApp(theme: AppTheme.light, home: AiPage(repository: repo)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Chat history'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Rename chat'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Saved chat'), 'Release plan');
+    await tester.tap(find.text('Save'));
+    await pumpWhileClosing(tester);
+    expect(repo.renamed, ('saved-chat', 'Release plan'));
+    expect(find.text('Chat name'), findsNothing);
   });
 
   testWidgets('AI prompt field does not autofocus on open', (tester) async {
