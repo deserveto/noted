@@ -1,0 +1,50 @@
+[
+  {
+    "type": "fixed",
+    "text": "Editing a note offline or on a weak connection no longer repeats or loses text when it syncs. This includes text you type during an upload and edits someone else makes at the same time."
+  },
+  {
+    "type": "fixed",
+    "text": "Password reset links open the new password form again. It stays open until you save a new password or keep your current one. Links that no longer work now say why."
+  },
+  {
+    "type": "added",
+    "text": "Undo after removing, replacing or moving an image in a note, without losing what you typed since. Undo is also at the top of the editor."
+  },
+  {
+    "type": "added",
+    "text": "Invite people to an organization, channel or room directly in Noted or by email, and share the invitation code yourself. They can accept from Activity without typing the code."
+  },
+  {
+    "type": "added",
+    "text": "Organizations and rooms show task progress, with overdue tasks and a breakdown by room. The totals count the rooms you can open."
+  },
+  {
+    "type": "changed",
+    "text": "Searching room notes also finds words inside the notes. Before, it only checked titles and categories."
+  },
+  {
+    "type": "fixed",
+    "text": "Filtering channel progress by status no longer changes the completion percentage. Room task cards show checklist progress, and Undo puts a removed checklist item back where it was."
+  },
+  {
+    "type": "changed",
+    "text": "One person can be invited to several channels and rooms at once. Owners and admins see those invitations on the Members page."
+  },
+  {
+    "type": "fixed",
+    "text": "Transferring an organization keeps assigned tasks and pending invitations. Pending Admin invitations from the previous owner are cancelled, because only the owner can offer that role."
+  },
+  {
+    "type": "changed",
+    "text": "Organization emails have their own switch in Settings and say where to find the item in Noted. If you turned off emails for live notes, organization emails stay off too."
+  },
+  {
+    "type": "fixed",
+    "text": "Unsaved room note drafts can be restored after the app closes, without repeating text or replacing changes from other people."
+  },
+  {
+    "type": "fixed",
+    "text": "Inviting someone by email who already uses Noted sends them a connection request. Emails no longer link to a website that is not ready yet."
+  }
+]
