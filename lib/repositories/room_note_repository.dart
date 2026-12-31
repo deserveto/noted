@@ -54,6 +54,17 @@ class RoomNoteRepository implements NoteEditorStore {
     return rows.map(_fromRow).toList();
   }
 
+  /// IDs of the room's notes whose title, category or visible text contains
+  /// [query]. [list] leaves the text out because a note can be 2 MB.
+  Future<Set<String>> search(String query) async {
+    _checkAccount();
+    final ids = await _client.rpc<List<dynamic>>(
+        'search_organization_room_notes',
+        params: {'p_room_id': roomId, 'p_query': query});
+    _checkAccount();
+    return ids.cast<String>().toSet();
+  }
+
   Future<List<NoteModel>> listArchived() async {
     await refreshRole();
     if (_role == null) throw StateError('Room is unavailable.');
