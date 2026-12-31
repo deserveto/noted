@@ -548,9 +548,8 @@ class OrgNavTile extends StatelessWidget {
 
 typedef OrgNameRequest = ({String name, String? choice});
 
-/// Asks for a name and, only when there is more than one of [choices], where
-/// it belongs. It owns its text controller, which has to outlive the closing
-/// animation.
+/// Asks for a name, and for one of [choices] when there are several. Owns its
+/// text controller, which has to outlive the closing animation.
 class OrgNameDialog extends StatefulWidget {
   const OrgNameDialog({
     super.key,

@@ -12,9 +12,8 @@ import 'noted_ui.dart';
 import 'organization_ui.dart';
 import 'reference_icon.dart';
 
-/// The room's next tasks and latest notes, each with a way to the full list.
-/// The lists load and refresh on their own. The links to the full pages are
-/// always there, so a failed request never hides the room's content.
+/// The room's next tasks and latest notes. The links to the full lists stay
+/// even when a request fails.
 class OrgRoomOverview extends StatefulWidget {
   const OrgRoomOverview({
     super.key,
@@ -130,7 +129,7 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             title: 'Tasks',
             items: _tasks,
             empty: 'No open tasks.',
-            failure: 'Couldn’t load tasks.',
+            failure: 'Couldn’t load tasks. Trying again shortly.',
             allLabel: 'All tasks',
             onAll: widget.onAllTasks,
             itemBuilder: (task) => OrgNavTile(
@@ -144,7 +143,7 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             title: 'Notes',
             items: _notes,
             empty: 'No notes yet.',
-            failure: 'Couldn’t load notes.',
+            failure: 'Couldn’t load notes. Trying again shortly.',
             allLabel: 'All notes',
             onAll: widget.onAllNotes,
             itemBuilder: (note) => OrgNavTile(
@@ -186,7 +185,7 @@ class _Preview<T> extends StatelessWidget {
           final message = snapshot.hasError
               ? failure
               : data == null
-                  ? 'Loading…'
+                  ? 'Loading ${title.toLowerCase()}…'
                   : data.isEmpty
                       ? empty
                       : null;

@@ -619,34 +619,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
               'Archived. Members cannot access rooms, notes or tasks until the owner restores it.',
         ),
       ],
-      const SizedBox(height: 20),
-      OrgSectionCard(
-        children: [
-          if (!organization.isArchived)
-            OrgNavTile(
-              leading: const ReferenceIcon('bell'),
-              title: 'Activity',
-              subtitle: 'Updates across rooms, notes and tasks',
-              onTap: _busy || !_sameAccount
-                  ? null
-                  : () => notedSheet<void>(
-                        context,
-                        label: 'Organization activity',
-                        tall: true,
-                        builder: (_) => ActivitySheet(
-                            uid: _userId!, organizationId: organization.id),
-                      ),
-            ),
-          OrgNavTile(
-            leading: const ReferenceIcon('people'),
-            title: 'Members',
-            subtitle: data.memberCount == null
-                ? 'Roles and invitations'
-                : pluralize(data.memberCount!, 'member'),
-            onTap: _busy ? null : () => _showMembers(organization, data),
-          ),
-        ],
-      ),
       if (!organization.isArchived) ...[
         if (activeChannels.isNotEmpty)
           OrgTaskProgressSection(
@@ -686,6 +658,34 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
               : null,
         ),
       ],
+      const SizedBox(height: AppSpacing.gutter),
+      OrgSectionCard(
+        children: [
+          if (!organization.isArchived)
+            OrgNavTile(
+              leading: const ReferenceIcon('bell'),
+              title: 'Activity',
+              subtitle: 'Updates across rooms, notes and tasks',
+              onTap: _busy || !_sameAccount
+                  ? null
+                  : () => notedSheet<void>(
+                        context,
+                        label: 'Organization activity',
+                        tall: true,
+                        builder: (_) => ActivitySheet(
+                            uid: _userId!, organizationId: organization.id),
+                      ),
+            ),
+          OrgNavTile(
+            leading: const ReferenceIcon('people'),
+            title: 'Members',
+            subtitle: data.memberCount == null
+                ? 'Roles and invitations'
+                : pluralize(data.memberCount!, 'member'),
+            onTap: _busy ? null : () => _showMembers(organization, data),
+          ),
+        ],
+      ),
       if (organization.ownerId == _userId ||
           (managesAreas && !organization.isArchived)) ...[
         const SectionHeader('Administration'),
@@ -769,7 +769,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
           children: [
             for (final room in rooms)
               OrgNavTile(
-                leading: const ReferenceIcon('notes'),
                 title: room.name,
                 subtitle: !room.archived
                     ? null

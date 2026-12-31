@@ -396,7 +396,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   ? 'Channel grants are inherited automatically here unless you set a direct room grant.'
                   : _seesEveryRoom(data)
                       ? 'People with access to all rooms can open this one too. You can also give someone access to just this room.'
-                      : 'Some people have access through a wider grant. You can also give someone access to just this room.',
+                      : 'Some people can open this room because they have access to a group of rooms. You can also give someone access to just this room.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
@@ -553,18 +553,22 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   child: !_sameAccount
                       ? const Padding(
                           padding: EdgeInsets.all(AppSpacing.gutter),
-                          child: Text('Sign in to open this workspace.'),
+                          child: Text('Sign in to open this organization.'),
                         )
                       : snapshot.connectionState != ConnectionState.done
-                          ? const Center(
+                          ? Center(
                               child: CircularProgressIndicator(
-                              semanticsLabel: 'Loading',
+                              semanticsLabel: _roomId != null
+                                  ? 'Loading room'
+                                  : _isRoot
+                                      ? 'Loading channels'
+                                      : 'Loading channel',
                             ))
                           : snapshot.hasError
                               ? Padding(
                                   padding: const EdgeInsets.all(AppSpacing.gutter),
                                   child: InlineError(
-                                      'Couldn’t load this workspace area.',
+                                      'Couldn’t load this area.',
                                       onRetry: () => setState(_refresh)),
                                 )
                               : !(data?.available ?? false)

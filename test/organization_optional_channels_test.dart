@@ -318,6 +318,9 @@ void main() {
     expect(find.text('Operations'), findsNothing);
     expect(find.text('Channels'), findsNothing);
     expect(find.text('Administration'), findsNothing);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Task progress'), lessThan(top('IT')));
+    expect(top('IT'), lessThan(top('Members')));
     await tester.tap(find.text('IT'));
     await tester.pumpAndSettle();
     expect(find.text('All notes'), findsOneWidget);
@@ -614,7 +617,8 @@ void main() {
             notes: [_note('Escalation guide')],
             failTasks: true),
         roomId: _it);
-    expect(find.text('Couldn’t load tasks.'), findsOneWidget);
+    expect(find.text('Couldn’t load tasks. Trying again shortly.'),
+        findsOneWidget);
     expect(find.text('All tasks'), findsOneWidget);
     expect(find.text('Escalation guide'), findsOneWidget);
     await _close(tester);

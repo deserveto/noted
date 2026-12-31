@@ -1,6 +1,5 @@
--- Channels are optional groups (#100). An organization with one channel reads as
--- Organization > Rooms, so its channel stays in the data but out of sight.
--- Access rules do not change.
+-- An organization with one channel reads as Organization > Rooms. The channel
+-- stays in the data, and access rules do not change.
 
 CREATE FUNCTION public.organization_shows_channels(p_organization_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -20,9 +19,8 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog A
   WHERE o.id = p_organization_id
 $$;
 
--- Creates a room in one step. Without a channel, an owner or admin gets the
--- organization's only active channel, or a new one when there is none yet. The
--- organization row lock keeps two people from creating it twice.
+-- Without a channel, the room goes in the only active one, or in a new one. The
+-- organization row lock keeps two people from creating that channel twice.
 CREATE FUNCTION public.create_organization_room(p_organization_id uuid, p_channel_id uuid, p_name text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
