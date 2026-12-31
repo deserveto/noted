@@ -50,18 +50,21 @@ class AreaInvitation {
         email = row['email'] as String,
         role = ScopeRole.values.byName(row['scope_role'] as String),
         status = row['status'] as String,
-        area = [
-          row['channel_name'] as String,
-          if (row['room_name'] != null) row['room_name'] as String,
-        ].join(' / '),
+        channelName = row['channel_name'] as String,
+        roomName = row['room_name'] as String?,
         areaArchived = row['area_archived'] == true;
 
   final String id;
   final String email;
   final ScopeRole role;
   final String status;
-  final String area;
+  final String channelName;
+  final String? roomName;
   final bool areaArchived;
+
+  String area({required bool showChannel}) => showChannel
+      ? [channelName, if (roomName != null) roomName!].join(' / ')
+      : roomName ?? 'All rooms';
 }
 
 enum InvitationDelivery {
@@ -101,6 +104,7 @@ class OrganizationInvitationPreview {
     required this.roleConflict,
     this.currentRole,
     required this.alreadyGranted,
+    this.showsChannels = true,
   });
 
   factory OrganizationInvitationPreview.fromMap(Map<String, dynamic> row) =>
@@ -118,6 +122,7 @@ class OrganizationInvitationPreview {
         roleConflict: row['role_conflict'] as bool? ?? false,
         currentRole: row['current_role'] as String?,
         alreadyGranted: row['already_granted'] as bool? ?? false,
+        showsChannels: row['shows_channels'] as bool? ?? true,
       );
 
   final String organizationId;
@@ -133,4 +138,7 @@ class OrganizationInvitationPreview {
   final bool roleConflict;
   final String? currentRole;
   final bool alreadyGranted;
+
+  /// Whether the organization has more than one channel to tell apart.
+  final bool showsChannels;
 }

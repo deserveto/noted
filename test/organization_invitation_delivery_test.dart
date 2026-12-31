@@ -120,7 +120,11 @@ Map<String, Object?> _answers([Map<String, Object?> overrides = const {}]) => {
       'organization_role': 'owner',
       'organization_scope_role': 'manager',
       'organization_channels': [_area(_channel, 'Design')],
-      'organization_rooms': [_area(_room, 'Print')],
+      'organization_rooms': [
+        {..._area(_room, 'Print'), 'channel_id': _channel}
+      ],
+      'organization_tasks': const [],
+      'organization_room_notes': const [],
       'organization_channel_members': const [],
       'organization_room_members': const [],
       'list_organization_members': [
@@ -413,7 +417,7 @@ void main() {
             {'user_id': _member, 'role': 'viewer'},
           ],
         }));
-    expect(find.text('Viewer · Inherited from channel'), findsOneWidget);
+    expect(find.text('Viewer · Access to all rooms'), findsOneWidget);
   });
 
   testWidgets('a room-only manager sees access inherited from the channel',
@@ -431,6 +435,10 @@ void main() {
           ],
           'list_organization_room_inherited_access': [
             {'user_id': _member, 'role': 'member'},
+          ],
+          'organization_channels': [
+            _area(_channel, 'Design'),
+            _area(_org, 'Sales'),
           ],
         }));
     expect(find.text('Member · Inherited from channel'), findsOneWidget);
@@ -538,7 +546,7 @@ void main() {
       expect(
           backend.bodies('respond_to_organization_invitation_by_id').single,
           {'p_invitation_id': _invitation, 'p_accept': true});
-      expect(find.text('Channels'), findsWidgets);
+      expect(find.text('Rooms'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

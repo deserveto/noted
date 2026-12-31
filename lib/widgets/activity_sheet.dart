@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../repositories/activity_repository.dart';
 import '../repositories/note_repository.dart';
+import '../models/organization_scope.dart';
 import '../repositories/organization_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../views/add_edit_note_page.dart';
@@ -124,7 +125,10 @@ class _ActivitySheetState extends State<ActivitySheet> {
       } else if (event == 'invitation') {
         page = OrganizationInvitationPage.fromActivity(
             invitationId: destination.entityId);
-      } else if (destination.channelId != null) {
+      } else if (destination.channelId != null &&
+          (roomId != null ||
+              showsChannels(await OrganizationRepository()
+                  .scopes(destination.organizationId)))) {
         page = OrganizationHierarchyPage(
           repository: OrganizationRepository(),
           organizationId: destination.organizationId,

@@ -18,10 +18,14 @@ class OrganizationMembersPage extends StatefulWidget {
     super.key,
     required this.organization,
     required this.repository,
+    this.showChannels = true,
   });
 
   final Organization organization;
   final OrganizationRepository repository;
+
+  /// Whether invitations name the channel they are for.
+  final bool showChannels;
 
   @override
   State<OrganizationMembersPage> createState() =>
@@ -132,11 +136,11 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       roleLabel: (value) => value.label,
       roleDescription: (value) => switch (value) {
         OrganizationRole.admin =>
-          'Can manage channels, rooms, and organization members (except owners and other admins).',
+          'Can manage rooms and organization members (except owners and other admins).',
         OrganizationRole.member =>
-          'Can join channels and rooms granted to them and create shared notes and tasks.',
+          'Can open rooms they are given access to and create shared notes and tasks.',
         OrganizationRole.viewer =>
-          'Read-only across all granted channels, rooms, notes, and tasks.',
+          'Read-only in the rooms they are given access to.',
         OrganizationRole.owner => '',
       },
     );
@@ -215,7 +219,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
           context,
           title: 'Remove ${member.name}?',
           message:
-              'They will lose access to this organization, its channels, rooms, notes and tasks immediately.',
+              'They will lose access to this organization, its rooms, notes and tasks immediately.',
           confirmLabel: 'Remove',
           destructive: true,
         );
@@ -239,9 +243,9 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
         final role = OrganizationRole.values.byName(action.name);
         final consequence = switch (role) {
           OrganizationRole.admin =>
-            '${member.name} will be able to manage channels, rooms and other members.',
+            '${member.name} will be able to manage rooms and other members.',
           OrganizationRole.member =>
-            '${member.name} will keep their scoped channel and room access.',
+            '${member.name} will keep their room access.',
           OrganizationRole.viewer =>
             '${member.name} will become read-only across the organization and lose write access in all rooms.',
           OrganizationRole.owner => '',
@@ -267,7 +271,7 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
       context,
       title: 'Leave ${widget.organization.name}?',
       message:
-          'You will lose access to its channels, rooms, notes and tasks immediately. A manager can invite you back later.',
+          'You will lose access to its rooms, notes and tasks immediately. A manager can invite you back later.',
       confirmLabel: 'Leave',
       destructive: true,
     );
@@ -437,8 +441,9 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                     ],
                                   ),
                                 if (data.areaInvitations.isNotEmpty) ...[
-                                  const SectionHeader(
-                                      'Channel and room invitations'),
+                                  SectionHeader(widget.showChannels
+                                      ? 'Channel and room invitations'
+                                      : 'Room invitations'),
                                   OrgSectionCard(
                                     children: [
                                       for (final invitation
@@ -448,9 +453,13 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                                           email: invitation.email,
                                           role: invitation.role.label,
                                           status: invitation.status,
-                                          area: invitation.areaArchived
-                                              ? '${invitation.area} (archived)'
-                                              : invitation.area,
+                                          area: [
+                                            invitation.area(
+                                                showChannel:
+                                                    widget.showChannels),
+                                            if (invitation.areaArchived)
+                                              '(archived)',
+                                          ].join(' '),
                                         ),
                                     ],
                                   ),

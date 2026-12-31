@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/note_model.dart';
 import '../models/organization_membership.dart';
 import '../models/organization_scope.dart';
+import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
 import '../services/supabase_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/organization_progress.dart';
+import '../widgets/organization_room_overview.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
 import 'organization_channel_progress_page.dart';
+import 'organization_task_page.dart';
 import 'organization_workspaces_page.dart';
 import 'room_notes_page.dart';
 import 'room_tasks_page.dart';
@@ -43,6 +47,7 @@ class OrganizationHierarchyPage extends StatefulWidget {
 typedef _Hierarchy = ({
   String organizationName,
   String? channelName,
+  bool showChannel,
   OrganizationRole? organizationRole,
   OrganizationScope? scope,
   ScopeRole? scopeRole,
@@ -74,6 +79,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
 
   late final String? _uid = _repo.userId;
   late final _tasks = _repo.tasks();
+  late final _notes = _repo.notes(_roomId!);
   late Future<_Hierarchy> _snapshot;
   bool _busy = false;
   bool get _sameAccount => _uid != null && _uid == _repo.userId;
@@ -122,8 +128,17 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         active && manager && (_roomId != null || organizationManager);
     final orgName = organization?.name ?? widget.organizationName ?? '';
     String? resolvedChannelName = widget.channelName;
+    var showChannel = true;
     if (channelId != null && _roomId == null) {
       resolvedChannelName = scope?.name ?? resolvedChannelName;
+    } else if (channelId != null && available) {
+      final channels = await _repo.scopes(_organizationId);
+      showChannel = showsChannels(channels);
+      resolvedChannelName = channels
+              .where((channel) => channel.id == channelId)
+              .firstOrNull
+              ?.name ??
+          resolvedChannelName;
     }
 
     if (active && organization != null && channelId != null) {
@@ -132,7 +147,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         organizationId: _organizationId,
         organizationName: organization.name,
         channelId: channelId,
-        channelName: resolvedChannelName,
+        channelName: showChannel ? resolvedChannelName : null,
         roomId: _roomId,
         roomName: _roomId == null ? null : scope?.name,
       );
@@ -141,6 +156,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     return (
       organizationName: orgName,
       channelName: resolvedChannelName,
+      showChannel: showChannel,
       organizationRole: role,
       scope: scope,
       scopeRole: scopeRole,
@@ -194,6 +210,31 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     );
     if (mounted) setState(_refresh);
   }
+
+  Future<void> _openNote(NoteModel note, String roomLabel) async {
+    try {
+      await openRoomNote(
+        context,
+        editor: _repo.notes(_roomId!),
+        noteId: note.noteId,
+        roomLabel: roomLabel,
+        organizationId: _organizationId,
+      );
+    } catch (_) {
+      if (mounted) notedToast(context, 'This room note is unavailable.');
+    }
+  }
+
+  Future<void> _openTask(OrganizationTask task) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => OrganizationTaskPage(
+            taskId: task.id,
+            roomId: task.roomId,
+            organizationId: _organizationId,
+          ),
+        ),
+      );
 
   Future<void> _renameOrCreate([OrganizationScope? scope]) async {
     final isRoom = scope == null ? !_isRoot : _roomId != null;
@@ -381,7 +422,9 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         child: Text(
           _roomId == null
               ? 'Organization owners and admins automatically manage every channel. Channel grants apply to all rooms inside it.'
-              : 'Channel grants are inherited automatically here unless you set a direct room grant.',
+              : data.showChannel
+                  ? 'Channel grants are inherited automatically here unless you set a direct room grant.'
+                  : 'People with access to all rooms can open this one too. You can also give someone access to just this room.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
@@ -419,7 +462,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             ? '${direct.label} · Direct channel grant'
             : '${direct.label} · Direct room grant'
         : inherited != null
-            ? '${inherited.label} · Inherited from channel'
+            ? '${inherited.label} · ${data.showChannel ? 'Inherited from channel' : 'Access to all rooms'}'
             : member.role == OrganizationRole.viewer
                 ? 'Organization Viewer · No direct grant'
                 : 'No direct grant';
@@ -604,15 +647,15 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
 
   Widget _buildContent(_Hierarchy data) {
     final scope = data.scope;
+    final namesChannel =
+        data.showChannel && (data.channelName ?? '').isNotEmpty;
     final ancestorNames = [
       if (data.organizationName.isNotEmpty) data.organizationName,
-      if (data.channelName != null && data.channelName!.isNotEmpty)
-        data.channelName!,
+      if (namesChannel) data.channelName!,
     ];
     final roomBreadcrumb = [
       _organizationSegment(data),
-      if (data.channelName != null && data.channelName!.isNotEmpty)
-        _channelSegment(data),
+      if (namesChannel) _channelSegment(data),
     ];
     final roomLabel = [
       ...ancestorNames,
@@ -637,11 +680,16 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           if (_isRoot) ...[
             OrgBreadcrumb([_organizationSegment(data)]),
             const PageHeading(title: 'Channels'),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Text(
+              'Channels group rooms, for example by department. People see channel names only when there are two or more.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
           ] else if (scope != null) ...[
             OrgBreadcrumb([
-              _organizationSegment(data),
-              if (_roomId != null) _channelSegment(data),
+              if (_roomId == null) _organizationSegment(data),
+              if (_roomId != null) ...roomBreadcrumb,
             ]),
             PageHeading(title: scope.name),
             if (data.scopeRole != null) ...[
@@ -684,40 +732,6 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             const SizedBox(height: 18),
           ],
           if (_roomId != null && scope?.archived != true) ...[
-            OrgSectionCard(
-              children: [
-                OrgNavTile(
-                  leading: const ReferenceIcon('notes'),
-                  title: 'Notes',
-                  subtitle: 'Shared rich-text notes and attachments',
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                        builder: (_) => RoomNotesPage(
-                              roomId: _roomId!,
-                              organizationId: _organizationId,
-                              roomName: scope?.name,
-                              roomLabel: roomLabel,
-                              breadcrumb: roomBreadcrumb,
-                            )),
-                  ),
-                ),
-                OrgNavTile(
-                  leading: const ReferenceIcon('checkSquare'),
-                  title: 'Tasks',
-                  subtitle: 'Assigned tasks, deadlines and checklists',
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                        builder: (_) => RoomTasksPage(
-                              roomId: _roomId!,
-                              organizationId: _organizationId,
-                              roomName: scope?.name,
-                              roomLabel: roomLabel,
-                              breadcrumb: roomBreadcrumb,
-                            )),
-                  ),
-                ),
-              ],
-            ),
             OrgTaskProgressSection(
               repository: _tasks,
               scopeId: _roomId!,
@@ -734,6 +748,33 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
               ],
               load: () => _tasks.roomProgress(_channelId!, _roomId!),
               emptyMessage: 'No active tasks in this room yet.',
+            ),
+            OrgRoomOverview(
+              roomId: _roomId!,
+              tasks: _tasks,
+              notes: _notes,
+              onOpenTask: _openTask,
+              onOpenNote: (note) => _openNote(note, roomLabel),
+              onAllTasks: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                    builder: (_) => RoomTasksPage(
+                          roomId: _roomId!,
+                          organizationId: _organizationId,
+                          roomName: scope?.name,
+                          roomLabel: roomLabel,
+                          breadcrumb: roomBreadcrumb,
+                        )),
+              ),
+              onAllNotes: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                    builder: (_) => RoomNotesPage(
+                          roomId: _roomId!,
+                          organizationId: _organizationId,
+                          roomName: scope?.name,
+                          roomLabel: roomLabel,
+                          breadcrumb: roomBreadcrumb,
+                        )),
+              ),
             ),
           ],
           if (_channelId != null && _roomId == null && scope?.archived != true)

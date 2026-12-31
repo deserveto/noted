@@ -55,6 +55,20 @@ class RoomNoteRepository implements NoteEditorStore {
     return rows.map(_fromRow).toList();
   }
 
+  /// The room's most recently edited notes, without their text.
+  Future<List<NoteModel>> recent({int limit = 3}) async {
+    _checkAccount();
+    final rows = await _client
+        .from('organization_room_notes')
+        .select('note_id,created_by,title,category,color,created_at,updated_at')
+        .eq('room_id', roomId)
+        .order('updated_at', ascending: false)
+        .order('note_id')
+        .limit(limit);
+    _checkAccount();
+    return rows.map(_fromRow).toList();
+  }
+
   /// IDs of the room's notes whose title, category or visible text contains
   /// [query]. [list] leaves the text out because a note can be 2 MB.
   Future<Set<String>> search(String query) async {

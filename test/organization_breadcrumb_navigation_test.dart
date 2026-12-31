@@ -60,8 +60,8 @@ http.Response _json(Object body, http.BaseRequest request) => http.Response(
     );
 
 /// Mocks the small slice of the backend needed to walk
-/// Organization -> Channel -> Room -> Room tasks as a plain member.
-SupabaseClient _hierarchyClient() => _client(MockClient((request) async {
+/// Organization -> Room -> Room tasks as a plain member.
+SupabaseClient _hierarchyClient({bool severalChannels = false}) => _client(MockClient((request) async {
       return switch (request.url.path) {
         '/rest/v1/organizations' => _json([
             {
@@ -73,10 +73,21 @@ SupabaseClient _hierarchyClient() => _client(MockClient((request) async {
             }
           ], request),
         '/rest/v1/organization_channels' => _json([
-            {'id': _channel, 'name': 'Design', 'archived_at': null}
+            {'id': _channel, 'name': 'Design', 'archived_at': null},
+            if (severalChannels &&
+                !request.url.queryParameters.containsKey('id'))
+              {'id': _org, 'name': 'Sales', 'archived_at': null},
           ], request),
+        '/rest/v1/organization_channel_members' ||
+        '/rest/v1/organization_room_notes' =>
+          _json([], request),
         '/rest/v1/organization_rooms' => _json([
-            {'id': _room, 'name': 'Workshop', 'archived_at': null}
+            {
+              'id': _room,
+              'name': 'Workshop',
+              'archived_at': null,
+              'channel_id': _channel,
+            }
           ], request),
         '/rest/v1/organization_tasks' => _json([], request),
         '/rest/v1/rpc/organization_role' => _json('member', request),
@@ -92,7 +103,7 @@ SupabaseClient _hierarchyClient() => _client(MockClient((request) async {
 
 /// Drives the UI from the organization list down to the room's Tasks page,
 /// the same path a member follows in the app: list -> organization detail
-/// -> channel -> room -> room tasks.
+/// -> room -> room tasks.
 Future<void> _openRoomTasks(WidgetTester tester, SupabaseClient client) async {
   await tester.pumpWidget(ChangeNotifierProvider<AuthViewModel>(
     create: (_) => AuthViewModel(AuthRepository()),
@@ -106,11 +117,13 @@ Future<void> _openRoomTasks(WidgetTester tester, SupabaseClient client) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Studio'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Design'));
+  await tester.ensureVisible(find.text('Workshop'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Workshop'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Tasks'));
+  await tester.scrollUntilVisible(find.text('All tasks'), 200,
+      scrollable: find.byType(Scrollable).first);
+  await tester.tap(find.text('All tasks'));
   await tester.pumpAndSettle();
 }
 
@@ -154,25 +167,26 @@ void main() {
 
     // Confirm we are on Room tasks before navigating away from it.
     expect(find.text('Studio'), findsOneWidget); // breadcrumb segment
-    expect(find.text('Design'), findsOneWidget); // breadcrumb segment
+    // The only channel is not worth naming.
+    expect(find.text('Design'), findsNothing);
     expect(find.text('Workshop'), findsOneWidget); // page heading
 
     await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
 
-    // Landed on the organization detail page: its own heading and the
-    // channel it lists are visible; the room page's heading is gone.
+    // Landed on the organization detail page, which lists the room.
     expect(find.text('Members'), findsOneWidget);
-    expect(find.text('Design'), findsOneWidget);
-    expect(find.text('Workshop'), findsNothing);
+    expect(find.text('Rooms'), findsOneWidget);
+    expect(find.text('Workshop'), findsOneWidget);
+    expect(find.text('Room tasks'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(
-      'tapping the channel breadcrumb segment from room tasks pops to the channel page',
+      'tapping the channel breadcrumb segment from room tasks opens the channel page',
       (tester) async {
-    final client = _hierarchyClient();
+    final client = _hierarchyClient(severalChannels: true);
     addTearDown(client.dispose);
     await _signIn(client, _actor);
     SupabaseService.setTestClient(client);

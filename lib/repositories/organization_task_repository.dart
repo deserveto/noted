@@ -93,6 +93,21 @@ class OrganizationTaskRepository {
     return rows.map(OrganizationTask.fromMap).toList();
   }
 
+  /// The room's unfinished tasks that are due first.
+  Future<List<OrganizationTask>> nextUp(String roomId, {int limit = 3}) async {
+    _checkAccount();
+    final rows = await _client
+        .from('organization_tasks')
+        .select('*, organization_task_checklist(completed)')
+        .eq('room_id', roomId)
+        .neq('status', OrganizationTaskStatus.completed.key)
+        .order('due_on', nullsFirst: false)
+        .order('id')
+        .limit(limit);
+    _checkAccount();
+    return rows.map(OrganizationTask.fromMap).toList();
+  }
+
   Future<List<MyTask>> myTasks() async {
     _checkAccount();
     final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>

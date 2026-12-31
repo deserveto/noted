@@ -6,6 +6,7 @@ import '../models/organization_scope.dart';
 import '../services/supabase_service.dart';
 import 'organization_task_repository.dart';
 import 'paginated_query.dart';
+import 'room_note_repository.dart';
 
 /// PostgREST's code for a function the database does not have.
 const missingFunctionCode = 'PGRST202';
@@ -24,6 +25,10 @@ class OrganizationRepository {
   /// Task access on the same connection and account as this repository.
   OrganizationTaskRepository tasks() =>
       OrganizationTaskRepository(client: _maybeClient);
+
+  /// Note access for one room, on the same connection and account.
+  RoomNoteRepository notes(String roomId) =>
+      RoomNoteRepository(roomId, client: _maybeClient);
 
   Future<List<Organization>> list() async {
     final uid = _requireUser();
@@ -231,6 +236,71 @@ class OrganizationRepository {
     return rows.map(OrganizationScope.fromMap).toList();
   }
 
+  /// Every room the person can open, whichever channel it is in.
+  Future<List<OrganizationScope>> rooms(String id) async {
+    final uid = _requireUser();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .from('organization_rooms')
+            .select('id, name, archived_at, channel_id')
+            .eq('organization_id', id)
+            .order('name')
+            .order('id')
+            .range(start, end));
+    _checkUser(uid);
+    return rows.map(OrganizationScope.fromMap).toList();
+  }
+
+  /// Channels where the person is a direct Channel Manager. Owners and admins
+  /// manage every channel without a grant, so they are not listed here.
+  Future<Set<String>> managedChannels(String id) async {
+    final uid = _requireUser();
+    final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
+        _client
+            .from('organization_channel_members')
+            .select('channel_id')
+            .eq('organization_id', id)
+            .eq('user_id', uid)
+            .eq('role', ScopeRole.manager.name)
+            .order('channel_id')
+            .range(start, end));
+    _checkUser(uid);
+    return {for (final row in rows) row['channel_id'] as String};
+  }
+
+  /// Creates a room and returns where it is. Without [channelId] the server
+  /// uses the organization's only channel, or adds one if there is none.
+  Future<({String channelId, String roomId})> createRoom(String id, String name,
+      {String? channelId}) async {
+    Future<Map<String, dynamic>?> create() => _ifDeployed(() async =>
+        await _call('create_organization_room', {
+          'p_organization_id': id,
+          'p_channel_id': channelId,
+          'p_name': name.trim(),
+        }) as Map<String, dynamic>?);
+    final created = await create() ?? await _createRoomInSteps(id, name, channelId);
+    return (
+      channelId: created['channel_id'] as String,
+      roomId: created['room_id'] as String,
+    );
+  }
+
+  /// For a database without `create_organization_room`.
+  Future<Map<String, dynamic>> _createRoomInSteps(
+      String id, String name, String? channelId) async {
+    final channel = channelId ??
+        await _manageScope(id,
+            isRoom: false, action: ScopeAction.save, name: 'General');
+    return {
+      'channel_id': channel,
+      'room_id': await _manageScope(id,
+          channelId: channel as String,
+          isRoom: true,
+          action: ScopeAction.save,
+          name: name),
+    };
+  }
+
   Future<OrganizationScope?> scope(
       String id, String channelId, String? roomId) async {
     final uid = _requireUser();
@@ -353,16 +423,30 @@ class OrganizationRepository {
     required bool isRoom,
     required ScopeAction action,
     String? name,
-  }) async {
-    await _call('manage_organization_scope', {
-      'p_organization_id': id,
-      'p_channel_id': channelId,
-      'p_room_id': roomId,
-      'p_kind': isRoom ? 'room' : 'channel',
-      'p_action': action.name,
-      'p_name': name?.trim(),
-    });
-  }
+  }) =>
+      _manageScope(id,
+          channelId: channelId,
+          roomId: roomId,
+          isRoom: isRoom,
+          action: action,
+          name: name);
+
+  Future<dynamic> _manageScope(
+    String id, {
+    String? channelId,
+    String? roomId,
+    required bool isRoom,
+    required ScopeAction action,
+    String? name,
+  }) =>
+      _call('manage_organization_scope', {
+        'p_organization_id': id,
+        'p_channel_id': channelId,
+        'p_room_id': roomId,
+        'p_kind': isRoom ? 'room' : 'channel',
+        'p_action': action.name,
+        'p_name': name?.trim(),
+      });
 
   Future<dynamic> _call(String rpc, Map<String, dynamic> params) async {
     final uid = _requireUser();

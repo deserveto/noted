@@ -185,7 +185,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
       context,
       title: 'Archive task?',
       message:
-          'The task and its checklist will be hidden from the room and excluded from channel progress.',
+          'The task and its checklist will be hidden from the room and excluded from progress.',
       confirmLabel: 'Archive',
       destructive: true,
     );

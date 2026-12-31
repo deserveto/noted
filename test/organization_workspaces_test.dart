@@ -326,8 +326,17 @@ void main() {
             {'id': _owner, 'name': 'Design', 'archived_at': null}
           ], request),
         '/rest/v1/organization_rooms' => _json([
-            {'id': _workspace, 'name': 'Research', 'archived_at': null}
+            {
+              'id': _workspace,
+              'name': 'Research',
+              'archived_at': null,
+              'channel_id': _owner,
+            }
           ], request),
+        '/rest/v1/organization_channel_members' ||
+        '/rest/v1/organization_tasks' ||
+        '/rest/v1/organization_room_notes' =>
+          _json([], request),
         '/rest/v1/rpc/organization_scope_role' => _json('viewer', request),
         '/rest/v1/rpc/organization_role' => _json('viewer', request),
         '/rest/v1/rpc/organization_task_overview' => _json({
@@ -374,18 +383,14 @@ void main() {
     expect(find.text('Invite member'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('New channel'), findsNothing);
-    await tester.tap(find.text('Design'));
-    await tester.pumpAndSettle();
+    expect(find.text('Channels'), findsNothing);
     expect(find.text('New room'), findsNothing);
     await tester.tap(find.text('Research'));
     await tester.pumpAndSettle();
     expect(find.text('Research'), findsOneWidget);
     expect(find.text('Rename'), findsNothing);
-    for (var i = 0; i < 2; i++) {
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     // Back on the organization list: the app bar and the page heading both

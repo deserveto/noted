@@ -26,6 +26,27 @@ typedef _RoomNotesData = ({
   Map<String, String> authors,
 });
 
+/// Opens one room note in the editor. Throws when it is no longer available.
+Future<void> openRoomNote(
+  BuildContext context, {
+  required RoomNoteRepository editor,
+  required String noteId,
+  String? roomLabel,
+  String? organizationId,
+}) async {
+  final note = await editor.find(noteId);
+  if (note == null) throw StateError('Note is unavailable.');
+  if (!context.mounted || !editor.sameAccount) return;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => AddEditNotePage(
+      note: note,
+      roomNotes: editor,
+      roomLabel: roomLabel,
+      organizationId: organizationId,
+    ),
+  ));
+}
+
 class RoomNotesPage extends StatefulWidget {
   const RoomNotesPage({
     super.key,
@@ -203,15 +224,19 @@ class _RoomNotesPageState extends State<RoomNotesPage>
     final editor = RoomNoteRepository(widget.roomId);
     final uid = context.read<AuthViewModel>().user?.uid ?? '';
     try {
-      final NoteModel? note;
-      if (id == null) {
-        await editor.refreshRole();
-        if (!editor.canEdit) throw StateError('Room is read-only.');
-        note = NoteModel.empty(uid).copyWith(category: 'General');
-      } else {
-        note = await editor.find(id);
-        if (note == null) throw StateError('Note is unavailable.');
+      if (id != null) {
+        await openRoomNote(
+          context,
+          editor: editor,
+          noteId: id,
+          roomLabel: widget.roomLabel ?? widget.roomName,
+          organizationId: widget.organizationId,
+        );
+        return;
       }
+      await editor.refreshRole();
+      if (!editor.canEdit) throw StateError('Room is read-only.');
+      final note = NoteModel.empty(uid).copyWith(category: 'General');
       if (!mounted || !editor.sameAccount) return;
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => AddEditNotePage(

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Organizations list their rooms directly. Channels appear as headings only when there are two or more, and are managed under Administration. Creating the first room no longer needs a channel.
+- A room's page shows its next tasks and latest notes next to its progress. This needs the database migration `20270101000001` for one-step room creation and shorter paths in activity and email.
+
 - Editing a note offline or on an unstable connection no longer duplicates or drops text when it syncs, including text typed while an upload is running and edits made by someone else in the meantime.
 - Discard in Pending changes restores the note as it was, renaming a category keeps edits made on another device, and a recovered room draft no longer overwrites other people's changes.
 - Password reset links open the new-password form again. The form stays open until you save or choose to keep your password, returns if the app closes, and links that expired or came from another device explain why they failed.
