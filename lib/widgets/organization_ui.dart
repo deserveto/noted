@@ -403,12 +403,17 @@ class OrgBreadcrumb extends StatelessWidget {
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      clean[i].label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: linkStyle,
+                    // Without a width factor each link fills its own line.
+                    child: Align(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        clean[i].label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: linkStyle,
+                      ),
                     ),
                   ),
                 ),

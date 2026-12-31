@@ -314,7 +314,8 @@ class _LiveAvatarStackState extends State<LiveAvatarStack> {
                 d['userId'] as String
           };
           return SizedBox(
-              width: widget.size + (ids.length - 1) * (widget.size - 6),
+              // Each avatar has a 2px ring on both sides.
+              width: widget.size + 4 + (ids.length - 1) * (widget.size - 6),
               height: widget.size + 4,
               child: Stack(children: [
                 for (var i = 0; i < ids.length; i++)
