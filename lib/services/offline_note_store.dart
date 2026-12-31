@@ -462,9 +462,11 @@ class OfflineNoteStore {
 
   /// The next write to replay, frozen before it is sent. Reads the live queue,
   /// so edits queued during a replay are sent by that same replay. `resent` is
-  /// true when an earlier attempt may already have been applied.
+  /// true when an earlier attempt may already have been applied. Notes in
+  /// [heldNotes] are left for a later replay.
   Future<({PendingNoteOperation op, bool resent})?> claimNext(
-      String uid, Set<String> done) async {
+      String uid, Set<String> done,
+      {Set<String> heldNotes = const {}}) async {
     if (uid.isEmpty) return null;
     ({PendingNoteOperation op, bool resent})? claimed;
     await _mutate(uid, () async {
@@ -477,6 +479,7 @@ class OfflineNoteStore {
       final index = current.indexWhere((op) =>
           !op.rejected &&
           !done.contains(op.opId) &&
+          !heldNotes.contains(op.noteId) &&
           !(_isContentWrite(op) && parked.contains(op.noteId)));
       if (index < 0) return;
       var op = current[index];

@@ -110,6 +110,8 @@ class _Room extends _SavingNotes implements RoomNoteRepository {
   @override
   RoomNoteSave? unansweredSave(String noteId) => null;
   @override
+  void resume(RoomNoteSave save, {required NoteModel? editorBase}) {}
+  @override
   bool sameAccount = true;
   @override
   bool get canEdit => sameAccount;

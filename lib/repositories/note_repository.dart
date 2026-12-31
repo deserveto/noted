@@ -147,13 +147,23 @@ class NoteRepository implements NoteEditorStore {
     if ((await _offlineStore.loadOutbox(userId)).isEmpty) return;
 
     final sent = <String>{};
+    final heldNotes = <String>{};
+    // A server that answers with an error for one note may accept the others.
+    // Several in a row mean the server itself is in trouble.
+    bool stopAfter(Object error, String noteId) {
+      if (error is! PostgrestException) return true;
+      heldNotes.add(noteId);
+      return heldNotes.length >= 3;
+    }
+
     var applied = 0;
     var rejected = 0;
     Object? rejectionCause;
     try {
       while (client.auth.currentUser?.id == userId) {
         // A rejected change waits for a person to retry, copy or discard it.
-        final claim = await _offlineStore.claimNext(userId, sent);
+        final claim = await _offlineStore.claimNext(userId, sent,
+            heldNotes: heldNotes);
         if (claim == null) break;
         final op = claim.op;
         sent.add(op.opId);
@@ -217,8 +227,9 @@ class NoteRepository implements NoteEditorStore {
           applied++;
         } catch (err) {
           if (isConnectionFailure(err)) {
-            // Stop replay and preserve remaining queue for next reconnect.
-            break;
+            // Everything unsent stays queued for the next reconnect.
+            if (stopAfter(err, op.noteId)) break;
+            continue;
           }
           // A conflict is an answer: the server holds no attempt of this write.
           final reopened = err is NoteConflictException
@@ -265,7 +276,8 @@ class NoteRepository implements NoteEditorStore {
               continue;
             } catch (copyErr) {
               if (isConnectionFailure(copyErr)) {
-                break;
+                if (stopAfter(copyErr, op.noteId)) break;
+                continue;
               }
             }
           }

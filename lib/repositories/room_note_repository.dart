@@ -21,7 +21,7 @@ class RoomNoteRepository implements NoteEditorStore {
   final SupabaseClient? _override;
   SupabaseClient get _client => _override ?? SupabaseService.client;
   final String? _uid;
-  late final String _draftId = _newId();
+  String _draftId = _newId();
   ScopeRole? _role;
 
   String? get userId => _uid;
@@ -188,17 +188,21 @@ class RoomNoteRepository implements NoteEditorStore {
 
   // Text already on the server that the editor does not know was accepted. It
   // replaces the editor's base only while the editor still passes that base.
-  final _accepted = <String,
-      ({NoteModel? editorBase, NoteModel base, NoteModel current})>{};
+  final _accepted = <String, ({RoomNoteSave save, NoteModel current})>{};
 
-  /// The save still waiting for an answer, so a stored draft can finish it
-  /// after the app restarts. An empty [noteId] means the new note.
-  RoomNoteSave? unansweredSave(String noteId) =>
-      _unanswered[noteId.isEmpty ? _draftId : noteId];
+  /// A save the editor has no answer for, so a stored draft can settle it after
+  /// the app restarts. An empty [noteId] means the new note.
+  RoomNoteSave? unansweredSave(String noteId) {
+    final id = noteId.isEmpty ? _draftId : noteId;
+    return _unanswered[id] ?? _accepted[id]?.save;
+  }
 
-  /// Finishes a save from an earlier session. The server applies it at most
-  /// once and returns the current note.
-  Future<NoteModel> resend(RoomNoteSave save) => _apply(save);
+  /// Continues a save from an earlier session. The next save settles it first,
+  /// and the server applies it at most once.
+  void resume(RoomNoteSave save, {required NoteModel? editorBase}) {
+    if (editorBase == null) _draftId = save.noteId;
+    _unanswered[save.noteId] = save.withEditorBase(editorBase);
+  }
 
   @override
   Future<String> createNote(NoteModel note) async =>
@@ -217,12 +221,17 @@ class RoomNoteRepository implements NoteEditorStore {
     if (earlier != null) {
       try {
         final current = await _apply(earlier);
-        _accepted[id] = (
-          editorBase: earlier.editorBase,
-          base: earlier.local,
-          current: current
-        );
+        _accepted[id] = (save: earlier, current: current);
       } catch (error) {
+        if (base == null &&
+            error is PostgrestException &&
+            error.code == '42501') {
+          // The new note was archived or removed meanwhile, so what the person
+          // has written becomes a note of its own.
+          _unanswered.remove(id);
+          _draftId = _newId();
+          return _save(_draftId, local, null);
+        }
         // Any other refusal, such as lost access, leaves it unknown whether
         // the first attempt was applied.
         if (error is! NoteConflictException && !isContentRefusal(error)) {
@@ -233,7 +242,7 @@ class RoomNoteRepository implements NoteEditorStore {
       _unanswered.remove(id);
     }
     var accepted = _accepted[id];
-    if (accepted != null && !_sameVersion(accepted.editorBase, base)) {
+    if (accepted != null && !_sameVersion(accepted.save.editorBase, base)) {
       // The person has since chosen a version to continue from.
       _accepted.remove(id);
       accepted = null;
@@ -243,7 +252,7 @@ class RoomNoteRepository implements NoteEditorStore {
       operationId: _newId(),
       local: local,
       editorBase: base,
-      base: accepted?.base ?? base,
+      base: accepted?.save.local ?? base,
       current: accepted?.current,
     );
     _unanswered[id] = save;
@@ -380,6 +389,15 @@ class RoomNoteSave {
       current: note('current'),
     );
   }
+
+  RoomNoteSave withEditorBase(NoteModel? editorBase) => RoomNoteSave(
+        noteId: noteId,
+        operationId: operationId,
+        local: local,
+        editorBase: editorBase,
+        base: base,
+        current: current,
+      );
 
   Map<String, dynamic> toJson() => {
         'noteId': noteId,

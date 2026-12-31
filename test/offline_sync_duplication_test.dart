@@ -20,7 +20,6 @@ import 'package:noted/repositories/settings_repository.dart';
 import 'package:noted/services/offline_note_store.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/document_codec.dart';
-import 'package:noted/utils/note_draft_reconciliation.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
@@ -385,6 +384,46 @@ void main() {
     });
   }
 
+  test('one note the server cannot take does not hold up the others', () async {
+    final client = SupabaseClient('https://example.invalid', 'fake',
+        httpClient: MockClient((r) async {
+      final p = jsonDecode(r.body) as Map<String, dynamic>;
+      if (p['p_note_id'] == 'bad') {
+        return http.Response('<html></html>', 500, request: r);
+      }
+      return http.Response(
+          jsonEncode({
+            'committed': true,
+            'note': start.copyWith(noteId: p['p_note_id'] as String).toMap()
+          }),
+          200,
+          request: r,
+          headers: {'content-type': 'application/json'});
+    }));
+    addTearDown(client.dispose);
+    final s = Server(start);
+    addTearDown(s.client.dispose);
+    await s.signIn();
+    await client.auth.setInitialSession(
+        jsonEncode(s.client.auth.currentSession!.toJson()));
+    for (final id in ['bad', 'good']) {
+      final base = start.copyWith(noteId: id);
+      await store.enqueue(
+          uid,
+          PendingNoteOperation(
+              opId: 'op-$id',
+              kind: PendingNoteOpKind.saveCollaborative,
+              noteId: id,
+              queuedAt: DateTime(2026),
+              base: base,
+              local: base.copyWith(content: doc('Base\nmore\n'))));
+    }
+    await NoteRepository(client: client).flushOfflineOutbox(uid);
+    final left = await store.loadOutbox(uid);
+    expect(left.map((op) => op.noteId), ['bad']);
+    expect(left.single.rejected, isFalse);
+  });
+
   test('a write refused for its content reopens with later typing', () async {
     final (s, repo) = await open();
     s
@@ -726,15 +765,10 @@ void main() {
       refuse = false;
 
       final reopened = RoomNoteRepository('room', client: client);
-      final save = RoomNoteSave.fromJson(stored)!;
-      final current = await reopened.resend(save);
-      expect(text(current.content), 'Base\nA line\n');
-      final merged = reconcileNoteDraft(
-          base: save.local, local: more, remote: current);
-      expect(text(merged.content), 'Base\nA line\nmore\n');
-      expect(
-          text((await repo.saveCollaborative(more, base)).content),
+      reopened.resume(RoomNoteSave.fromJson(stored)!, editorBase: base);
+      expect(text((await reopened.saveCollaborative(more, base)).content),
           'Base\nA line\nmore\n');
+      expect(reopened.unansweredSave('n1'), isNull);
     });
 
     Future<dynamic> pumpRoom(WidgetTester tester, StreamRoom room) async {

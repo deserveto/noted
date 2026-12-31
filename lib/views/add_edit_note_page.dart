@@ -142,9 +142,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         : _baseNote!;
   }
 
+  String _titleText = '';
+
   /// A room save got no answer, so the server may or may not hold its text.
   bool _roomSaveUnanswered = false;
-  bool _restoringDraft = false;
   RoomNoteDraft? _recoveredDraft;
   bool _checkedRecoveredDraft = false;
   bool _foreground = true;
@@ -189,7 +190,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _attachments = widget.attachmentService ??
         AttachmentService(roomId: widget.roomNotes?.roomId);
     _pickImage = widget.pickImage ?? _pickImageFromGallery;
-    _title.addListener(_changed);
+    _titleText = _title.text;
+    _title.addListener(_titleChanged);
     _body.addListener(_changed);
     _rich.addListener(_richChanged);
     _titleFocus.addListener(() {
@@ -677,6 +679,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         _note == null) {
       return;
     }
+    // An empty new note must not replace a draft that can still be restored.
+    if (_note!.noteId.isEmpty &&
+        _title.text.trim().isEmpty &&
+        _rich.document.isEmpty()) {
+      return;
+    }
     await const RoomDraftStore().saveDraft(
       RoomNoteDraft(
         userId: _uid,
@@ -746,108 +754,63 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     setState(() => _recoveredDraft = draft);
   }
 
-  Future<void> _restoreRecoveredDraft() async {
+  void _restoreRecoveredDraft() {
     final draft = _recoveredDraft;
     final current = _note;
-    if (draft == null || current == null || !_editable || _restoringDraft) {
-      return;
-    }
+    if (draft == null || current == null || !_editable) return;
     final unanswered = RoomNoteSave.fromJson(draft.unanswered);
-    if (unanswered != null) {
-      _restoringDraft = true;
-      NoteModel? settled;
-      try {
-        settled = await widget.roomNotes!.resend(unanswered);
-      } catch (error) {
-        if (error is! NoteConflictException && !isContentRefusal(error)) {
-          if (mounted) {
-            setState(() => _error =
-                'Couldn’t restore this draft. Check your connection and try again.');
-          }
-          return;
-        }
-        // It was never applied, so the draft can be merged as it is.
-      } finally {
-        _restoringDraft = false;
-      }
-      if (!mounted || !identical(_recoveredDraft, draft)) return;
-      if (settled != null) {
-        final isNew = current.noteId.isEmpty;
-        final restored = settled.copyWith(
-          title: draft.title,
-          content: draft.content,
-          category: draft.category,
-          color: draft.color,
-        );
-        setState(() {
-          _recoveredDraft = null;
-          _note = restored;
-          _loadText(restored);
-        });
-        _editVersion++;
-        _mergeRemote(settled, original: unanswered.local);
-        if (isNew) {
-          unawaited(_clearRoomDraft(noteId: ''));
-          _listen();
-        }
-        return;
-      }
-    }
     final local = current.copyWith(
       title: draft.title,
       content: draft.content,
       category: draft.category,
       color: draft.color,
+      attachments: unanswered?.local.attachments,
+      // Reopening a new note starts from a later time, which is not an edit.
+      createdAt: unanswered?.local.createdAt,
     );
-    if (current.noteId.isEmpty || draft.baseRevision == current.revision) {
-      setState(() {
-        _recoveredDraft = null;
-        _note = local;
-        _loadText(local);
-        _dirty = true;
-        _error = null;
-      });
-      _editVersion++;
-      _debounce?.cancel();
-      _debounce = Timer(const Duration(milliseconds: 200), _save);
-    } else {
-      // Server revision moved while offline: reconcile draft or surface review.
-      _loadingText = true;
-      try {
-        _title.text = draft.title;
-        _body.text = draft.content;
-      } finally {
-        _loadingText = false;
-      }
-      final base = draft.base;
-      if (base == null) {
-        // Without the original text, others' edits cannot be told apart from
-        // this draft's, so ask instead of replacing them.
-        setState(() {
-          _recoveredDraft = null;
-          _note = local;
-          _dirty = true;
-          _conflict = current;
-          _error =
-              'This note changed elsewhere. Review both versions before saving.';
-        });
-        return;
-      }
-      setState(() {
-        _recoveredDraft = null;
-        _note = local;
-      });
-      _mergeRemote(
-        current,
-        original: current.copyWith(
+    final original = switch (draft.base) {
+      final base? => current.copyWith(
           title: base.title,
           content: base.content,
           category: base.category,
           color: base.color,
           revision: draft.baseRevision,
         ),
-      );
+      null => null,
+    };
+    _editVersion++;
+    setState(() {
+      _recoveredDraft = null;
+      _note = local;
+      _loadText(local);
+      _dirty = true;
+      _error = null;
+    });
+    if (unanswered != null && (original != null || current.noteId.isEmpty)) {
+      // The text is back on screen. The next save settles the earlier one
+      // before it compares anything with the server.
+      final isNew = current.noteId.isEmpty;
+      widget.roomNotes!.resume(unanswered, editorBase: isNew ? null : original);
+      if (!isNew) _baseNote = original;
+      _roomSaveUnanswered = true;
+    } else if (current.noteId.isNotEmpty &&
+        draft.baseRevision != current.revision) {
+      if (original == null) {
+        // Without the original text, others' edits cannot be told apart from
+        // this draft's, so ask instead of replacing them.
+        setState(() {
+          _conflict = current;
+          _error =
+              'This note changed elsewhere. Review both versions before saving.';
+        });
+      } else {
+        _baseNote = original;
+        _mergeRemote(current);
+      }
+      return;
     }
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), _save);
   }
 
   Future<void> _discardRecoveredDraft() async {
@@ -894,6 +857,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               typing: (_titleFocus.hasFocus || _bodyFocus.hasFocus) && _dirty)
           .catchError((Object _) {});
     }
+  }
+
+  /// The controller also reports cursor moves, such as the first focus.
+  void _titleChanged() {
+    if (_title.text == _titleText) return;
+    _titleText = _title.text;
+    _changed();
   }
 
   void _changed() {
@@ -983,9 +953,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (_editVersion == version) {
         if (_isRoom) {
           _roomDraftTimer?.cancel();
-          if (snapshot.noteId.isEmpty) {
-            unawaited(_clearRoomDraft(noteId: ''));
-          }
           unawaited(_clearRoomDraft(noteId: saved.noteId));
         }
         setState(() {
@@ -999,6 +966,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         // More typing may arrive while the transaction is awaiting the server.
         // Rebase those later operations on the actual committed result.
         _mergeRemote(saved, original: snapshot);
+      }
+      if (_isRoom && snapshot.noteId.isEmpty) {
+        // The note has an id now, so later text is stored under that instead.
+        unawaited(_persistRoomDraftNow());
+        unawaited(_clearRoomDraft(noteId: ''));
       }
       if (snapshot.noteId.isEmpty) _listen();
       final pending = _pendingRemote;
