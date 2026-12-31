@@ -29,6 +29,7 @@ class PendingNoteOperation {
     this.favoriteValue,
     this.state = PendingNoteOpState.queued,
     this.lastError,
+    this.attempted = false,
   });
 
   final String opId;
@@ -43,20 +44,29 @@ class PendingNoteOperation {
   /// Friendly text for the person, never a raw exception. Set when rejected.
   final String? lastError;
 
+  /// True once this write may have reached the server. Its content is frozen
+  /// from then on; later edits queue behind it, so a retry never repeats them.
+  /// Null for a write queued by a version that did not record attempts.
+  final bool? attempted;
+
   bool get rejected => state == PendingNoteOpState.rejected;
 
   PendingNoteOperation copyWith({
     PendingNoteOpState? state,
     String? lastError,
     bool clearError = false,
+    NoteModel? local,
+    bool clearBase = false,
+    bool? attempted,
   }) {
     return PendingNoteOperation(
       opId: opId,
       kind: kind,
       noteId: noteId,
       queuedAt: queuedAt,
-      local: local,
-      base: base,
+      local: local ?? this.local,
+      base: clearBase ? null : base,
+      attempted: attempted ?? this.attempted,
       favoriteValue: favoriteValue,
       state: state ?? this.state,
       lastError: clearError ? null : lastError ?? this.lastError,
@@ -85,6 +95,7 @@ class PendingNoteOperation {
         orElse: () => PendingNoteOpState.queued,
       ),
       lastError: json['lastError'] as String?,
+      attempted: json['attempted'] as bool?,
     );
   }
 
@@ -99,6 +110,7 @@ class PendingNoteOperation {
       if (favoriteValue != null) 'favoriteValue': favoriteValue,
       if (state != PendingNoteOpState.queued) 'state': state.name,
       if (lastError != null) 'lastError': lastError,
+      if (attempted != null) 'attempted': attempted,
     };
   }
 }
@@ -384,16 +396,31 @@ class OfflineNoteStore {
   Future<void> _enqueue(String uid, PendingNoteOperation op) async {
     if (uid.isEmpty) return;
     final current = List<PendingNoteOperation>.from(await loadOutbox(uid));
-    if (op.kind == PendingNoteOpKind.saveCollaborative) {
+    if (op.kind == PendingNoteOpKind.saveCollaborative &&
+        op.attempted != true) {
       // Coalesce consecutive unsent edits on the same note while preserving the earliest `base` snapshot!
       final existingIdx = current.lastIndexWhere(
-        (e) =>
-            e.noteId == op.noteId &&
-            (e.kind == PendingNoteOpKind.saveCollaborative ||
-                e.kind == PendingNoteOpKind.create),
+        (e) => e.noteId == op.noteId && _isContentWrite(e),
       );
       if (existingIdx != -1) {
         final prev = current[existingIdx];
+        if (prev.attempted == true && prev.local != null) {
+          // The server may already hold `prev`, so only the text added since
+          // then is new. Folding both together would insert `prev` twice.
+          current.add(PendingNoteOperation(
+            opId: op.opId,
+            kind: PendingNoteOpKind.saveCollaborative,
+            noteId: op.noteId,
+            queuedAt: op.queuedAt,
+            local: op.local,
+            base: prev.local!
+                .copyWith(revision: NoteModel.unconfirmedRevision),
+            state: op.state,
+            lastError: op.lastError,
+          ));
+          await _writeOutbox(uid, current);
+          return;
+        }
         if (prev.kind == PendingNoteOpKind.create && op.local != null) {
           current[existingIdx] = PendingNoteOperation(
             opId: op.opId,
@@ -404,6 +431,7 @@ class OfflineNoteStore {
             base: prev.base ?? prev.local,
             state: op.state,
             lastError: op.lastError,
+            attempted: prev.attempted,
           );
           await _writeOutbox(uid, current);
           return;
@@ -427,6 +455,75 @@ class OfflineNoteStore {
     await _writeOutbox(uid, current);
   }
 
+  static bool _isContentWrite(PendingNoteOperation op) =>
+      op.kind == PendingNoteOpKind.create ||
+      op.kind == PendingNoteOpKind.saveCollaborative;
+
+  /// The next write to replay, frozen before it is sent. Reads the live queue,
+  /// so edits queued during a replay are sent by that same replay.
+  Future<PendingNoteOperation?> claimNext(String uid, Set<String> done) async {
+    if (uid.isEmpty) return null;
+    PendingNoteOperation? claimed;
+    await _mutate(uid, () async {
+      final current = List<PendingNoteOperation>.from(await loadOutbox(uid));
+      final index =
+          current.indexWhere((op) => !op.rejected && !done.contains(op.opId));
+      if (index < 0) return;
+      var op = current[index];
+      if (_isContentWrite(op) && op.attempted != true) {
+        op = op.copyWith(
+          attempted: true,
+          // A create that was never sent needs no base: if its id is taken on
+          // a retry, the earlier attempt of this exact text succeeded.
+          clearBase: op.kind == PendingNoteOpKind.create &&
+              op.attempted == false,
+        );
+        current[index] = op;
+        await _writeOutbox(uid, current);
+      }
+      claimed = op;
+    });
+    return claimed;
+  }
+
+  /// Reopens a write the server definitely refused, together with the edits
+  /// queued behind it, so one draft holds everything the person typed.
+  Future<PendingNoteOperation?> reopen(
+    String uid,
+    String opId, {
+    String? rejectedMessage,
+  }) async {
+    if (uid.isEmpty) return null;
+    PendingNoteOperation? reopened;
+    await _mutate(uid, () async {
+      final current = await loadOutbox(uid);
+      final index = current.indexWhere((op) => op.opId == opId);
+      if (index < 0) return;
+      var op = current[index].copyWith(
+        attempted: false,
+        state: rejectedMessage == null ? null : PendingNoteOpState.rejected,
+        lastError: rejectedMessage,
+      );
+      final next = <PendingNoteOperation>[];
+      for (var i = 0; i < current.length; i++) {
+        final later = current[i];
+        if (i > index &&
+            _isContentWrite(op) &&
+            later.noteId == op.noteId &&
+            later.kind == PendingNoteOpKind.saveCollaborative &&
+            later.local != null) {
+          op = op.copyWith(local: later.local);
+        } else {
+          next.add(later);
+        }
+      }
+      next[index] = op;
+      await _writeOutbox(uid, next);
+      reopened = op;
+    });
+    return reopened;
+  }
+
   Future<void> removeOp(String uid, String opId) {
     if (uid.isEmpty) return Future<void>.value();
     _bumpLibraryVersion(uid);
@@ -444,19 +541,8 @@ class OfflineNoteStore {
 
   /// Parks a rejected write with friendly text. Auto replay skips it until a
   /// person asks to retry, so one rejected change cannot retry forever.
-  Future<void> markRejected(String uid, String opId, String message) {
-    if (uid.isEmpty) return Future<void>.value();
-    return _mutate(uid, () async {
-      final current = await loadOutbox(uid);
-      await _writeOutbox(uid, [
-        for (final op in current)
-          if (op.opId == opId && !op.rejected)
-            op.copyWith(state: PendingNoteOpState.rejected, lastError: message)
-          else
-            op
-      ]);
-    });
-  }
+  Future<void> markRejected(String uid, String opId, String message) =>
+      reopen(uid, opId, rejectedMessage: message);
 
   Future<void> retryRejected(String uid, {String? noteId}) {
     if (uid.isEmpty) return Future<void>.value();
@@ -527,6 +613,7 @@ class OfflineNoteStore {
               attachments: op.local!.attachments,
               createdAt: op.local!.createdAt,
               updatedAt: op.local!.updatedAt,
+              revision: NoteModel.unconfirmedRevision,
             );
           }
         case PendingNoteOpKind.softDelete:

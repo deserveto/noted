@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show StorageException;
 
 import '../models/note_model.dart';
+import '../repositories/connection_failure.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/note_editor_store.dart';
 import '../repositories/room_note_repository.dart';
@@ -128,6 +129,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   NoteModel? _baseNote;
   NoteModel? _pendingRemote;
   NoteModel? _conflict;
+
+  /// A room save got no answer, so the server may or may not hold its text.
+  bool _roomSaveUnanswered = false;
   RoomNoteDraft? _recoveredDraft;
   bool _checkedRecoveredDraft = false;
   bool _foreground = true;
@@ -546,6 +550,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
       _accessUnavailable = false;
       if (_isRoom && remote.revision < _baseNote!.revision) return;
+      if (_roomSaveUnanswered && _dirty) {
+        // This row may already hold the unanswered save. Merging it against
+        // the old base would repeat that text, so settle the save first.
+        if (!_saving && _conflict == null) {
+          _debounce?.cancel();
+          _debounce = Timer(const Duration(milliseconds: 650), _save);
+        }
+        return;
+      }
       if (remote.deletedAt != null) {
         setState(() => _error =
             'This note was moved to trash. Your unsaved text is still here.');
@@ -632,6 +645,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         category: _note!.category,
         color: _note!.color,
         baseRevision: _baseNote?.revision ?? _note!.revision,
+        base: _baseNote == null
+            ? null
+            : (
+                title: _baseNote!.title,
+                content: _baseNote!.content,
+                category: _baseNote!.category,
+                color: _baseNote!.color,
+              ),
         savedAt: DateTime.now(),
       ),
     );
@@ -711,10 +732,33 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       } finally {
         _loadingText = false;
       }
-      setState(() => _recoveredDraft = null);
+      final base = draft.base;
+      if (base == null) {
+        // Without the original text, others' edits cannot be told apart from
+        // this draft's, so ask instead of replacing them.
+        setState(() {
+          _recoveredDraft = null;
+          _note = local;
+          _dirty = true;
+          _conflict = current;
+          _error =
+              'This note changed elsewhere. Review both versions before saving.';
+        });
+        return;
+      }
+      setState(() {
+        _recoveredDraft = null;
+        _note = local;
+      });
       _mergeRemote(
         current,
-        original: current.copyWith(revision: draft.baseRevision),
+        original: current.copyWith(
+          title: base.title,
+          content: base.content,
+          category: base.category,
+          color: base.color,
+          revision: draft.baseRevision,
+        ),
       );
     }
   }
@@ -837,6 +881,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         return false;
       }
       setState(() => _saving = false);
+      _roomSaveUnanswered = false;
       if (_editVersion == version) {
         if (_isRoom) {
           _roomDraftTimer?.cancel();
@@ -859,7 +904,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (snapshot.noteId.isEmpty) _listen();
       final pending = _pendingRemote;
       _pendingRemote = null;
-      if (pending != null && pending.revision > _baseNote!.revision) {
+      // A queued save is not on the server yet, so that row lacks its text.
+      // The next refresh after the upload brings both together.
+      if (pending != null &&
+          !_baseNote!.isUnconfirmed &&
+          pending.revision > _baseNote!.revision) {
         _mergeRemote(pending);
       }
       if (_dirty && _conflict == null) {
@@ -868,6 +917,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return !_dirty;
     } on NoteConflictException catch (e) {
       if (mounted) {
+        _roomSaveUnanswered = false;
         setState(() {
           _saving = false;
           if (_isRoom &&
@@ -882,6 +932,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return false;
     } catch (e) {
       if (!mounted) return false;
+      if (_isRoom) _roomSaveUnanswered = isConnectionFailure(e);
       final base = _baseNote;
       if (!_isRoom && base != null && _uid.isNotEmpty) {
         // A permanent rejection becomes a parked change, so the status chip
@@ -911,7 +962,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             _saving = false;
             _dirty = false;
             _note = local;
-            if (snapshot.noteId.isEmpty) _baseNote = local;
+            _baseNote = snapshot.noteId.isEmpty
+                ? local
+                : local.copyWith(revision: NoteModel.unconfirmedRevision);
             _error = null;
           });
           return false;
@@ -1179,21 +1232,24 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                       });
                       _listen();
                     },
-                    onDiscarded: () {
+                    onDiscarded: (original) {
                       if (!mounted) return;
                       if (noteId.startsWith('local-')) {
                         Navigator.pop(context);
                         return;
                       }
-                      final base = _baseNote;
+                      final base = original ?? _baseNote;
                       if (base != null) {
+                        _debounce?.cancel();
                         setState(() {
                           _note = base;
+                          _baseNote = base;
                           _dirty = false;
                           _conflict = null;
                           _error = null;
                           _loadText(base);
                         });
+                        _listen();
                       }
                     }))));
   }

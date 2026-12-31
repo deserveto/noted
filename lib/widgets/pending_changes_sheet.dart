@@ -26,7 +26,9 @@ class PendingChangesSheet extends StatefulWidget {
 
   /// Lets the editor reconcile its open draft after a copy or discard.
   final ValueChanged<String>? onCopied;
-  final VoidCallback? onDiscarded;
+
+  /// Receives the note as it was before the discarded changes, when known.
+  final ValueChanged<NoteModel?>? onDiscarded;
   @override
   State<PendingChangesSheet> createState() => _PendingChangesSheetState();
 }
@@ -152,12 +154,20 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
         confirmLabel: neverSaved ? 'Discard note' : 'Discard',
         destructive: true);
     if (!confirmed || !mounted) return;
+    NoteModel? original;
+    for (final op in await const OfflineNoteStore()
+        .opsForNote(widget.uid, noteId)) {
+      if (op.base case final base? when !base.isUnconfirmed) {
+        original = base;
+        break;
+      }
+    }
     final discarded = await _run(
         () => const OfflineNoteStore()
             .removeOpsForNote(widget.uid, noteId),
         'Couldn’t discard these changes.');
     if (discarded && mounted) notedToast(context, 'Pending changes discarded');
-    if (discarded) widget.onDiscarded?.call();
+    if (discarded) widget.onDiscarded?.call(original);
   }
 
   @override

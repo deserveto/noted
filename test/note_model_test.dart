@@ -215,7 +215,7 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
-  Future<void> updateNote(NoteModel note) async {
+  Future<void> updateNote(NoteModel note, {NoteModel? base}) async {
     final index = inMemoryNotes.indexWhere((n) => n.noteId == note.noteId);
     if (index != -1) {
       inMemoryNotes[index] = note;

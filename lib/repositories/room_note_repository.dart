@@ -8,6 +8,7 @@ import '../models/organization_scope.dart';
 import '../services/organization_realtime.dart';
 import '../services/supabase_service.dart';
 import '../utils/note_draft_reconciliation.dart';
+import 'connection_failure.dart';
 import 'note_editor_store.dart';
 import 'paginated_query.dart';
 
@@ -170,38 +171,87 @@ class RoomNoteRepository implements NoteEditorStore {
     return controller.stream;
   }
 
+  // A save that got no answer. It is resent with the same operation id before
+  // anything newer, so the server applies it once.
+  final _unanswered = <String, _RoomSave>{};
+
+  // Text already on the server that the editor does not know was accepted.
+  final _accepted = <String, ({NoteModel base, NoteModel current})>{};
+
+  // Backends without the retry-safe function reject the call by name.
+  bool _supportsOperationId = true;
+
   @override
-  Future<String> createNote(NoteModel note) async {
-    final response = await _commit(_draftId, null, note);
-    final remote = response['remote'];
-    if (remote is Map<String, dynamic>) {
-      throw NoteConflictException(_fromRow(remote));
-    }
-    return _fromRow(response['note'] as Map<String, dynamic>).noteId;
-  }
+  Future<String> createNote(NoteModel note) async =>
+      (await _save(_draftId, note, null)).noteId;
 
   @override
   Future<NoteModel> saveCollaborative(NoteModel local, NoteModel base) async {
     if (local.noteId.isEmpty || local.noteId != base.noteId) {
       throw ArgumentError('A saved note and matching base are required.');
     }
-    var candidate = local;
-    var expected = base.revision;
+    return _save(local.noteId, local, base);
+  }
+
+  Future<NoteModel> _save(String id, NoteModel local, NoteModel? base) async {
+    final earlier = _unanswered[id];
+    if (earlier != null) {
+      try {
+        final current = await _apply(id, earlier);
+        _accepted[id] = (base: earlier.local, current: current);
+        _unanswered.remove(id);
+      } catch (error) {
+        if (isConnectionFailure(error)) rethrow;
+        // The server refused it, so nothing was applied. The save below
+        // carries the same text and reports the reason.
+        _unanswered.remove(id);
+      }
+    }
+    final accepted = _accepted[id];
+    final save = _RoomSave(
+      operationId: _newId(),
+      local: local,
+      base: accepted?.base ?? base,
+      current: accepted?.current,
+    );
+    try {
+      final saved = await _apply(id, save);
+      _accepted.remove(id);
+      return saved;
+    } catch (error) {
+      if (isConnectionFailure(error)) _unanswered[id] = save;
+      rethrow;
+    }
+  }
+
+  Future<NoteModel> _apply(String id, _RoomSave save) async {
+    final base = save.base;
+    var candidate = save.local;
+    var expected = base?.revision;
+    final current = save.current;
+    if (base != null && current != null) {
+      candidate =
+          reconcileNoteDraft(base: base, local: save.local, remote: current);
+      expected = current.revision;
+    }
     for (var attempt = 0; attempt < 5; attempt++) {
-      final response = await _commit(local.noteId, expected, candidate);
+      final response =
+          await _commit(id, expected, candidate, save.operationId);
       final committed = response['note'];
       if (committed is Map<String, dynamic>) return _fromRow(committed);
       final remote = _fromRow(response['remote'] as Map<String, dynamic>);
-      candidate = reconcileNoteDraft(base: base, local: local, remote: remote);
+      if (base == null) throw NoteConflictException(remote);
+      candidate =
+          reconcileNoteDraft(base: base, local: save.local, remote: remote);
       expected = remote.revision;
     }
     throw StateError('The note changed repeatedly. Try saving again.');
   }
 
   Future<Map<String, dynamic>> _commit(
-      String id, int? revision, NoteModel note) async {
+      String id, int? revision, NoteModel note, String operationId) async {
     _checkAccount();
-    final value = await _client.rpc('commit_organization_room_note', params: {
+    final params = {
       'p_room_id': roomId,
       'p_note_id': id,
       'p_expected_revision': revision,
@@ -212,7 +262,21 @@ class RoomNoteRepository implements NoteEditorStore {
         'color': note.color,
         'attachments': note.attachments,
       },
-    });
+    };
+    dynamic value;
+    if (_supportsOperationId) {
+      try {
+        value = await _client.rpc('commit_organization_room_note_once',
+            params: {...params, 'p_operation_id': operationId});
+      } on PostgrestException catch (error) {
+        if (error.code != 'PGRST202') rethrow;
+        _supportsOperationId = false;
+      }
+    }
+    if (!_supportsOperationId) {
+      value =
+          await _client.rpc('commit_organization_room_note', params: params);
+    }
     _checkAccount();
     return value as Map<String, dynamic>;
   }
@@ -250,4 +314,20 @@ class RoomNoteRepository implements NoteEditorStore {
     return '${value.substring(0, 8)}-${value.substring(8, 12)}-${value.substring(12, 16)}-'
         '${value.substring(16, 20)}-${value.substring(20)}';
   }
+}
+
+class _RoomSave {
+  const _RoomSave({
+    required this.operationId,
+    required this.local,
+    this.base,
+    this.current,
+  });
+
+  final String operationId;
+  final NoteModel local;
+  final NoteModel? base;
+
+  /// The server's note when it is already known to contain [base].
+  final NoteModel? current;
 }
