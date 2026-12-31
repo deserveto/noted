@@ -398,6 +398,15 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                                   OrganizationTaskStatus
                                                       .completed,
                                             ),
+                                          if (task.checklistTotal > 0)
+                                            Text(
+                                              'Checklist ${task.checklistDone}/${task.checklistTotal}',
+                                              semanticsLabel:
+                                                  'Checklist, ${task.checklistDone} of ${task.checklistTotal} done',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
                                           if (task.noteId != null)
                                             Row(
                                               mainAxisSize: MainAxisSize.min,

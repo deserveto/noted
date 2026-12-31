@@ -253,9 +253,8 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
       notedToast(
         context,
         'Checklist item removed.',
-        undo: () => _run(() => _repository.changeChecklist(
-            widget.taskId, TaskChecklistAction.save,
-            title: item.title)),
+        undo: () =>
+            _run(() => _repository.restoreChecklistItem(widget.taskId, item)),
       );
     }
   }

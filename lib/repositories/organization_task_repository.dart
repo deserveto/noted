@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
 import '../services/supabase_service.dart';
+import '../utils/error_messages.dart';
 import 'paginated_query.dart';
 
 /// A task from any team, with the names needed for a label and navigation.
@@ -78,8 +79,10 @@ class OrganizationTaskRepository {
       {OrganizationTaskStatus? status}) async {
     _checkAccount();
     final rows = await fetchAllPages<Map<String, dynamic>>((start, end) {
-      final query =
-          _client.from('organization_tasks').select().eq('room_id', roomId);
+      final query = _client
+          .from('organization_tasks')
+          .select('*, organization_task_checklist(completed)')
+          .eq('room_id', roomId);
       final selected = status == null ? query : query.eq('status', status.key);
       return selected
           .order('due_on', nullsFirst: false)
@@ -214,6 +217,40 @@ class OrganizationTaskRepository {
     });
   }
 
+  /// Undoes a removal, keeping the item's checked state and position.
+  Future<void> restoreChecklistItem(String id, TaskChecklistItem item) async {
+    try {
+      await changeChecklist(id, TaskChecklistAction.restore, itemId: item.id);
+    } on PostgrestException catch (error) {
+      // A backend without 'restore' has already deleted the row for good, so
+      // adding the title again is the closest it can do.
+      if (error.code != '22023') rethrow;
+      await changeChecklist(id, TaskChecklistAction.save, title: item.title);
+    }
+  }
+
+  /// Progress across every room of [organizationId] the caller can open, or
+  /// null when there are none or the backend does not support it yet.
+  Future<OrganizationTaskOverview?> overview(String organizationId) async {
+    try {
+      final result = await _rpc('organization_task_overview', {
+        'p_organization_id': organizationId,
+        'p_today': _today(),
+      });
+      final overview =
+          OrganizationTaskOverview.fromMap(result as Map<String, dynamic>);
+      return overview.roomCount == 0 ? null : overview;
+    } on PostgrestException catch (error) {
+      if (isMissingRpc(error)) return null;
+      rethrow;
+    }
+  }
+
+  Future<OrganizationTaskOverview> roomProgress(
+          String channelId, String roomId) async =>
+      OrganizationTaskOverview.room(
+          await dashboard(channelId, roomId: roomId, limit: 1));
+
   Future<OrganizationChannelDashboard> dashboard(
     String channelId, {
     String? roomId,
@@ -222,16 +259,28 @@ class OrganizationTaskRepository {
     int start = 0,
     int limit = 50,
   }) async {
-    final result = await _rpc('organization_channel_dashboard', {
+    const rpc = 'organization_channel_dashboard';
+    final params = {
       'p_channel_id': channelId,
       'p_room_id': roomId,
       'p_assignee_id': assigneeId,
       'p_status': status?.key,
       'p_start': start,
       'p_limit': limit,
-    });
+    };
+    dynamic result;
+    try {
+      result = await _rpc(rpc, {...params, 'p_today': _today()});
+    } on PostgrestException catch (error) {
+      if (!isMissingRpc(error)) rethrow;
+      result = await _rpc(rpc, params);
+    }
     return OrganizationChannelDashboard.fromMap(result as Map<String, dynamic>);
   }
+
+  /// The person's own calendar date. The database runs in UTC, so its date
+  /// can be a day off when deciding what is overdue.
+  static String _today() => DateFormat('yyyy-MM-dd').format(DateTime.now());
 
   Future<dynamic> _rpc(String name, Map<String, dynamic> params) async {
     _checkAccount();
