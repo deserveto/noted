@@ -29,7 +29,8 @@ Checked against `main` at `eac35f4` (beta 2.0.9 build 12). This replaces the 11 
 
 - Renaming a category was dropped for notes that had changed elsewhere.
 - Discard in Pending changes kept showing the discarded text.
-- A recovered room draft could overwrite other people's edits.
+- A recovered room draft could overwrite other people's edits, and opening a new room note erased the draft it should have offered.
+- One note the server kept failing on could hold back other queued notes, and an edit could be queued under another account after a quick account switch.
 - Replacing an image left the attachment buttons disabled, and a failed replacement could redirect the next added image.
 - Transferring ownership unassigned the new owner's tasks and revoked their invitations.
 - One person could not be invited to two rooms at once.
