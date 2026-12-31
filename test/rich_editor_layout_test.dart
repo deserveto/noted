@@ -108,7 +108,9 @@ class _Room extends _SavingNotes implements RoomNoteRepository {
   @override
   String get roomId => 'room';
   @override
-  RoomNoteSave? unansweredSave(String noteId) => null;
+  RoomNoteSave? unansweredSave(String noteId,
+          {required NoteModel? editorBase}) =>
+      null;
   @override
   void resume(RoomNoteSave save, {required NoteModel? editorBase}) {}
   @override

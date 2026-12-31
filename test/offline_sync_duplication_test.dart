@@ -761,14 +761,14 @@ void main() {
       final more = base.copyWith(content: doc('Base\nA line\nmore\n'));
       await expectLater(repo.saveCollaborative(more, base),
           throwsA(isA<PostgrestException>()));
-      final stored = jsonDecode(jsonEncode(repo.unansweredSave('n1')!.toJson()));
+      final stored = jsonDecode(jsonEncode(repo.unansweredSave('n1', editorBase: base)!.toJson()));
       refuse = false;
 
       final reopened = RoomNoteRepository('room', client: client);
       reopened.resume(RoomNoteSave.fromJson(stored)!, editorBase: base);
       expect(text((await reopened.saveCollaborative(more, base)).content),
           'Base\nA line\nmore\n');
-      expect(reopened.unansweredSave('n1'), isNull);
+      expect(reopened.unansweredSave('n1', editorBase: base), isNull);
     });
 
     Future<dynamic> pumpRoom(WidgetTester tester, StreamRoom room) async {

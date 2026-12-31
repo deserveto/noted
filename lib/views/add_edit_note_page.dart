@@ -704,7 +704,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                 category: _baseNote!.category,
                 color: _baseNote!.color,
               ),
-        unanswered: room.unansweredSave(_note!.noteId)?.toJson(),
+        unanswered: room
+            .unansweredSave(_note!.noteId,
+                editorBase: _note!.noteId.isEmpty ? null : _baseNote)
+            ?.toJson(),
         savedAt: DateTime.now(),
       ),
     );
@@ -774,6 +777,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           content: base.content,
           category: base.category,
           color: base.color,
+          // Both sides must predate the same attachments, or one added by
+          // someone else since then would look removed here.
+          attachments: unanswered?.base?.attachments,
           revision: draft.baseRevision,
         ),
       null => null,
@@ -3046,12 +3052,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         case 'mine':
           _roomSaveUnanswered = false;
           setState(() {
-            _note = mine;
+            _note = mine.copyWith(noteId: remote.noteId);
             _baseNote = remote;
             _conflict = null;
             _error = null;
             _dirty = true;
           });
+          _adoptSavedNote(mine);
           await _save();
           break;
         case 'merge':
@@ -3074,6 +3081,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
               _dirty = true;
               _loadText(merged);
             });
+            _adoptSavedNote(mine);
             await _save();
           } on NoteConflictException {
             if (mounted) {
@@ -3088,6 +3096,15 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() => _error = 'Could not recover changes.');
       }
     }
+  }
+
+  /// A new note can conflict with its own first save, which got no answer. From
+  /// here on this page edits that note instead of creating another.
+  void _adoptSavedNote(NoteModel before) {
+    if (!_isRoom || before.noteId.isNotEmpty) return;
+    unawaited(_persistRoomDraftNow());
+    unawaited(_clearRoomDraft(noteId: ''));
+    _listen();
   }
 
   Widget _conflictColumn(BuildContext context, String label, NoteModel note) {

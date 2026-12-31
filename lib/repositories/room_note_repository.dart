@@ -191,10 +191,16 @@ class RoomNoteRepository implements NoteEditorStore {
   final _accepted = <String, ({RoomNoteSave save, NoteModel current})>{};
 
   /// A save the editor has no answer for, so a stored draft can settle it after
-  /// the app restarts. An empty [noteId] means the new note.
-  RoomNoteSave? unansweredSave(String noteId) {
+  /// the app restarts. An empty [noteId] means the new note, which has no
+  /// [editorBase]. An accepted save counts only while that base is still used.
+  RoomNoteSave? unansweredSave(String noteId,
+      {required NoteModel? editorBase}) {
     final id = noteId.isEmpty ? _draftId : noteId;
-    return _unanswered[id] ?? _accepted[id]?.save;
+    final accepted = _accepted[id]?.save;
+    return _unanswered[id] ??
+        (accepted != null && _sameVersion(accepted.editorBase, editorBase)
+            ? accepted
+            : null);
   }
 
   /// Continues a save from an earlier session. The next save settles it first,
@@ -229,15 +235,41 @@ class RoomNoteRepository implements NoteEditorStore {
           // The new note was archived or removed meanwhile, so what the person
           // has written becomes a note of its own.
           _unanswered.remove(id);
-          _draftId = _newId();
-          return _save(_draftId, local, null);
+          final fresh = _draftId = _newId();
+          try {
+            return await _save(fresh, local, null);
+          } on PostgrestException catch (refusal) {
+            if (refusal.code == '42501') {
+              // The room itself is closed to them, so the first note may still
+              // be there when access returns.
+              _unanswered.remove(fresh);
+              _unanswered[id] = earlier;
+              _draftId = id;
+            }
+            rethrow;
+          }
         }
         // Any other refusal, such as lost access, leaves it unknown whether
         // the first attempt was applied.
         if (error is! NoteConflictException && !isContentRefusal(error)) {
           rethrow;
         }
-        // It was never applied, and the save below carries the same text.
+        // It was never applied, and the save below carries the same text. What
+        // it was built on may still be newer than the editor's base.
+        final knownBase = earlier.base, current = earlier.current;
+        if (knownBase != null && current != null) {
+          _accepted[id] = (
+            save: RoomNoteSave(
+              noteId: id,
+              operationId: _newId(),
+              local: knownBase,
+              editorBase: earlier.editorBase,
+              base: knownBase,
+              current: current,
+            ),
+            current: current
+          );
+        }
       }
       _unanswered.remove(id);
     }

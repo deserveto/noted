@@ -39,7 +39,8 @@ class _Room {
   final notes = <String, Map<String, dynamic>>{};
   final archived = <String>{};
   final receipts = <String>{};
-  bool offline = false, loseNextAck = false, refuseLongTitles = true;
+  bool offline = false, loseNextAck = false, loseNextRequest = false;
+  bool closed = false;
 
   Map<String, dynamic> put(String id, String title, String content,
           {int revision = 0, List<dynamic> attachments = const []}) =>
@@ -72,7 +73,11 @@ class _Room {
     final id = p['p_note_id'] as String;
     final draft = p['p_draft'] as Map<String, dynamic>;
     final operation = p['p_operation_id'] as String;
-    if (archived.contains(id)) {
+    if (loseNextRequest) {
+      loseNextRequest = false;
+      throw http.ClientException('Connection reset');
+    }
+    if (closed || archived.contains(id)) {
       return ok({'code': '42501', 'message': 'unavailable'}, 403);
     }
     if (receipts.contains(operation)) return ok({'note': notes[id]});
@@ -353,6 +358,103 @@ void main() {
             .value['content']),
         'one two');
     await kill(tester);
+  });
+
+  testWidgets('Keep mine resolves a conflict on a new note', (tester) async {
+    room.loseNextAck = true;
+    final rich = await open(tester, blank());
+    rich.replaceText(0, 0, 'one', null);
+    await tester.pump(const Duration(milliseconds: 700));
+    room.editElsewhere(room.notes.keys.single, title: 'Theirs');
+    await tester.enterText(find.byType(TextField).first, 'Mine');
+    await type(tester, rich, ' two');
+    await tester.tap(find.text('Review'));
+    await settle(tester);
+    await tester.tap(find.text('Keep mine'));
+    await settle(tester);
+    expect(find.text('Review'), findsNothing);
+    expect(room.notes, hasLength(1));
+    expect(room.notes.values.single['title'], 'Mine');
+    expect(text(room.notes.values.single['content']), 'one two');
+    await kill(tester);
+  });
+
+  testWidgets('restoring keeps an attachment a teammate added', (tester) async {
+    room.put('n1', 'Plan', doc('Base\n'));
+    var rich = await open(tester, noteOf('n1'));
+    room.offline = true;
+    await tester.enterText(find.byType(TextField).first, 'x' * 201);
+    await type(tester, rich, ' first');
+    await kill(tester);
+    room.offline = false;
+    const added = {'type': 'audio', 'path': 'theirs.m4a'};
+    room.put('n1', 'Plan', doc('Base\n'), revision: 1, attachments: [added]);
+    rich = await open(tester, noteOf('n1'));
+    await tester.tap(find.text('Restore'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'Short');
+    await settle(tester);
+    expect(room.notes['n1']!['attachments'], [added]);
+    expect(text(room.notes['n1']!['content']), 'Base first');
+    await kill(tester);
+  });
+
+  test('an accepted save is forgotten once another version is chosen',
+      () async {
+    room.put('n1', 'Plan', doc('Base\n'));
+    final repo = _Repo(client: room.client);
+    final base = noteOf('n1');
+    room.loseNextAck = true;
+    final first = base.copyWith(content: doc('Base first\n'));
+    await expectLater(repo.saveCollaborative(first, base), throwsA(anything));
+    await expectLater(
+        repo.saveCollaborative(first.copyWith(title: 'x' * 201), base),
+        throwsA(isA<PostgrestException>()));
+    expect(repo.unansweredSave('n1', editorBase: base), isNotNull);
+    room.editElsewhere('n1', title: 'Theirs');
+    expect(repo.unansweredSave('n1', editorBase: noteOf('n1')), isNull);
+  });
+
+  test('a refused second save still builds on the accepted first one',
+      () async {
+    room.put('n1', 'Plan', doc('Base\n'));
+    final repo = _Repo(client: room.client);
+    final base = noteOf('n1');
+    room.loseNextAck = true;
+    await expectLater(
+        repo.saveCollaborative(
+            base.copyWith(content: doc('Base first\n')), base),
+        throwsA(anything));
+    final second = base.copyWith(
+        title: 'x' * 201, content: doc('Base first second\n'));
+    await expectLater(repo.saveCollaborative(second, base),
+        throwsA(isA<PostgrestException>()));
+    room.loseNextRequest = true;
+    await expectLater(repo.saveCollaborative(second, base),
+        throwsA(isA<http.ClientException>()));
+    final restarted = _Repo(client: room.client)
+      ..resume(
+          RoomNoteSave.fromJson(jsonDecode(jsonEncode(
+              repo.unansweredSave('n1', editorBase: base)!.toJson())))!,
+          editorBase: base);
+    await restarted.saveCollaborative(
+        base.copyWith(content: doc('Base first second third\n')), base);
+    expect(text(room.notes['n1']!['content']), 'Base first second third');
+  });
+
+  test('a pause in room access does not split a new note', () async {
+    final repo = _Repo(client: room.client);
+    final note = blank().copyWith(content: doc('one\n'));
+    room.loseNextAck = true;
+    await expectLater(repo.createNote(note), throwsA(anything));
+    room.closed = true;
+    final more = note.copyWith(content: doc('one two\n'));
+    await expectLater(
+        repo.createNote(more), throwsA(isA<PostgrestException>()));
+    room.closed = false;
+    await repo.createNote(more);
+    expect(room.notes, hasLength(1));
+    expect(text(room.notes.values.single['content']), 'one two');
   });
 
   testWidgets('typing while a new note is created leaves no stale draft',
