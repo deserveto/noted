@@ -5,6 +5,7 @@ import { handleConnectionsRequest } from '../functions/connections/handler.ts';
 import { handleScheduledMaintenanceRequest } from '../functions/scheduled-maintenance/handler.ts';
 
 const parked = 'https://parked.example';
+const links = html => [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1]);
 const caller = 'e1000000-0000-4000-8000-000000000001';
 
 test('a website address is used only once web links are switched on', () => {
@@ -34,7 +35,7 @@ for (const live of [false, true]) {
     );
     assert.equal(response.status, 200);
     assert.match(html, /Weekly wins/);
-    assert.equal(html.includes(parked), live);
+    assert.deepEqual(links(html), live ? [parked] : []);
   });
 
   test(`connection invitation ${live ? 'links' : 'does not link'} to the website`, async () => {
@@ -48,6 +49,6 @@ for (const live of [false, true]) {
     );
     assert.equal(response.status, 200, await response.clone().text());
     assert.match(html, /Maya invited you to Noted/);
-    assert.equal(html.includes(parked), live);
+    assert.deepEqual(links(html), live ? [parked] : []);
   });
 }
