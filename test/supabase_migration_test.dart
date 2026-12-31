@@ -28,6 +28,12 @@ class _FakeAuthRepository extends Fake implements AuthRepository {
   Stream<bool> passwordRecoveryChanges() => recoveryController.stream;
 
   @override
+  Stream<AuthLinkFailure> authLinkFailures() => const Stream.empty();
+
+  @override
+  String? get currentUserId => activeUser?.uid;
+
+  @override
   Future<UserModel?> loadCurrentUser() async => activeUser;
 
   @override

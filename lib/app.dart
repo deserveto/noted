@@ -69,6 +69,78 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     }
   }
 
+  // Runs before MaterialApp turns the link into a route.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    final link = routeInformation.uri.toString();
+    if (AppRoutes.isAuthCallback(link)) return true;
+    if (!context.read<AuthViewModel>().isPasswordRecovery) return false;
+    final inviteToken = organizationInviteTokenFromLink(link);
+    final noteId = noteIdFromLink(link);
+    if (inviteToken == null && noteId == null) return false;
+    // Opens once the password prompt closes, so it cannot cover the prompt.
+    OrganizationInvitationPage.pendingToken = inviteToken;
+    NoteLinkPage.pendingNoteId = noteId;
+    return true;
+  }
+
+  void _openPendingLink() {
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    final inviteToken = OrganizationInvitationPage.pendingToken;
+    final noteId = NoteLinkPage.pendingNoteId;
+    clearPendingLinks();
+    if (inviteToken != null) {
+      navigator.push(MaterialPageRoute<void>(
+          settings: const RouteSettings(name: organizationInviteRouteName),
+          builder: (_) => OrganizationInvitationPage(token: inviteToken)));
+    } else if (noteId != null) {
+      navigator.push(MaterialPageRoute<void>(
+          builder: (_) => NoteLinkPage(noteId: noteId)));
+    }
+  }
+
+  /// Asks for a new password, or explains a link that failed, once the
+  /// navigation that follows a sign-in has finished.
+  Future<void> _showAuthPrompt() async {
+    final navigator = _navigator.currentState;
+    if (!mounted || navigator == null || _navigationPending || _recoveryOpen) {
+      return;
+    }
+    final auth = context.read<AuthViewModel>();
+    final failure = auth.linkFailure;
+    if (auth.canPromptPasswordRecovery) {
+      if (_linkFailureOpen) {
+        // A newer link worked, so the message about the old one is outdated.
+        String? current;
+        navigator.popUntil((route) {
+          current = route.settings.name;
+          return true;
+        });
+        if (current == linkFailureRouteName) navigator.pop();
+      }
+      _recoveryOpen = true;
+      await showPasswordRecoverySheet(navigator.context);
+      _recoveryOpen = false;
+      if (!mounted) return;
+      if (!auth.isPasswordRecovery && !_navigationPending) _openPendingLink();
+    } else if (failure != null &&
+        !_linkFailureOpen &&
+        !auth.isPasswordRecovery &&
+        !auth.isInitializing) {
+      _linkFailureOpen = true;
+      await showPasswordResetSheet(navigator.context,
+          initialEmail: auth.user?.email ?? '', failure: failure);
+      _linkFailureOpen = false;
+      if (!mounted) return;
+      auth.clearLinkFailure();
+    } else {
+      return;
+    }
+    // An account change can close the sheet before recovery has ended.
+    await _showAuthPrompt();
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -78,6 +150,9 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
   bool? _analytics;
   String? _authUid;
   bool _recoveryOpen = false;
+  bool _linkFailureOpen = false;
+  bool _navigationPending = false;
+  bool _sessionResolved = false;
   final _navigator = GlobalKey<NavigatorState>();
   final _updateNavigation = UpdateNavigationObserver();
   @override
@@ -87,53 +162,41 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
     _pendingLinkObserver.signedIn = uid != null;
     final signedOut = uid == null && _authUid != null;
     final signedIn = uid != null && _authUid != uid;
+    // A link that launched the app is already open when its session is restored.
+    final restored = signedIn && !_sessionResolved;
+    if (!auth.isInitializing) _sessionResolved = true;
     if (signedOut || signedIn) {
+      _navigationPending = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         void finish() {
           if (!mounted) return;
-          final navigator = _navigator.currentState;
-          navigator?.popUntil((route) => route.isFirst);
+          _navigationPending = false;
+          if (!restored) {
+            _navigator.currentState?.popUntil((route) => route.isFirst);
+          }
           if (signedOut) clearPendingLinks();
-          if (navigator == null || !signedIn) return;
-          final inviteToken = OrganizationInvitationPage.pendingToken;
-          if (inviteToken != null) {
-            clearPendingLinks();
-            navigator.push(MaterialPageRoute<void>(
-                settings:
-                    const RouteSettings(name: organizationInviteRouteName),
-                builder: (_) =>
-                    OrganizationInvitationPage(token: inviteToken)));
-            return;
-          }
-          final noteId = NoteLinkPage.pendingNoteId;
-          if (noteId != null) {
-            clearPendingLinks();
-            navigator.push(MaterialPageRoute<void>(
-                builder: (_) => NoteLinkPage(noteId: noteId)));
-          }
+          if (signedIn && !auth.isPasswordRecovery) _openPendingLink();
+          _showAuthPrompt();
         }
 
         // An open editor can hold an unsaved conflict draft that the outbox
         // cannot recover. Wait for it to close, then finish the navigation.
         if (EditorSession.active > 0) {
-          EditorSession.onIdle = finish;
+          // The editor reports this while it is being disposed, when routes
+          // cannot be pushed yet.
+          EditorSession.onIdle = () {
+            WidgetsBinding.instance.addPostFrameCallback((_) => finish());
+            WidgetsBinding.instance.ensureVisualUpdate();
+          };
           return;
         }
         finish();
       });
     }
     _authUid = uid;
-    if (auth.isPasswordRecovery && !_recoveryOpen) {
-      _recoveryOpen = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final navContext = _navigator.currentContext;
-        if (mounted && navContext != null) {
-          await showPasswordRecoverySheet(navContext);
-          if (mounted) auth.dismissPasswordRecovery();
-        }
-        _recoveryOpen = false;
-      });
+    if (auth.canPromptPasswordRecovery || auth.linkFailure != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showAuthPrompt());
     }
     final theme = context.watch<ThemeViewModel>(),
         settings = context.watch<SettingsViewModel>().settings;
@@ -177,11 +240,16 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
                 child: UpdateCoordinator(
                     vm: context.watch<UpdateViewModel?>(),
                     uid: uid,
-                    recovering: auth.isPasswordRecovery || _recoveryOpen,
+                    recovering: auth.isPasswordRecovery ||
+                        _recoveryOpen ||
+                        _linkFailureOpen,
                     navigation: _updateNavigation,
                     navigatorKey: _navigator,
                     child: child!))));
       },
+      onGenerateInitialRoutes: (name) => Navigator.defaultGenerateInitialRoutes(
+          _navigator.currentState!,
+          AppRoutes.isAuthCallback(name) ? AppRoutes.welcome : name),
       onGenerateRoute: (settings) {
         final rawRoute = settings.name ?? '';
         final inviteToken = organizationInviteTokenFromLink(rawRoute);
