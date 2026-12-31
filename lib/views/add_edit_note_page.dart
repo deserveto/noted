@@ -130,6 +130,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   NoteModel? _pendingRemote;
   NoteModel? _conflict;
 
+  /// A refused save, waiting in Pending changes. Once it leaves the queue the
+  /// server has its text, so later edits must be compared with it.
+  NoteModel? _parkedNote;
+
+  NoteModel get _mergeBase {
+    final parked = _parkedNote;
+    return parked != null &&
+            OfflineNoteStore.statusFor(_uid, parked.noteId) == null
+        ? parked.copyWith(revision: NoteModel.unconfirmedRevision)
+        : _baseNote!;
+  }
+
   /// A room save got no answer, so the server may or may not hold its text.
   bool _roomSaveUnanswered = false;
   RoomNoteDraft? _recoveredDraft;
@@ -376,6 +388,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     if (move == null || target == null || _imageMoveBusy) return;
     setState(() => _imageMoveBusy = true);
     var moved = false;
+    DocumentInsertionAnchor? origin;
+    final String movedReference;
     try {
       final document = _rich.document;
       final maximum = (document.length - 1).clamp(0, document.length);
@@ -394,6 +408,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           });
           return;
         }
+        movedReference = inline.reference;
+        origin = DocumentInsertionAnchor(
+            document: document,
+            // Skips the image itself, which is about to leave this spot.
+            offset: inline.index + 1);
         if (!NoteImageDocument.moveImage(
           _rich,
           from: inline.index,
@@ -413,7 +432,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           throw StateError('This image is not available.');
         }
         final existing = NoteImageDocument.indexOf(document, reference);
+        movedReference = reference;
         if (existing != null) {
+          origin = DocumentInsertionAnchor(
+              document: document, offset: existing + 1);
           if (destination != existing && destination != existing + 1) {
             NoteImageDocument.moveImage(
               _rich,
@@ -426,6 +448,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         }
       }
       moved = true;
+      final placed = DocumentImageAnchor(
+          document: _rich.document,
+          reference: movedReference,
+          index: NoteImageDocument.indexOf(_rich.document, movedReference,
+                  nearestTo: destination) ??
+              -1);
       if (mounted) {
         setState(() {
           _imageMove = null;
@@ -436,7 +464,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       final saved = await _save();
       if (saved && mounted) {
         notedUndoSnackBar(context, 'Image moved', onUndo: () {
-          _rich.undo();
+          if (!mounted || !_editable) return;
+          placed.update(_rich.document);
+          if (!placed.isValid) return;
+          final at = placed.index;
+          if (origin case final origin?) {
+            origin.update(_rich.document);
+            NoteImageDocument.moveImage(_rich, from: at, to: origin.offset);
+          } else {
+            // It came from the attachment list, where it shows again once it
+            // is no longer inside the text.
+            _rich.replaceText(at, 1, '', null);
+          }
           _save();
         });
       }
@@ -470,13 +509,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   }
 
   bool _mergeRemote(NoteModel remote, {NoteModel? original}) {
-    final base = original ?? _baseNote!;
+    final base = original ?? _mergeBase;
     final local = _note!.copyWith(title: _title.text, content: _body.text);
     try {
       final merged =
           reconcileNoteDraft(base: base, local: local, remote: remote);
       setState(() {
         _baseNote = remote;
+        _parkedNote = null;
         _note = merged;
         _loadText(merged);
         _dirty = true;
@@ -572,9 +612,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() {
           _note = remote;
           _baseNote = remote;
+          _parkedNote = null;
           _loadText(remote);
         });
-      } else if (remote.revision != _baseNote!.revision) {
+      } else if (!remote.isUnconfirmed &&
+          remote.revision != _baseNote!.revision) {
         _mergeRemote(remote);
       } else {
         setState(() {
@@ -873,7 +915,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         }
         saved = snapshot.copyWith(noteId: id, updatedAt: DateTime.now());
       } else {
-        saved = await _editorStore.saveCollaborative(snapshot, _baseNote!);
+        saved = await _editorStore.saveCollaborative(snapshot, _mergeBase);
       }
       if (!mounted) return true;
       if (_isRoom && (_accessUnavailable || !widget.roomNotes!.sameAccount)) {
@@ -893,6 +935,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() {
           _note = saved;
           _baseNote = saved;
+          _parkedNote = null;
           _dirty = false;
           _loadText(saved);
         });
@@ -962,9 +1005,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
             _saving = false;
             _dirty = false;
             _note = local;
-            _baseNote = snapshot.noteId.isEmpty
-                ? local
-                : local.copyWith(revision: NoteModel.unconfirmedRevision);
+            if (snapshot.noteId.isEmpty) {
+              _baseNote = local;
+            } else {
+              _parkedNote = local;
+            }
             _error = null;
           });
           return false;
@@ -1244,6 +1289,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         setState(() {
                           _note = base;
                           _baseNote = base;
+                          _parkedNote = null;
                           _dirty = false;
                           _conflict = null;
                           _error = null;
@@ -1307,6 +1353,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                     tooltip: 'Collaborators',
                     onPressed: note.isOwner(_uid) ? _share : _members,
                     icon: LiveAvatarStack(note: note, size: 26)),
+              // The formatting toolbar has its own while it is open.
+              if (_editable && !_format)
+                ListenableBuilder(
+                    listenable: _rich,
+                    builder: (context, _) => IconButton(
+                        tooltip: 'Undo',
+                        onPressed: _rich.hasUndo ? _rich.undo : null,
+                        icon: const ReferenceIcon('undo', size: 20))),
               if (writing)
                 IconButton(
                     tooltip: 'Done',
@@ -1958,7 +2012,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _category() async {
     final vm = context.read<NoteViewModel>();
     final categories = {
-      ...vm.categories,
+      // Personal category names stay out of shared room notes.
+      if (!_isRoom) ...vm.categories,
       if (_note!.category.trim().isNotEmpty) _note!.category,
     }.toList()
       ..sort();
@@ -2465,38 +2520,75 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
     if (!_editable) return;
     if (action == 'remove') {
-      final note = _note;
-      if (note != null) {
-        final target = NoteImageDocument.canonicalReference(reference);
-        final at = note.attachments.indexWhere((attachment) {
-          final attached = NoteImageDocument.attachmentReference(attachment);
-          return attached != null &&
-              NoteImageDocument.canonicalReference(attached) == target;
-        });
-        if (at != -1) {
-          final removed = note.attachments[at];
-          final items = [...note.attachments]..removeAt(at);
-          _changeNote(note.copyWith(attachments: items));
-          final path = NoteImageDocument.attachmentReference(removed);
-          if (path != null) unawaited(_discardUpload(path));
+      // The sheet was open while others could edit, so find the image again.
+      final at = NoteImageDocument.indexOf(_rich.document, reference,
+          nearestTo: index);
+      if (at == null) return;
+      int copies() => NoteImageDocument.images(_rich.document)
+          .where((image) => image.reference == reference)
+          .length;
+      final before = copies();
+      // The same picture can appear twice; its entry serves both.
+      final attachment = before == 1 ? _detachAttachment(reference) : null;
+      _rich.replaceText(at, 1, '', null);
+      final place =
+          DocumentInsertionAnchor(document: _rich.document, offset: at);
+      // The file stays in storage: Undo and older versions still point to it.
+      notedUndoSnackBar(context, 'Image removed', onUndo: () {
+        if (!mounted || !_editable) return;
+        place.update(_rich.document);
+        // The toolbar's Undo may have restored it already.
+        if (copies() < before) {
+          NoteImageDocument.insertImage(_rich, place.offset, reference);
         }
-      }
-      _rich.replaceText(index, 1, '', null);
+        _reattach(attachment);
+      });
       return;
     }
+    final anchor = DocumentImageAnchor(
+        document: _rich.document, reference: reference, index: index);
     try {
       final image = await _pickImage();
       if (image == null || !mounted) return;
       final bytes = await image.readAsBytes();
       if (!mounted) return;
-      _replaceImageAnchor = DocumentImageAnchor(
-          document: _rich.document, reference: reference, index: index);
+      _replaceImageAnchor = anchor;
       await _uploadAttachment('image', bytes, image.name,
           image.mimeType ?? 'image/jpeg', null, null);
     } catch (_) {
-      _replaceImageAnchor = null;
       if (mounted) notedToast(context, 'Could not replace the image.');
+    } finally {
+      _replaceImageAnchor = null;
+      if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  /// Drops the attachment entry behind an inline image, if it has one, and
+  /// returns it with its position so an Undo can put it back.
+  ({Map<String, dynamic> item, int index})? _detachAttachment(
+      String reference) {
+    final target = NoteImageDocument.canonicalReference(reference);
+    final index = _note!.attachments.indexWhere((attachment) {
+      final attached = NoteImageDocument.attachmentReference(attachment);
+      return attached != null &&
+          NoteImageDocument.canonicalReference(attached) == target;
+    });
+    if (index == -1) return null;
+    final item = _note!.attachments[index];
+    _changeNote(_note!.copyWith(
+        attachments: [..._note!.attachments]..removeAt(index)));
+    return (item: item, index: index);
+  }
+
+  void _reattach(({Map<String, dynamic> item, int index})? removed) {
+    if (removed == null) return;
+    final key = NoteImageDocument.attachmentKey(removed.item);
+    final items = [..._note!.attachments];
+    if (items.any((item) => NoteImageDocument.attachmentKey(item) == key)) {
+      return;
+    }
+    items.insert(removed.index.clamp(0, items.length), removed.item);
+    _changeNote(_note!.copyWith(attachments: items));
   }
 
   Future<void> _attach(String type) async {
@@ -2638,9 +2730,24 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           throw StateError(
               'The image moved while it was uploading. Try again.');
         }
+        final attachment = _detachAttachment(replace.reference);
         _rich.replaceText(replace.index, 1, '', null);
         NoteImageDocument.insertImage(_rich, replace.index, reference);
+        final placed = DocumentImageAnchor(
+            document: _rich.document,
+            reference: reference,
+            index: replace.index);
         await _save();
+        if (!mounted) return;
+        notedUndoSnackBar(context, 'Image replaced', onUndo: () {
+          if (!mounted || !_editable) return;
+          placed.update(_rich.document);
+          if (!placed.isValid) return;
+          _rich.replaceText(placed.index, 1, '', null);
+          NoteImageDocument.insertImage(
+              _rich, placed.index, replace.reference);
+          _reattach(attachment);
+        });
         return;
       }
       if (anchor == null || reference.isEmpty) {

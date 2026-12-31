@@ -33,6 +33,7 @@ class Server {
   Server(this.row);
   NoteModel row;
   bool offline = false, loseNextAck = false, retrySafe = true;
+  bool refuse = false;
   final receipts = <String>{};
   Completer<void>? holdAck, holdRequest;
   Completer<void> reached = Completer<void>();
@@ -55,6 +56,11 @@ class Server {
       }
       final p = jsonDecode(r.body) as Map<String, dynamic>;
       final operationId = p['p_operation_id'] as String?;
+      if (refuse) {
+        return http.Response(
+            jsonEncode({'code': '42501', 'message': 'denied'}), 403,
+            request: r, headers: {'content-type': 'application/json'});
+      }
       if (operationId != null && !retrySafe) {
         return http.Response(
             jsonEncode({'code': 'PGRST202', 'message': 'no such function'}),
@@ -380,6 +386,27 @@ void main() {
     s.holdRequest = null;
     await tester.runAsync(() => repo.flushOfflineOutbox(uid));
     expect(text(s.row.content), allOf(contains('A line'), contains('B line')));
+    await closeEditor(tester);
+  });
+
+  testWidgets('a refused save accepted on retry is not repeated',
+      (tester) async {
+    final s = Server(start)..refuse = true;
+    await tester.runAsync(s.signIn);
+    final repo = StreamRepo(client: s.client);
+    final rich = await pumpEditor(tester, s, repo);
+    rich.replaceText((rich.document.length as int) - 1, 0, ' first', null);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await store.loadOutbox(uid)).single.rejected, isTrue);
+    // Someone retries from the pending list just as typing resumes.
+    s.refuse = false;
+    rich.replaceText((rich.document.length as int) - 1, 0, ' second', null);
+    await tester.runAsync(() => repo.retryRejectedOutbox(uid));
+    repo.updates.add(s.row);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(text(s.row.content).trim(), 'Base first second');
     await closeEditor(tester);
   });
 
