@@ -21,6 +21,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _resolved = false;
+  bool _synced = false;
   bool get isLoading => _isLoading;
 
   /// True once a signed-in account's settings came from the device cache or
@@ -36,6 +37,7 @@ class SettingsViewModel extends ChangeNotifier {
     _subscription?.cancel();
     _settings = const SettingsModel();
     _resolved = false;
+    _synced = false;
     _errorMessage = null;
     notifyListeners();
     if (uid == null) return;
@@ -53,6 +55,7 @@ class SettingsViewModel extends ChangeNotifier {
     _subscription = _repository.watch(uid).listen((value) {
       if (generation != _generation) return;
       received = true;
+      _synced = true;
       _resolved = true;
       _isLoading = false;
       _settings = value;
@@ -72,6 +75,14 @@ class SettingsViewModel extends ChangeNotifier {
     final uid = _uid;
     if (uid == null) return false;
     final generation = _generation;
+    // Changing live-note emails must not also change organization emails. An
+    // opt-in is recorded only from server values, never from local defaults.
+    if (changes.containsKey('nLive') &&
+        !changes.containsKey('nOrganizations') &&
+        _settings.nOrganizations == null &&
+        (_synced || !_settings.nLive)) {
+      changes = {...changes, 'nOrganizations': _settings.nLive};
+    }
     _revision++;
     _settings = _settings.merge(changes);
     _resolved = true;
@@ -89,7 +100,10 @@ class SettingsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> reset() => update(const SettingsModel().toMap());
+  Future<bool> reset() => update({
+        ...const SettingsModel().toMap(),
+        if (_settings.nOrganizations != null) 'nOrganizations': true,
+      });
   @override
   void dispose() {
     _generation++;

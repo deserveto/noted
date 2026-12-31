@@ -7,6 +7,9 @@ import '../services/supabase_service.dart';
 import 'organization_task_repository.dart';
 import 'paginated_query.dart';
 
+/// PostgREST's code for a function the database does not have.
+const missingFunctionCode = 'PGRST202';
+
 class OrganizationRepository {
   OrganizationRepository({SupabaseClient? client}) : _override = client;
 
@@ -100,46 +103,66 @@ class OrganizationRepository {
     return rows;
   }
 
-  Future<void> invite(String id, String email, OrganizationRole role) =>
-      _sendInvitation(id, email, role.name);
+  /// Channel and room invitations. Empty for anyone but an owner or admin.
+  Future<List<AreaInvitation>> areaInvitations(String id) async {
+    final rows = await _ifDeployed(() =>
+        _listRows('list_organization_area_invitations', id, 'created_at', 'id'));
+    return [for (final row in rows ?? const []) AreaInvitation.fromMap(row)];
+  }
 
-  Future<void> inviteToScope(
+  Future<InvitationReceipt> invite(String id, String email,
+          OrganizationRole role, InvitationDelivery delivery) =>
+      _sendInvitation(id, email, role.name, delivery);
+
+  Future<InvitationReceipt> inviteToScope(
     String id,
     String channelId,
     String? roomId,
     String email,
     ScopeRole role,
+    InvitationDelivery delivery,
   ) =>
-      _sendInvitation(id, email, role.name,
+      _sendInvitation(id, email, role.name, delivery,
           channelId: channelId, roomId: roomId);
 
-  Future<void> _sendInvitation(
+  Future<InvitationReceipt> _sendInvitation(
     String id,
     String email,
-    String role, {
+    String role,
+    InvitationDelivery delivery, {
     String? channelId,
     String? roomId,
   }) async {
     final uid = _requireUser();
-    await SupabaseService.invokeFunction(
+    final result = await SupabaseService.invokeFunction(
       'organization-invitations',
       {
         'organizationId': id,
         'email': email.trim(),
         'role': role,
+        'delivery': delivery.name,
         if (channelId != null) 'channelId': channelId,
         if (roomId != null) 'roomId': roomId,
       },
       clientOverride: _client,
     );
     _checkUser(uid);
+    return InvitationReceipt.fromMap(result);
   }
 
-  Future<OrganizationInvitationPreview> previewInvitation(String code) async {
-    final normalized = code.trim().toLowerCase();
-    final value = await _call('preview_organization_invitation', {
-      'p_token': normalized,
-    });
+  Future<OrganizationInvitationPreview> previewInvitation(String code) =>
+      _preview('preview_organization_invitation', {
+        'p_token': code.trim().toLowerCase(),
+      });
+
+  Future<OrganizationInvitationPreview> previewInvitationById(String id) =>
+      _preview('preview_organization_invitation_by_id', {
+        'p_invitation_id': id,
+      });
+
+  Future<OrganizationInvitationPreview> _preview(
+      String rpc, Map<String, dynamic> params) async {
+    final value = await _call(rpc, params);
     if (value is! Map<String, dynamic>) {
       if (value is Map) {
         return OrganizationInvitationPreview.fromMap(
@@ -154,6 +177,14 @@ class OrganizationRepository {
   Future<void> respondToInvitation(String code, {required bool accept}) async {
     await _call('respond_to_organization_invitation', {
       'p_token': code.trim().toLowerCase(),
+      'p_accept': accept,
+    });
+  }
+
+  Future<void> respondToInvitationById(String id,
+      {required bool accept}) async {
+    await _call('respond_to_organization_invitation_by_id', {
+      'p_invitation_id': id,
       'p_accept': accept,
     });
   }
@@ -246,6 +277,36 @@ class OrganizationRepository {
     };
   }
 
+  /// Roles members have in a room through its channel. Channel grants are
+  /// hidden from someone who manages only the room, so the server resolves them.
+  Future<Map<String, ScopeRole>> inheritedRoomRoles(
+      String channelId, String roomId) async {
+    final uid = _requireUser();
+    final rows = await _ifDeployed(
+        () => fetchAllPages<Map<String, dynamic>>((start, end) => _client
+            .rpc<List<Map<String, dynamic>>>(
+              'list_organization_room_inherited_access',
+              params: {'p_room_id': roomId},
+            )
+            .order('user_id')
+            .range(start, end)));
+    _checkUser(uid);
+    if (rows == null) return scopeMembers(channelId);
+    return {
+      for (final row in rows)
+        row['user_id'] as String:
+            ScopeRole.values.byName(row['role'] as String),
+    };
+  }
+
+  /// Whether a channel or room still holds content that blocks deletion, or
+  /// null when the server cannot say.
+  Future<bool?> areaHasContent(String channelId, {String? roomId}) =>
+      _ifDeployed(() async => await _call('organization_area_has_content', {
+            'p_channel_id': channelId,
+            'p_room_id': roomId,
+          }) as bool?);
+
   Future<List<ScopeInvitation>> scopeInvitations(
     String id,
     String channelId,
@@ -308,6 +369,16 @@ class OrganizationRepository {
     final value = await _client.rpc(rpc, params: params);
     _checkUser(uid);
     return value;
+  }
+
+  /// Null when the database does not have the called function yet.
+  Future<T?> _ifDeployed<T>(Future<T?> Function() call) async {
+    try {
+      return await call();
+    } on PostgrestException catch (error) {
+      if (error.code == missingFunctionCode) return null;
+      rethrow;
+    }
   }
 
   String _requireUser() => userId ?? (throw StateError('Sign in required.'));

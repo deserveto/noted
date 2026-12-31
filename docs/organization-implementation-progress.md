@@ -128,7 +128,7 @@ Following `035a55a`, commits on `fix/pr92-review` complete Phases A–E refineme
 ### Android App Links & Rollout Prerequisites
 
 1. **Migration order**: Apply all contributor migrations (`000001`–`000009`), hardening migrations (`20261211000010`, `20261211000011`), and polish migration (`20261212000001`) sequentially before deploying functions or releasing the APK. Migration 10 intentionally closes pre-upgrade pending invitations (`status = 'revoked'`); re-invite affected users after upgrade.
-2. **Edge Functions**: Redeploy `organization-invitations`, `account`, `organization-media`, and `scheduled-maintenance`. Set `NOTED_APP_URL` to your verified `https://` web origin to emit App Links instead of custom-scheme `noted://` links.
+2. **Edge Functions**: Redeploy `organization-invitations`, `account`, `organization-media`, and `scheduled-maintenance`. Set `NOTED_APP_URL` to your verified `https://` web origin, and `NOTED_WEB_LINKS_ENABLED=true` once it opens invitation links, to emit App Links instead of custom-scheme `noted://` links.
 3. **Android App Links (not yet provisioned externally)**: Custom URI scheme `noted://app/org-invite` is configured in `AndroidManifest.xml`. Verified HTTPS App Links require hosting `/.well-known/assetlinks.json` (containing the release keystore SHA-256 fingerprint for `com.example.noted` or production package ID) on the target domain and adding matching `<intent-filter android:autoVerify="true">` host entries.
 
 ### Staging Acceptance Plan (7 Isolated Roles × 16 Scenarios)

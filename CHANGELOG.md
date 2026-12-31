@@ -2,12 +2,22 @@
 
 ## Unreleased
 
+- Editing a note offline or on an unstable connection no longer duplicates or drops text when it syncs, including text typed while an upload is running and edits made by someone else in the meantime.
+- Discard in Pending changes restores the note as it was, renaming a category keeps edits made on another device, and a recovered room draft no longer overwrites other people's changes.
+- Password reset links open the new-password form again. The form stays open until you save or choose to keep your password, returns if the app closes, and links that expired or came from another device explain why they failed.
+- Removing, replacing or moving an image in a note can be undone without losing later typing, and Undo is in the editor header. Replacing an image no longer leaves the attachment buttons disabled.
 - Organization and room pages show task progress: percentage complete, status counts and overdue tasks. The organization total counts the rooms you can access and can be opened up by room.
 - Searching room notes finds words inside the notes, not only in titles and categories. The New room note and Archived notes actions appear as soon as the page loads.
 - Undo after removing a checklist item brings it back in its place with its checked state, and room task cards show checklist progress.
 - Filtering channel progress by status no longer changes the completion percentage, and overdue tasks follow your local date.
 - "Room note published" activity shows the note's current title instead of the first few letters typed.
-- These changes need the database migrations `20261231000020` to `20261231000023`.
+- Invite people to an organization, channel or room directly in Noted or by email. Either way you can copy or share the code, and the confirmation says whether an email was sent.
+- Open an invitation from Activity and accept it without typing a code. Invitation emails now show the code and where to use it instead of a button to a website that isn't live.
+- One person can be invited to several channels and rooms at once. Owners and admins see all channel and room invitations on the Members page, including those for archived areas.
+- Transferring ownership keeps assigned tasks and pending invitations. Pending Admin invitations sent by the former owner are revoked, because only an owner can offer that role.
+- Room managers see which members inherit access from the channel. Archived channels and rooms that still hold content explain why they can't be deleted.
+- Organization emails have their own switch in Settings and say where to find the item in Noted. Other emails no longer link to the website until it is live.
+- These changes need the database migrations `20261231000001` to `20261231000023` and the `organization-invitations`, `connections` and `scheduled-maintenance` Edge Functions.
 
 - Noted now opens in the theme you last used instead of flashing light mode before switching to dark. New accounts follow the device theme, and on Android 12 and later the launch screen matches your choice.
 - Headings, buttons and labels now use DM Sans' real Medium, SemiBold and Bold weights instead of artificially thickened text. Text fields have clearer outlines, and the status and navigation bars follow the app theme.

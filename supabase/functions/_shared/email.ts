@@ -5,6 +5,7 @@ export interface EmailEnv {
   resendApiKey?: string;
   emailFrom?: string;
   appUrl?: string;
+  webLinksEnabled?: boolean;
 }
 
 export async function sendResendEmail(params: {
@@ -56,11 +57,29 @@ export async function sendResendEmail(params: {
   return { sent: true };
 }
 
+export interface OrganizationActivityLocation {
+  event: string;
+  organization: string;
+  channel?: string | null;
+  room?: string | null;
+}
+
+/** Noted has no link to an organization item, so the email names its place. */
+export function describeActivityLocation(place: OrganizationActivityLocation | null): string {
+  if (!place) return 'To find it in Noted, open Activity on Home.';
+  const section = place.event.startsWith('task_') ? 'Tasks' : null;
+  const path = ['Teams', 'Organizations', place.organization, place.channel, place.room, section]
+    .filter(Boolean)
+    .join(' > ');
+  return `To find it in Noted, open Activity on Home or go to ${path}.`;
+}
+
 export function buildNotificationEmailHtml(params: {
   title: string;
   body: string;
   appUrl?: string;
   noteId?: string | null;
+  location?: string;
 }): string {
   const baseUrl = params.appUrl?.trim().replace(/\/+$/, '') ?? '';
   const hasHttps = baseUrl.startsWith('https://');
@@ -85,11 +104,41 @@ export function buildNotificationEmailHtml(params: {
     `<div style="font-family:Georgia,serif;color:#1C1917;line-height:1.6;max-width:480px">` +
     `<p style="font-size:18px;margin:0 0 8px"><strong>${escapeHtml(params.title)}</strong></p>` +
     `<p style="color:#57534E;margin:0 0 18px">${escapeHtml(params.body)}</p>` +
+    (params.location
+      ? `<p style="margin:0 0 18px">${escapeHtml(params.location)}</p>`
+      : '') +
     (links.length
       ? `<p>${links.join('<span style="color:#A8A29E"> &middot; </span>')}</p>`
       : '') +
     `</div>`
   );
+}
+
+function notificationPreferenceKey(
+  type: string,
+  preferences: Record<string, unknown>,
+): string | null {
+  switch (type) {
+    case 'request':
+      return 'nRequests';
+    case 'copy':
+      return 'nCopies';
+    case 'live':
+      return 'nLive';
+    case 'organization':
+      // Accounts without this preference keep the choice they made for nLive.
+      return typeof preferences.nOrganizations === 'boolean' ? 'nOrganizations' : 'nLive';
+    default:
+      return null;
+  }
+}
+
+export function isNotificationEmailMuted(
+  type: string,
+  preferences: Record<string, unknown>,
+): boolean {
+  const key = notificationPreferenceKey(type, preferences);
+  return key !== null && preferences[key] === false;
 }
 
 export function isNotificationEmailEnabled(
@@ -98,15 +147,7 @@ export function isNotificationEmailEnabled(
   timezoneOffsetMinutes = 0,
   now: Date = new Date(),
 ): boolean {
-  const prefKey =
-    type === 'request'
-      ? 'nRequests'
-      : type === 'copy'
-        ? 'nCopies'
-        : type === 'live' || type === 'organization'
-          ? 'nLive'
-          : null;
-  if (!prefKey) return false;
-  if (preferences[prefKey] === false) return false;
+  if (!notificationPreferenceKey(type, preferences)) return false;
+  if (isNotificationEmailMuted(type, preferences)) return false;
   return emailAllowed(preferences, timezoneOffsetMinutes, now);
 }

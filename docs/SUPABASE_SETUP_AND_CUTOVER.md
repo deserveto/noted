@@ -65,11 +65,13 @@ Verify matching migration history, ACTIVE functions, private buckets, denied ano
 
 ## 4. Server-only secrets
 
-Populate ignored `supabase/.env` from its example with `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `RESEND_API_KEY`, `NOTED_EMAIL_FROM`, `NOTED_APP_URL` and `CRON_SECRET`. Apply with:
+Populate ignored `supabase/.env` from its example with `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `RESEND_API_KEY`, `NOTED_EMAIL_FROM`, `NOTED_APP_URL`, `NOTED_WEB_LINKS_ENABLED` and `CRON_SECRET`. Apply with:
 
 ```powershell
 npx supabase secrets set --env-file supabase/.env --project-ref <project-ref>
 ```
+
+`NOTED_APP_URL` must stay set because connection invitations require it. Leave `NOTED_WEB_LINKS_ENABLED` unset or `false` until that address serves Noted and opens `/org-invite/<code>`. Setting it to `true` adds a web button to organization invitation emails and a web link to organization activity emails.
 
 Use a cryptographic generator for a new cron secret, for example in local PowerShell:
 

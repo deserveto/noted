@@ -65,9 +65,18 @@ test('activity revalidates invitation, task, note and room access before read, d
   const deliver=async id => (await ctx.asService(tx=>tx.query(
     'select public.can_deliver_organization_activity($1) as allowed',[id],
   ))).rows[0].allowed;
+  const locate=async id => (await ctx.asService(tx=>tx.query(
+    'select public.organization_activity_location($1) as place',[id],
+  ))).rows[0]?.place ?? null;
   assert.equal(await deliver(assigned[0].id),true);
+  assert.deepEqual(await locate(assigned[0].id),
+    {event:'task_assigned',organization:'Studio',channel:'Design',room:'Workshop'});
+  for(const uid of [member,outsider]){
+    await assert.rejects(call(uid,'select public.organization_activity_location($1)',[assigned[0].id]),{code:'42501'});
+  }
   await call(owner,'select public.set_organization_scope_member($1,$2,$3,$4,null)',[org,channel,room,member]);
   assert.equal(await deliver(assigned[0].id),false);
+  assert.equal(await locate(assigned[0].id),null);
   assert.equal(await deep(member,assigned[0].id),null);
   assert.equal((await events(member)).length,0);
 });
@@ -104,6 +113,57 @@ test('scheduled room activity email uses current authorization, verified email a
   assert.equal(response.status,200);
   assert.deepEqual(sent,[{key:'activity-allowed',to:['allowed@verified.example']}]);
   assert.deepEqual(marked.sort(),['allowed','muted','revoked']);
+});
+
+test('organization emails follow their own preference and say where to look',async()=>{
+  const preferences={
+    fallbackOn:{nLive:true},
+    fallbackOff:{nLive:false},
+    ownOn:{nLive:false,nOrganizations:true},
+    ownOff:{nLive:true,nOrganizations:false},
+    unknownPlace:{},
+  };
+  const rows=Object.keys(preferences).map(id=>({
+    id,user_id:id,type:'organization',title:'Task assigned to you',body:'Review',note_id:null,
+  }));
+  const marked=[];
+  const sent={};
+  const response=await handleScheduledMaintenanceRequest(new Request('http://localhost/maintenance',{
+    method:'POST',headers:{'x-cron-secret':'test-secret'},body:'{"job":"hourly"}',
+  }),{
+    cronSecret:'test-secret',
+    env:{resendApiKey:'test',emailFrom:'noted@example.com',appUrl:'https://parked.example'},
+    store:{
+      async listPendingEmailNotifications(){return rows.filter(row=>!marked.includes(row.id));},
+      async organizationActivityEmail(id){return id+'@verified.example';},
+      async organizationActivityLocation(id){
+        return id==='unknownPlace'?null:{event:'task_assigned',organization:'<Studio>',channel:'Design',room:'Workshop'};
+      },
+      async getRecipientContext(id){return {email:'x@example.com',preferences:preferences[id],timezoneOffsetMinutes:0};},
+      async markNotificationEmailDispatched(id){marked.push(id);},
+      async listRecapCandidates(){return [];},
+      async listCopyCleanup(){return [];},
+      async listCopySweeps(){return [];},
+      async cleanupEphemeralRows(){},
+    },
+    storage:{},
+    fetchImpl:async(_url,init)=>{
+      const body=JSON.parse(init.body);
+      sent[body.to[0].split('@')[0]]=body.html;
+      return new Response('{}',{status:200});
+    },
+  });
+  assert.equal(response.status,200);
+  assert.deepEqual(Object.keys(sent).sort(),['fallbackOn','ownOn','unknownPlace']);
+  assert.deepEqual(marked.sort(),Object.keys(preferences).sort());
+  assert.match(sent.fallbackOn,/Teams &gt; Organizations &gt; &lt;Studio&gt; &gt; Design &gt; Workshop &gt; Tasks/);
+  assert.match(sent.unknownPlace,/open Activity on Home/);
+  assert.doesNotMatch(Object.values(sent).join(''),/parked\.example/);
+
+  const located=createSupabaseScheduledMaintenanceStore({
+    async rpc(){return {data:null,error:{code:'PGRST202'}};},
+  });
+  assert.equal(await located.organizationActivityLocation('any'),null);
 });
 
 test('room media maintenance removes claimed objects through the private Storage bucket',async()=>{

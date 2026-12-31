@@ -6,6 +6,7 @@ import '../repositories/organization_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../views/add_edit_note_page.dart';
 import '../views/organization_hierarchy_page.dart';
+import '../views/organization_invitation_page.dart';
 import '../views/organization_task_page.dart';
 import '../views/organization_workspaces_page.dart';
 import '../utils/app_tokens.dart';
@@ -121,7 +122,8 @@ class _ActivitySheetState extends State<ActivitySheet> {
             roomId: roomId,
             organizationId: destination.organizationId);
       } else if (event == 'invitation') {
-        page = const OrganizationWorkspacesPage();
+        page = OrganizationInvitationPage.fromActivity(
+            invitationId: destination.entityId);
       } else if (destination.channelId != null) {
         page = OrganizationHierarchyPage(
           repository: OrganizationRepository(),

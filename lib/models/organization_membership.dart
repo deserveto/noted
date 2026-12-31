@@ -1,3 +1,5 @@
+import 'organization_scope.dart';
+
 enum OrganizationRole {
   owner('Owner'),
   admin('Admin'),
@@ -39,6 +41,49 @@ class OrganizationInvitation {
   final String email;
   final OrganizationRole role;
   final String status;
+}
+
+/// A channel or room invitation as listed on the organization Members page.
+class AreaInvitation {
+  AreaInvitation.fromMap(Map<String, dynamic> row)
+      : id = row['id'] as String,
+        email = row['email'] as String,
+        role = ScopeRole.values.byName(row['scope_role'] as String),
+        status = row['status'] as String,
+        area = [
+          row['channel_name'] as String,
+          if (row['room_name'] != null) row['room_name'] as String,
+        ].join(' / '),
+        areaArchived = row['area_archived'] == true;
+
+  final String id;
+  final String email;
+  final ScopeRole role;
+  final String status;
+  final String area;
+  final bool areaArchived;
+}
+
+enum InvitationDelivery {
+  direct('Direct', 'Appears in their Noted Activity. You get a code to share.'),
+  email('Email', 'Noted emails the code to this address.');
+
+  const InvitationDelivery(this.label, this.description);
+
+  final String label;
+  final String description;
+}
+
+/// What the backend did with a new invitation.
+class InvitationReceipt {
+  InvitationReceipt.fromMap(Map<String, dynamic> row)
+      : code = row['code'] as String?,
+        // An older backend returns only the ID, and only after sending email.
+        emailSent = row['emailSent'] as bool? ?? true;
+
+  /// Returned once. Noted stores only a hash of it.
+  final String? code;
+  final bool emailSent;
 }
 
 class OrganizationInvitationPreview {

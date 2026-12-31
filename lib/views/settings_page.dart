@@ -125,8 +125,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _toggle(String key, String label, [String? desc]) {
-    final value =
-        context.watch<SettingsViewModel>().settings.toMap()[key] == true;
+    final settings = context.watch<SettingsViewModel>().settings;
+    final value = key == 'nOrganizations'
+        ? settings.organizationEmails
+        : settings.toMap()[key] == true;
     return SwitchListTile.adaptive(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
         title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
@@ -633,6 +635,11 @@ class _SettingsPageState extends State<SettingsPage> {
                         (
                           'Live note activity',
                           _toggle('nLive', 'Live note activity')
+                        ),
+                        (
+                          'Organization emails',
+                          _toggle('nOrganizations', 'Organization emails',
+                              'Assigned tasks and access changes')
                         ),
                         (
                           'Connection requests',

@@ -56,6 +56,7 @@ export function createEdgeRuntimeDeps() {
       resendApiKey: getEnv('RESEND_API_KEY'),
       emailFrom: getEnv('NOTED_EMAIL_FROM'),
       appUrl: getEnv('NOTED_APP_URL'),
+      webLinksEnabled: getEnv('NOTED_WEB_LINKS_ENABLED').toLowerCase() === 'true',
       cronSecret: getEnv('CRON_SECRET'),
     },
   };
