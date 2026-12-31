@@ -329,6 +329,18 @@ void main() {
           ], request),
         '/rest/v1/rpc/organization_scope_role' => _json('viewer', request),
         '/rest/v1/rpc/organization_role' => _json('viewer', request),
+        '/rest/v1/rpc/organization_task_overview' => _json({
+            'progress': {
+              'total': 0,
+              'todo': 0,
+              'in_progress': 0,
+              'completed': 0,
+              'completion_percent': 0,
+            },
+            'overdue': 0,
+            'room_count': 0,
+            'rooms': [],
+          }, request),
         '/rest/v1/rpc/list_organization_members' => _json([
             {
               'user_id': _owner,

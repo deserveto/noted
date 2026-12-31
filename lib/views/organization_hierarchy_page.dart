@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
+import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
@@ -71,6 +72,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
   bool get _isRoot => _channelId == null;
 
   late final String? _uid = _repo.userId;
+  late final _tasks = _repo.tasks();
   late Future<_Hierarchy> _snapshot;
   bool _busy = false;
   bool get _sameAccount => _uid != null && _uid == _repo.userId;
@@ -667,7 +669,7 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             ],
             const SizedBox(height: 18),
           ],
-          if (_roomId != null && scope?.archived != true)
+          if (_roomId != null && scope?.archived != true) ...[
             OrgSectionCard(
               children: [
                 OrgNavTile(
@@ -702,6 +704,24 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                 ),
               ],
             ),
+            OrgTaskProgressSection(
+              repository: _tasks,
+              scopeId: _roomId!,
+              watches: [
+                for (final table in const [
+                  'organization_tasks',
+                  'organization_room_members',
+                ])
+                  (
+                    table: table,
+                    filterColumn: 'room_id',
+                    filterValue: _roomId,
+                  ),
+              ],
+              load: () => _tasks.roomProgress(_channelId!, _roomId!),
+              emptyMessage: 'No active tasks in this room yet.',
+            ),
+          ],
           if (_channelId != null && _roomId == null && scope?.archived != true)
             OrgSectionCard(
               children: [
