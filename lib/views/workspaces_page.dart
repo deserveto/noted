@@ -246,7 +246,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                               leading: const ReferenceIcon('people'),
                               title: 'Organizations',
                               subtitle:
-                                  'Team channels, rooms, notes and tasks',
+                                  'Team rooms, notes and tasks',
                               onTap: () => Navigator.of(context).push<void>(
                                 MaterialPageRoute(
                                   builder: (_) =>

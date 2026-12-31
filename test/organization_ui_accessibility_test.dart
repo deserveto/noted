@@ -196,6 +196,7 @@ void main() {
         'id': _roomId,
         'name': 'Product launch sprint',
         'archived_at': null,
+        'channel_id': _channelId,
       };
       const taskRow = {
         'id': _roomId,
@@ -265,7 +266,11 @@ void main() {
           '/rest/v1/rpc/list_organization_scope_invitations' =>
             _json(const [], request),
           '/rest/v1/organization_channel_members' => _json([
-              {'user_id': _actor, 'role': 'manager'},
+              {
+                'user_id': _actor,
+                'role': 'manager',
+                'channel_id': _channelId,
+              },
             ], request),
           '/rest/v1/organization_room_members' => _json([
               {'user_id': _actor, 'role': scopeRoleName},
@@ -388,7 +393,8 @@ void main() {
         organizationId: _orgId,
       )));
       await tester.pumpAndSettle();
-      await checkScrolled('Design Systems & Research');
+      await checkScrolled('Product launch sprint');
+      expect(find.text('Design Systems & Research'), findsNothing);
 
       // 3. Members
       await tester.pumpWidget(wrap(OrganizationMembersPage(

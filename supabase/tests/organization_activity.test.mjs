@@ -70,7 +70,7 @@ test('activity revalidates invitation, task, note and room access before read, d
   ))).rows[0]?.place ?? null;
   assert.equal(await deliver(assigned[0].id),true);
   assert.deepEqual(await locate(assigned[0].id),
-    {event:'task_assigned',organization:'Studio',channel:'Design',room:'Workshop'});
+    {event:'task_assigned',organization:'Studio',channel:null,room:'Workshop'});
   for(const uid of [member,outsider]){
     await assert.rejects(call(uid,'select public.organization_activity_location($1)',[assigned[0].id]),{code:'42501'});
   }
@@ -253,7 +253,7 @@ test('room note activity follows the current title without new notifications or 
     })]);
   const feed = async uid => (await call(uid,
     "select body, read from public.notifications where organization_event = 'room_note_published'")).rows;
-  const area = 'Studio / Design / Workshop';
+  const area = 'Studio / Workshop';
 
   await save(null, '');
   assert.deepEqual(await feed(member), [{ body: `Untitled note ${area}`, read: false }]);

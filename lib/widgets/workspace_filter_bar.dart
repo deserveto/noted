@@ -207,7 +207,7 @@ class WorkspaceFilterBar extends StatelessWidget {
               leading: const ReferenceIcon('people'),
               title: const Text('Organizations'),
               subtitle:
-                  const Text('Team channels, rooms, notes and tasks'),
+                  const Text('Team rooms, notes and tasks'),
               trailing: const ReferenceIcon('next', size: 16),
               onTap: () async {
                 final navigator = Navigator.of(context);

@@ -121,11 +121,13 @@ class OrgRoomProgressTile extends StatelessWidget {
     super.key,
     required this.name,
     required this.summary,
+    this.showChannel = false,
     this.onTap,
   });
 
   final String name;
   final OrganizationRoomProgressSummary summary;
+  final bool showChannel;
   final VoidCallback? onTap;
 
   @override
@@ -151,7 +153,8 @@ class OrgRoomProgressTile extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               [
-                if (summary.channelName != null) summary.channelName!,
+                if (showChannel && summary.channelName != null)
+                  summary.channelName!,
                 '${summary.completed}/${summary.total} completed',
                 if (summary.overdue > 0) '${summary.overdue} overdue',
               ].join(' · '),
@@ -177,6 +180,9 @@ class OrgTaskProgressSection extends StatefulWidget {
     required this.watches,
     required this.load,
     required this.emptyMessage,
+    this.action,
+    this.onAction,
+    this.onOpenRoom,
   });
 
   final OrganizationTaskRepository repository;
@@ -186,6 +192,11 @@ class OrgTaskProgressSection extends StatefulWidget {
   /// Returns null when there is nothing to report on, which hides the section.
   final Future<OrganizationTaskOverview?> Function() load;
   final String emptyMessage;
+  final String? action;
+  final VoidCallback? onAction;
+
+  /// Opens a room from the breakdown. Rows are plain text without it.
+  final ValueChanged<String>? onOpenRoom;
 
   @override
   State<OrgTaskProgressSection> createState() => _OrgTaskProgressSectionState();
@@ -265,7 +276,11 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionHeader('Task progress'),
+              SectionHeader(
+                'Task progress',
+                action: widget.action,
+                onAction: widget.onAction,
+              ),
               if (snapshot.hasError)
                 InlineError('Couldn’t load task progress.',
                     onRetry: () => setState(_refresh))
@@ -289,6 +304,9 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
   List<Widget> _content(BuildContext context, OrganizationTaskOverview data) {
     final caption = Theme.of(context).textTheme.bodySmall;
     final roomCount = data.roomCount;
+    final onOpenRoom = widget.onOpenRoom;
+    final namesChannels =
+        data.rooms.map((room) => room.channelName).toSet().length > 1;
     return [
       if (roomCount != null)
         Padding(
@@ -318,7 +336,14 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
           OrgSectionCard(
             children: [
               for (final room in data.rooms)
-                OrgRoomProgressTile(name: room.name ?? 'Room', summary: room),
+                OrgRoomProgressTile(
+                  name: room.name ?? 'Room',
+                  summary: room,
+                  showChannel: namesChannels,
+                  onTap: onOpenRoom == null
+                      ? null
+                      : () => onOpenRoom(room.roomId),
+                ),
             ],
           ),
       ],

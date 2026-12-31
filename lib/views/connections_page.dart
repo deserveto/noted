@@ -187,7 +187,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                         OrgNavTile(
                           leading: const ReferenceIcon('people'),
                           title: 'Organizations',
-                          subtitle: 'Team channels, rooms, notes and tasks',
+                          subtitle: 'Team rooms, notes and tasks',
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) => const OrganizationWorkspacesPage(),
@@ -197,7 +197,7 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                         OrgNavTile(
                           leading: const ReferenceIcon('plus'),
                           title: 'New organization',
-                          subtitle: 'Name it, then add a channel and room',
+                          subtitle: 'Name it, then add a room',
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(
                               builder: (_) => const OrganizationWorkspacesPage(),

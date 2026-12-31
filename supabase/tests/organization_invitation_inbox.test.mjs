@@ -63,7 +63,7 @@ test('an invitation can be reviewed and answered from Activity without its code'
   const invitation = await f.invite('guest@example.com', 'member', { area: [f.channel, f.room] });
   const [activity] = await f.inbox(guest);
   assert.equal(activity.entity_id, invitation.id);
-  assert.match(activity.body, /^Open to review and respond, or use your invitation code\. Studio \/ Design \/ Print$/);
+  assert.match(activity.body, /^Open to review and respond, or use your invitation code\. Studio \/ Print$/);
 
   const byId = await f.preview(guest, invitation.id);
   const byToken = await f.call(guest, 'preview_organization_invitation($1)', [invitation.token]);

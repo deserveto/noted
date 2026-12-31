@@ -546,6 +546,105 @@ class OrgNavTile extends StatelessWidget {
       );
 }
 
+typedef OrgNameRequest = ({String name, String? choice});
+
+/// Asks for a name, and for one of [choices] when there are several. Owns its
+/// text controller, which has to outlive the closing animation.
+class OrgNameDialog extends StatefulWidget {
+  const OrgNameDialog({
+    super.key,
+    required this.title,
+    required this.label,
+    required this.confirmLabel,
+    this.initialName = '',
+    this.choiceLabel = '',
+    this.choices = const {},
+  });
+
+  final String title;
+  final String label;
+  final String confirmLabel;
+  final String initialName;
+  final String choiceLabel;
+
+  /// Names by ID. The first one is selected.
+  final Map<String, String> choices;
+
+  @override
+  State<OrgNameDialog> createState() => _OrgNameDialogState();
+}
+
+class _OrgNameDialogState extends State<OrgNameDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.initialName);
+  late String? _choice = widget.choices.keys.firstOrNull;
+  late bool _valid = widget.initialName.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        scrollable: true,
+        content: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OrgField(
+                controller: _name,
+                label: widget.label,
+                autofocus: true,
+                maxLength: 100,
+                onChanged: (value) =>
+                    setState(() => _valid = value.trim().isNotEmpty),
+                validator: (value) =>
+                    (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
+              ),
+              if (widget.choices.length > 1) ...[
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<String>(
+                  initialValue: _choice,
+                  isExpanded: true,
+                  icon: const ReferenceIcon('chevronDown', size: 16),
+                  decoration: InputDecoration(labelText: widget.choiceLabel),
+                  items: [
+                    for (final entry in widget.choices.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child:
+                            Text(entry.value, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (value) => _choice = value,
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: !_valid
+                ? null
+                : () {
+                    if (_form.currentState!.validate()) {
+                      Navigator.pop(
+                          context, (name: _name.text.trim(), choice: _choice));
+                    }
+                  },
+            child: Text(widget.confirmLabel),
+          ),
+        ],
+      );
+}
+
 /// A labelled text field matching CustomTextField's look (the label sits
 /// above the field, never floating) for organization forms that still need
 /// `maxLength` or a multi-line field, which CustomTextField does not

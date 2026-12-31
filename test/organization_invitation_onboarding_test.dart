@@ -206,6 +206,10 @@ void main() {
             }
           ], request),
         '/rest/v1/rpc/organization_role' => _json('member', request),
+        '/rest/v1/organization_channels' ||
+        '/rest/v1/organization_tasks' ||
+        '/rest/v1/organization_room_notes' =>
+          _json([], request),
         '/rest/v1/organization_rooms' => _json([
             {
               'id': _roomId,

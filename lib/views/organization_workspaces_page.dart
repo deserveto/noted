@@ -15,6 +15,7 @@ import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
+import 'organization_channel_progress_page.dart';
 import 'organization_hierarchy_page.dart';
 import 'organization_invitation_page.dart';
 import 'organization_members_page.dart';
@@ -23,6 +24,8 @@ typedef _DirectoryOrHome = ({
   List<Organization> organizations,
   OrganizationRole? role,
   List<OrganizationScope> channels,
+  List<OrganizationScope> rooms,
+  Set<String> managedChannels,
   int? memberCount,
 });
 
@@ -92,6 +95,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             organizations: const <Organization>[],
             role: null,
             channels: const <OrganizationScope>[],
+            rooms: const <OrganizationScope>[],
+            managedChannels: const <String>{},
             memberCount: null,
           ));
     _items.ignore();
@@ -104,6 +109,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         organizations: await _repository.list(),
         role: null,
         channels: const <OrganizationScope>[],
+        rooms: const <OrganizationScope>[],
+        managedChannels: const <String>{},
         memberCount: null,
       );
     }
@@ -113,6 +120,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         organizations: const <Organization>[],
         role: null,
         channels: const <OrganizationScope>[],
+        rooms: const <OrganizationScope>[],
+        managedChannels: const <String>{},
         memberCount: null,
       );
     }
@@ -122,6 +131,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         organizations: [organization],
         role: organization.ownerId == _userId ? OrganizationRole.owner : null,
         channels: const <OrganizationScope>[],
+        rooms: const <OrganizationScope>[],
+        managedChannels: const <String>{},
         memberCount: null,
       );
     }
@@ -129,6 +140,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       _repository.role(id),
       _repository.scopes(id),
       _repository.members(id),
+      _repository.rooms(id),
+      _repository.managedChannels(id),
     ]);
     final role = results[0] as OrganizationRole?;
     final channels = results[1] as List<OrganizationScope>;
@@ -142,6 +155,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       organizations: [organization],
       role: role,
       channels: channels,
+      rooms: results[3] as List<OrganizationScope>,
+      managedChannels: results[4] as Set<String>,
       memberCount: members.length,
     );
   }
@@ -213,70 +228,98 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     if (mounted) setState(_refresh);
   }
 
-  Future<void> _showMembers(Organization organization) async {
+  Future<void> _showMembers(
+      Organization organization, _DirectoryOrHome data) async {
     if (!_sameAccount) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
           builder: (_) => OrganizationMembersPage(
                 organization: organization,
                 repository: _repository,
+                // An archived organization does not load its channels, so
+                // nothing says there was only one.
+                showChannels:
+                    organization.isArchived || showsChannels(data.channels),
               )),
     );
     if (mounted) setState(_refresh);
   }
 
-  Future<void> _createChannel(Organization organization) async {
+  Future<void> _openArea(
+    Organization organization, {
+    OrganizationScope? channel,
+    String? roomId,
+    String? channelId,
+  }) async {
     if (!_sameAccount) return;
-    final form = GlobalKey<FormState>();
-    final controller = TextEditingController();
-    var valid = false;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('New channel'),
-          content: Form(
-            key: form,
-            child: OrgField(
-              controller: controller,
-              label: 'Channel name',
-              autofocus: true,
-              maxLength: 100,
-              onChanged: (v) => setState(() => valid = v.trim().isNotEmpty),
-              validator: (v) =>
-                  (v ?? '').trim().isEmpty ? 'Enter a name.' : null,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: !valid
-                  ? null
-                  : () {
-                      if (form.currentState!.validate()) {
-                        Navigator.pop(context, controller.text.trim());
-                      }
-                    },
-              child: const Text('Create'),
-            ),
-          ],
+    final channelKey = channel?.id ?? channelId;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: RouteSettings(
+          name: roomId != null
+              ? orgRoomRouteName(roomId)
+              : channelKey != null
+                  ? orgChannelRouteName(channelKey)
+                  : null,
+        ),
+        builder: (_) => OrganizationHierarchyPage(
+          repository: _repository,
+          organizationId: organization.id,
+          organizationName: organization.name,
+          channelId: channelKey,
+          channelName: channel?.name,
+          roomId: roomId,
         ),
       ),
     );
-    controller.dispose();
-    if (value == null || !mounted) return;
+    if (mounted) setState(_refresh);
+  }
+
+  /// The progress list refreshes on its own and can name a room that was added
+  /// after this page loaded.
+  Future<void> _openRoom(
+      Organization organization, String roomId, String? channelId) async {
+    var channel = channelId;
+    try {
+      channel ??= (await _repository.rooms(organization.id))
+          .where((room) => room.id == roomId)
+          .firstOrNull
+          ?.channelId;
+    } catch (_) {
+      // Reported below, like a room that is gone.
+    }
+    if (!mounted) return;
+    if (channel == null) {
+      notedToast(context, 'This room is unavailable. Try again.');
+      return;
+    }
+    await _openArea(organization, channelId: channel, roomId: roomId);
+  }
+
+  Future<void> _createRoom(
+      Organization organization, List<OrganizationScope> choices) async {
+    if (!_sameAccount) return;
+    final request = await showDialog<OrgNameRequest>(
+      context: context,
+      builder: (_) => OrgNameDialog(
+        title: 'New room',
+        label: 'Room name',
+        confirmLabel: 'Create',
+        choiceLabel: 'Channel',
+        choices: {for (final channel in choices) channel.id: channel.name},
+      ),
+    );
+    if (request == null || !mounted || !_sameAccount) return;
+    ({String channelId, String roomId})? created;
     await _run(() async {
-      await _repository.manageScope(
-        organization.id,
-        isRoom: false,
-        action: ScopeAction.save,
-        name: value,
-      );
-      if (mounted) notedToast(context, 'Channel created.');
+      created = await _repository.createRoom(organization.id, request.name,
+          channelId: request.choice);
+      if (mounted) notedToast(context, 'Room created.');
     });
+    final room = created;
+    if (room == null || !mounted) return;
+    await _openArea(organization,
+        channelId: room.channelId, roomId: room.roomId);
   }
 
   Future<void> _edit([Organization? organization]) async {
@@ -326,7 +369,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       context,
       title: 'Permanently delete organization?',
       message:
-          'This permanently removes ${organization.name}, including all channels, rooms, notes, attachments, tasks and invitations. Only the sole remaining owner can do this.',
+          'This permanently removes ${organization.name}, including all rooms, notes, attachments, tasks and invitations. Only the sole remaining owner can do this.',
       confirmLabel: 'Delete',
       destructive: true,
     );
@@ -357,7 +400,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
           'P8701' => 'Access has changed. Ask a manager to review your role.',
           '55000' =>
             'This organization cannot be changed in its current state.',
-          '22023' => 'Check the organization name and description.',
+          '22023' => 'Check what you entered and try again.',
           '23503' =>
             'This organization still contains data and cannot be deleted.',
           _ => 'Couldn’t save the change. Try again.',
@@ -536,9 +579,18 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
 
   List<Widget> _details(Organization organization, _DirectoryOrHome data) {
     final role = data.role;
-    final mayCreateChannel = role?.managesMembers == true;
+    final managesAll = role?.managesMembers == true;
     final activeChannels = data.channels.where((c) => !c.archived).toList();
-    final archivedChannels = data.channels.where((c) => c.archived).toList();
+    // A Channel Manager adds rooms only where they manage.
+    final roomChannels = managesAll
+        ? activeChannels
+        : activeChannels
+            .where((channel) => data.managedChannels.contains(channel.id))
+            .toList();
+    final managesAreas = managesAll || data.managedChannels.isNotEmpty;
+    final channelOf = {
+      for (final room in data.rooms) room.id: room.channelId
+    };
 
     return [
       PageHeading(title: organization.name),
@@ -564,37 +616,9 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         const OrgNoticeBanner(
           icon: 'lock',
           message:
-              'Archived. Members cannot access channels, notes or tasks until the owner restores it.',
+              'Archived. Members cannot access rooms, notes or tasks until the owner restores it.',
         ),
       ],
-      const SizedBox(height: 20),
-      OrgSectionCard(
-        children: [
-          if (!organization.isArchived)
-            OrgNavTile(
-              leading: const ReferenceIcon('bell'),
-              title: 'Activity',
-              subtitle: 'Updates across channels, notes and tasks',
-              onTap: _busy || !_sameAccount
-                  ? null
-                  : () => notedSheet<void>(
-                        context,
-                        label: 'Organization activity',
-                        tall: true,
-                        builder: (_) => ActivitySheet(
-                            uid: _userId!, organizationId: organization.id),
-                      ),
-            ),
-          OrgNavTile(
-            leading: const ReferenceIcon('people'),
-            title: 'Members',
-            subtitle: data.memberCount == null
-                ? 'Roles and invitations'
-                : pluralize(data.memberCount!, 'member'),
-            onTap: _busy ? null : () => _showMembers(organization),
-          ),
-        ],
-      ),
       if (!organization.isArchived) ...[
         if (activeChannels.isNotEmpty)
           OrgTaskProgressSection(
@@ -620,124 +644,225 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             ],
             load: () => _tasks.overview(organization.id),
             emptyMessage: 'No active tasks in these rooms yet.',
+            action: activeChannels.length == 1 ? 'View tasks' : null,
+            onAction: () => _openTasks(organization, activeChannels.single),
+            onOpenRoom: (roomId) =>
+                _openRoom(organization, roomId, channelOf[roomId]),
           ),
-        SectionHeader(
-          'Channels',
-          action: mayCreateChannel ? 'New channel' : null,
-          onAction: _busy ? null : () => _createChannel(organization),
+        ..._roomSections(
+          organization,
+          data,
+          activeChannels: activeChannels,
+          onNewRoom: managesAll || roomChannels.isNotEmpty
+              ? () => _createRoom(organization, roomChannels)
+              : null,
         ),
-        if (activeChannels.isEmpty && archivedChannels.isEmpty)
-          EmptyState(
-            title: 'No channels yet',
-            message: mayCreateChannel
-                ? 'Create a channel to organize rooms, notes and tasks.'
-                : 'Channels you are invited to will appear here.',
-            actionLabel: mayCreateChannel ? 'New channel' : null,
-            onAction: _busy ? null : () => _createChannel(organization),
-          )
-        else ...[
-          if (activeChannels.isNotEmpty)
-            OrgSectionCard(
-              children: [
-                for (final channel in activeChannels)
-                  OrgNavTile(
-                    leading: const ReferenceIcon('layers'),
-                    title: channel.name,
-                    onTap: _busy
-                        ? null
-                        : () => Navigator.of(context)
-                                .push<void>(
-                              MaterialPageRoute(
-                                settings: RouteSettings(
-                                  name: orgChannelRouteName(channel.id),
-                                ),
-                                builder: (_) => OrganizationHierarchyPage(
-                                  repository: _repository,
-                                  organizationId: organization.id,
-                                  organizationName: organization.name,
-                                  channelId: channel.id,
-                                  channelName: channel.name,
-                                ),
-                              ),
-                            )
-                                .then((_) {
-                              if (mounted) setState(_refresh);
-                            }),
-                  ),
-              ],
-            ),
-          if (archivedChannels.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            OrgSectionCard(
-              children: [
-                for (final channel in archivedChannels)
-                  OrgNavTile(
-                    leading: const ReferenceIcon('layers'),
-                    title: channel.name,
-                    subtitle: 'Archived',
-                    onTap: _busy
-                        ? null
-                        : () => Navigator.of(context)
-                                .push<void>(
-                              MaterialPageRoute(
-                                settings: RouteSettings(
-                                  name: orgChannelRouteName(channel.id),
-                                ),
-                                builder: (_) => OrganizationHierarchyPage(
-                                  repository: _repository,
-                                  organizationId: organization.id,
-                                  organizationName: organization.name,
-                                  channelId: channel.id,
-                                  channelName: channel.name,
-                                ),
-                              ),
-                            )
-                                .then((_) {
-                              if (mounted) setState(_refresh);
-                            }),
-                  ),
-              ],
-            ),
-          ],
-        ],
       ],
-      if (organization.ownerId == _userId) ...[
+      const SizedBox(height: AppSpacing.gutter),
+      OrgSectionCard(
+        children: [
+          if (!organization.isArchived)
+            OrgNavTile(
+              leading: const ReferenceIcon('bell'),
+              title: 'Activity',
+              subtitle: 'Updates across rooms, notes and tasks',
+              onTap: _busy || !_sameAccount
+                  ? null
+                  : () => notedSheet<void>(
+                        context,
+                        label: 'Organization activity',
+                        tall: true,
+                        builder: (_) => ActivitySheet(
+                            uid: _userId!, organizationId: organization.id),
+                      ),
+            ),
+          OrgNavTile(
+            leading: const ReferenceIcon('people'),
+            title: 'Members',
+            subtitle: data.memberCount == null
+                ? 'Roles and invitations'
+                : pluralize(data.memberCount!, 'member'),
+            onTap: _busy ? null : () => _showMembers(organization, data),
+          ),
+        ],
+      ),
+      if (organization.ownerId == _userId ||
+          (managesAreas && !organization.isArchived)) ...[
         const SectionHeader('Administration'),
         OrgSectionCard(
           children: [
-            if (!organization.isArchived)
+            if (!organization.isArchived && managesAreas)
               OrgNavTile(
-                leading: const ReferenceIcon('gear'),
-                title: 'Organization settings',
-                subtitle: 'Edit name and description',
-                onTap: _busy ? null : () => _edit(organization),
+                leading: const ReferenceIcon('layers'),
+                title: 'Channels',
+                subtitle: 'Group rooms and manage shared access',
+                onTap: _busy ? null : () => _openArea(organization),
               ),
-            OrgNavTile(
-              leading: const ReferenceIcon('lock'),
-              title: organization.isArchived
-                  ? 'Restore organization'
-                  : 'Archive organization',
-              subtitle: organization.isArchived
-                  ? 'Reopen channels, rooms and content for members'
-                  : 'Pause member access without deleting content',
-              onTap: _busy ? null : () => _archive(organization),
-            ),
-            if (organization.isArchived)
-              OrgNavTile(
-                leading: ReferenceIcon(
-                  'trash',
-                  color: Theme.of(context).colorScheme.error,
+            if (organization.ownerId == _userId) ...[
+              if (!organization.isArchived)
+                OrgNavTile(
+                  leading: const ReferenceIcon('gear'),
+                  title: 'Organization settings',
+                  subtitle: 'Edit name and description',
+                  onTap: _busy ? null : () => _edit(organization),
                 ),
-                title: 'Delete organization',
-                subtitle: 'Permanently delete after removing all other members',
-                danger: true,
-                onTap: _busy ? null : () => _delete(organization),
+              OrgNavTile(
+                leading: const ReferenceIcon('lock'),
+                title: organization.isArchived
+                    ? 'Restore organization'
+                    : 'Archive organization',
+                subtitle: organization.isArchived
+                    ? 'Reopen rooms and content for members'
+                    : 'Pause member access without deleting content',
+                onTap: _busy ? null : () => _archive(organization),
               ),
+              if (organization.isArchived)
+                OrgNavTile(
+                  leading: ReferenceIcon(
+                    'trash',
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: 'Delete organization',
+                  subtitle: 'Permanently delete after removing all other members',
+                  danger: true,
+                  onTap: _busy ? null : () => _delete(organization),
+                ),
+            ],
           ],
         ),
       ],
     ];
   }
+
+  Future<void> _openTasks(
+      Organization organization, OrganizationScope channel) async {
+    if (!_sameAccount) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => OrganizationChannelProgressPage(
+          organizationId: organization.id,
+          channelId: channel.id,
+          // The only channel holds every room, so its name adds nothing.
+          channelName: 'All rooms',
+          organizationName: organization.name,
+        ),
+      ),
+    );
+    if (mounted) setState(_refresh);
+  }
+
+  /// Rooms sit directly in the organization. Channel headings appear only when
+  /// there are several channels to tell apart.
+  List<Widget> _roomSections(
+    Organization organization,
+    _DirectoryOrHome data, {
+    required List<OrganizationScope> activeChannels,
+    required VoidCallback? onNewRoom,
+  }) {
+    final grouped = showsChannels(data.channels);
+    final names = {
+      for (final channel in data.channels) channel.id: channel.name
+    };
+    final active = data.rooms.where((room) => !room.archived).toList();
+    final archived = data.rooms.where((room) => room.archived).toList();
+    Widget card(List<OrganizationScope> rooms) => OrgSectionCard(
+          children: [
+            for (final room in rooms)
+              OrgNavTile(
+                title: room.name,
+                subtitle: !room.archived
+                    ? null
+                    : [
+                        if (grouped && names[room.channelId] != null)
+                          names[room.channelId]!,
+                        'Archived',
+                      ].join(' · '),
+                onTap: _busy
+                    ? null
+                    : () => _openArea(organization,
+                        channelId: room.channelId, roomId: room.id),
+              ),
+          ],
+        );
+
+    return [
+      SectionHeader(
+        'Rooms',
+        action: onNewRoom == null ? null : 'New room',
+        onAction: _busy ? null : onNewRoom,
+      ),
+      if (grouped)
+        for (final channel in activeChannels) ...[
+          _ChannelHeading(
+            channel.name,
+            onTap: _busy ? null : () => _openArea(organization, channel: channel),
+          ),
+          if (active.any((room) => room.channelId == channel.id))
+            card([
+              for (final room in active)
+                if (room.channelId == channel.id) room
+            ])
+          else
+            Text('No rooms yet.',
+                style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: AppSpacing.md),
+        ]
+      else if (active.isNotEmpty)
+        card(active)
+      else if (activeChannels.isEmpty && data.channels.isNotEmpty)
+        EmptyState(
+          title: 'Rooms are archived',
+          message:
+              'They belong to an archived channel. Restore it to bring its rooms, notes and tasks back.',
+          actionLabel: 'Open channels',
+          onAction: _busy ? null : () => _openArea(organization),
+        )
+      else if (archived.isEmpty || onNewRoom != null)
+        EmptyState(
+          title: 'No rooms yet',
+          message: onNewRoom == null
+              ? 'Rooms you are invited to will appear here.'
+              : 'Create a room for each team or project. It holds their notes and tasks.',
+          actionLabel: onNewRoom == null ? null : 'New room',
+          onAction: _busy ? null : onNewRoom,
+        ),
+      if (archived.isNotEmpty) ...[
+        const SectionHeader('Archived rooms'),
+        card(archived),
+      ],
+    ];
+  }
+}
+
+/// A channel's name above its rooms. Tapping it opens the channel.
+class _ChannelHeading extends StatelessWidget {
+  const _ChannelHeading(this.name, {required this.onTap});
+
+  final String name;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        button: true,
+        child: InkWell(
+          borderRadius: AppRadii.controlAll,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(name,
+                      style: Theme.of(context).textTheme.titleMedium),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                const ReferenceIcon('next', size: 16),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _OrganizationProfileDialog extends StatefulWidget {

@@ -451,8 +451,15 @@ void main() {
                 {'id': _channel, 'name': 'Divisions', 'archived_at': null}
               ],
           'organization_rooms': (_) => [
-                {'id': _room, 'name': 'IT', 'archived_at': null}
+                {
+                  'id': _room,
+                  'name': 'IT Helpdesk',
+                  'archived_at': null,
+                  'channel_id': _channel,
+                }
               ],
+          'organization_channel_members': (_) => [],
+          'organization_room_notes': (_) => [],
           'list_organization_members': (_) => [],
           'organization_tasks': (_) => [],
           if (overview != null) 'organization_task_overview': overview,
@@ -514,11 +521,9 @@ void main() {
       expect(find.text('Support'), findsNothing);
       await tester.tap(find.text('Show progress by room'));
       await tester.pumpAndSettle();
-      expect(
-          find.text('Divisions · 0/1 completed · 1 overdue'), findsOneWidget);
+      expect(find.text('0/1 completed · 1 overdue'), findsOneWidget);
       expect(find.text('Sales'), findsOneWidget);
-      // Channels stay where they were.
-      expect(find.text('Channels'), findsOneWidget);
+      expect(find.text('Rooms'), findsOneWidget);
 
       completed = 2;
       await tester.pump(const Duration(seconds: 21));
@@ -541,7 +546,7 @@ void main() {
         final client = await _connect(screens(overview: overview));
         await _show(tester, organization(client));
         await tester.pumpAndSettle();
-        expect(find.text('Channels'), findsOneWidget);
+        expect(find.text('Rooms'), findsOneWidget);
         expect(find.text('Task progress'), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
       }
@@ -561,7 +566,7 @@ void main() {
                 }));
       await _show(tester, organization(client));
       await tester.pumpAndSettle();
-      expect(find.text('Channels'), findsOneWidget);
+      expect(find.text('Rooms'), findsOneWidget);
       expect(find.text('Couldn’t load task progress.'), findsOneWidget);
       fail = false;
       await tester.tap(find.text('Retry'));
@@ -589,10 +594,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('50% complete'), findsOneWidget);
       expect(find.textContaining('you can access'), findsNothing);
-      await tester.tap(find.text('Tasks'));
+      await tester.scrollUntilVisible(find.text('All tasks'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.text('All tasks'));
       await tester.pumpAndSettle();
       completed = 2;
       await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
       await tester.pumpAndSettle();
       expect(find.text('100% complete'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());

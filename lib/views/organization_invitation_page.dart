@@ -94,7 +94,9 @@ class _OrganizationInvitationPageState
       if (accept && preview != null) {
         final Widget destination;
         final String routeName;
-        if (preview.channelId != null) {
+        final opensOrganization = preview.channelId == null ||
+            (preview.roomId == null && !preview.showsChannels);
+        if (!opensOrganization) {
           destination = OrganizationHierarchyPage(
             repository: _repository,
             organizationId: preview.organizationId,
@@ -161,15 +163,19 @@ class _OrganizationInvitationPageState
         _ => raw,
       };
 
-  String _roleSummary(String role, String scopeKind) => switch (role) {
+  String _roleSummary(String role, String scopeKind,
+          {required bool showsChannels}) =>
+      switch (role) {
         'admin' =>
-          'Manage channels, rooms, and organization members (except owners and other admins).',
+          'Manage rooms and organization members (except owners and other admins).',
         'manager' => scopeKind == 'channel'
-            ? 'Manage this channel, its rooms, notes, tasks, and member access.'
+            ? showsChannels
+                ? 'Manage this channel, its rooms, notes, tasks, and member access.'
+                : 'Manage every room, its notes, tasks, and member access.'
             : 'Manage this room, its notes, tasks, assignments, and room access.',
         'member' => scopeKind == 'organization'
-            ? 'Belong to this organization and work in channels and rooms granted to you.'
-            : 'Create and edit shared notes and tasks in this $scopeKind.',
+            ? 'Belong to this organization and work in the rooms you are given access to.'
+            : 'Create and edit shared notes and tasks in ${scopeKind == 'channel' && !showsChannels ? 'every room' : 'this $scopeKind'}.',
         'viewer' =>
           'Read shared notes, tasks, and progress in the areas granted to you.',
         _ => 'Access this organization workspace.',
@@ -343,12 +349,14 @@ class _OrganizationInvitationPageState
   ) {
     final theme = Theme.of(context);
     final scopeBreadcrumb = [
-      if (preview.channelName != null) preview.channelName!,
+      if (preview.channelName != null && preview.showsChannels)
+        preview.channelName!,
       if (preview.roomName != null) preview.roomName!,
     ];
     final scopeLabel = switch (preview.scopeKind) {
       'room' => 'Room access',
-      'channel' => 'Channel access',
+      'channel' =>
+        preview.showsChannels ? 'Channel access' : 'Access to all rooms',
       _ => 'Organization access',
     };
     final expiresText = preview.expiresAt == null
@@ -391,7 +399,8 @@ class _OrganizationInvitationPageState
                 ],
                 const SizedBox(height: 10),
                 Text(
-                  _roleSummary(preview.role, preview.scopeKind),
+                  _roleSummary(preview.role, preview.scopeKind,
+                        showsChannels: preview.showsChannels),
                   style: theme.textTheme.bodyMedium,
                 ),
                 const Divider(height: 24),
