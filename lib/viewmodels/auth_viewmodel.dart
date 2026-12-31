@@ -6,6 +6,7 @@ import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/media_url_resolver.dart';
+import '../services/password_recovery_store.dart';
 import '../utils/error_messages.dart';
 
 enum SignUpStatus { signedIn, verificationRequired, failed }
@@ -14,13 +15,19 @@ class AuthViewModel extends ChangeNotifier {
   AuthViewModel(this._repository);
 
   final AuthRepository _repository;
+  final _recoveryStore = PasswordRecoveryStore();
   StreamSubscription<String?>? _authSubscription;
   StreamSubscription<bool>? _recoverySubscription;
+  StreamSubscription<AuthLinkFailure>? _linkFailureSubscription;
 
   UserModel? _user;
   bool _isInitializing = true;
   bool _isLoading = false;
   bool _isPasswordRecovery = false;
+  String? _recoveryUid;
+  int _recoveryRevision = 0;
+  AuthLinkFailure? _linkFailure;
+  bool _isLoadingProfile = false;
   bool _needsEmailVerification = false;
   String? _pendingVerificationEmail;
   String? _errorMessage;
@@ -44,6 +51,14 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _user != null;
   bool get isPasswordRecovery => _isPasswordRecovery;
+
+  /// False while the profile loads, because the sign-in that follows clears
+  /// every open route. A failed load still allows the password to be changed.
+  bool get canPromptPasswordRecovery =>
+      _isPasswordRecovery &&
+      _sessionUid != null &&
+      (_user != null || !_isLoadingProfile);
+  AuthLinkFailure? get linkFailure => _linkFailure;
   bool get needsEmailVerification => _needsEmailVerification;
   String? get pendingVerificationEmail => _pendingVerificationEmail;
   String? get errorMessage => _errorMessage;
@@ -52,11 +67,45 @@ class AuthViewModel extends ChangeNotifier {
     _authSubscription = _repository.authUidChanges().listen(_syncUser);
     _recoverySubscription =
         _repository.passwordRecoveryChanges().listen((recovering) {
-      if (recovering) {
-        _isPasswordRecovery = true;
-        notifyListeners();
-      }
+      if (!recovering) return;
+      final uid = _repository.currentUserId ?? _sessionUid;
+      _beginRecovery(uid);
+      if (uid != null) unawaited(_recoveryStore.save(uid));
     });
+    _linkFailureSubscription =
+        _repository.authLinkFailures().listen((failure) {
+      if (_isPasswordRecovery) return;
+      _linkFailure = failure;
+      notifyListeners();
+    });
+  }
+
+  void _beginRecovery(String? uid) {
+    _recoveryRevision++;
+    _recoveryUid = uid;
+    _isPasswordRecovery = true;
+    _linkFailure = null;
+    notifyListeners();
+  }
+
+  void _endRecovery() {
+    _recoveryRevision++;
+    _recoveryUid = null;
+    _isPasswordRecovery = false;
+    unawaited(_recoveryStore.clear());
+  }
+
+  /// Brings the prompt back if the app closed before a password was chosen.
+  Future<void> _restoreRecovery(String uid) async {
+    final revision = _recoveryRevision;
+    final pending = await _recoveryStore.isPendingFor(uid);
+    if (!pending ||
+        _disposed ||
+        revision != _recoveryRevision ||
+        _sessionUid != uid) {
+      return;
+    }
+    _beginRecovery(uid);
   }
 
   Future<SignUpStatus> signUp({
@@ -152,7 +201,7 @@ class AuthViewModel extends ChangeNotifier {
     ProfileRepository.clearCache();
     MediaUrlResolver.clearCache();
     _user = null;
-    _isPasswordRecovery = false;
+    _endRecovery();
     _clearVerificationState();
     _isLoading = false;
     notifyListeners();
@@ -199,13 +248,20 @@ class AuthViewModel extends ChangeNotifier {
 
   Future<bool> completePasswordRecovery(String newPassword) =>
       _runAuthAction(() async {
+        final uid = _sessionUid;
         await _repository.completePasswordRecovery(newPassword);
-        _isPasswordRecovery = false;
+        if (_sessionUid == uid) _endRecovery();
       });
 
   void dismissPasswordRecovery() {
     if (!_isPasswordRecovery) return;
-    _isPasswordRecovery = false;
+    _endRecovery();
+    notifyListeners();
+  }
+
+  void clearLinkFailure() {
+    if (_linkFailure == null) return;
+    _linkFailure = null;
     notifyListeners();
   }
 
@@ -223,7 +279,7 @@ class AuthViewModel extends ChangeNotifier {
       ProfileRepository.clearCache();
       MediaUrlResolver.clearCache();
       _user = null;
-      _isPasswordRecovery = false;
+      _endRecovery();
       _clearVerificationState();
     });
   }
@@ -272,12 +328,15 @@ class AuthViewModel extends ChangeNotifier {
     final sessionChanged = _sessionUid != null && _sessionUid != uid;
     if (sessionChanged) {
       _sessionEpoch++;
-      _isPasswordRecovery = false;
+      if (_recoveryUid != uid) _isPasswordRecovery = false;
       _clearVerificationState();
       _isLoading = false;
     }
+    final newSession = _sessionUid != uid;
     _sessionUid = uid;
+    _isLoadingProfile = uid != null;
     if (uid == null) {
+      _endRecovery();
       if (_user != null || sessionChanged) {
         ProfileRepository.clearCache();
         MediaUrlResolver.clearCache();
@@ -287,6 +346,8 @@ class AuthViewModel extends ChangeNotifier {
       notifyListeners();
       return;
     }
+
+    if (newSession) unawaited(_restoreRecovery(uid));
 
     if (sessionChanged || (_user != null && _user!.uid != uid)) {
       ProfileRepository.clearCache();
@@ -311,6 +372,7 @@ class AuthViewModel extends ChangeNotifier {
           friendlyError(error, fallback: "Couldn't load your account.");
     }
     _isInitializing = false;
+    _isLoadingProfile = false;
     notifyListeners();
   }
 
@@ -321,6 +383,7 @@ class AuthViewModel extends ChangeNotifier {
     _sessionEpoch++;
     _authSubscription?.cancel();
     _recoverySubscription?.cancel();
+    _linkFailureSubscription?.cancel();
     super.dispose();
   }
 
