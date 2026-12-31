@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'reference_icon.dart';
+import 'text_controller_scope.dart';
 
 class RichFormattingToolbar extends StatelessWidget {
   const RichFormattingToolbar(
@@ -45,10 +46,11 @@ class RichFormattingToolbar extends StatelessWidget {
         .attributes['link']
         ?.value
         ?.toString();
-    final edit = TextEditingController(text: current ?? '');
     final url = await showDialog<String>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (_) => TextControllerScope(
+            text: current ?? '',
+            builder: (context, edit) => AlertDialog(
                 title: const Text('Add link'),
                 content: TextField(
                     controller: edit,
@@ -68,8 +70,7 @@ class RichFormattingToolbar extends StatelessWidget {
                       onPressed: () =>
                           Navigator.pop(context, edit.text.trim()),
                       child: const Text('Apply'))
-                ]));
-    edit.dispose();
+                ])));
     if (url == null) return;
     final normalized = url.trim();
     if (normalized.isEmpty) {

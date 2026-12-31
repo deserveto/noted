@@ -13,6 +13,7 @@ import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/text_controller_scope.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/ai_blocks.dart';
 
@@ -989,14 +990,17 @@ class _AiPageState extends State<AiPage> {
                                       IconButton(
                                           tooltip: 'Rename chat',
                                           onPressed: () async {
-                                            final edit = TextEditingController(
-                                                text: d['title'] as String? ??
-                                                    '');
                                             final title =
                                                 await showDialog<String>(
                                                     context: context,
-                                                    builder: (context) =>
-                                                        AlertDialog(
+                                                    builder: (_) =>
+                                                        TextControllerScope(
+                                                        text: d['title']
+                                                                as String? ??
+                                                            '',
+                                                        builder: (context,
+                                                                edit) =>
+                                                            AlertDialog(
                                                             title: const Text(
                                                                 'Rename chat'),
                                                             content: TextField(
@@ -1020,8 +1024,7 @@ class _AiPageState extends State<AiPage> {
                                                                           edit.text.trim()),
                                                                   child: const Text(
                                                                       'Save'))
-                                                            ]));
-                                            edit.dispose();
+                                                            ])));
                                             if (title?.isNotEmpty == true) {
                                               final renamed = await _conversation
                                                   .renameChat(

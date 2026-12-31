@@ -44,6 +44,7 @@ import '../widgets/noted_ui.dart'
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/inline_ai_popup.dart';
+import '../widgets/text_controller_scope.dart';
 import 'ai_page.dart';
 import 'workspaces_page.dart';
 
@@ -2056,7 +2057,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       if (_note!.category.trim().isNotEmpty) _note!.category,
     }.toList()
       ..sort();
-    final controller = TextEditingController();
     var selectedColor = _note!.color;
     var selectedCategory = _note!.category;
     String? error;
@@ -2081,10 +2081,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
 
     Future<void> renameCategory(String from, StateSetter setSheet) async {
-      final edit = TextEditingController(text: from);
       final next = await showDialog<String>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
+          builder: (_) => TextControllerScope(
+              text: from,
+              builder: (dialogContext, edit) => AlertDialog(
                   title: const Text('Rename category'),
                   content: TextField(
                       controller: edit,
@@ -2100,8 +2101,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         onPressed: () =>
                             Navigator.pop(dialogContext, edit.text.trim()),
                         child: const Text('Save'))
-                  ]));
-      edit.dispose();
+                  ])));
       if (next == null || next.isEmpty || !mounted) return;
       final wasSelected = selectedCategory == from;
       await vm.renameCategory(from, next);
@@ -2174,7 +2174,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
-        builder: (ctx) => StatefulBuilder(
+        builder: (_) => TextControllerScope(
+            builder: (_, controller) => StatefulBuilder(
             builder: (ctx, setSheet) => SafeArea(
                 child: SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(
@@ -2315,8 +2316,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               value: 'delete',
                                               child: Text('Delete category'))
                                         ]))
-                        ])))));
-    controller.dispose();
+                        ]))))));
   }
 
   Future<void> _date() async {

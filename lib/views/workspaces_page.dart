@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
+import '../widgets/text_controller_scope.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../models/workspace_model.dart';
@@ -79,7 +80,6 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
       existing = await WorkspaceRepository().list();
     } catch (_) {}
     if (!mounted) return;
-    final controller = TextEditingController(text: item?.name ?? '');
     String? validate(String value) {
       final trimmed = value.trim();
       if (trimmed.isEmpty) return null;
@@ -94,7 +94,10 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
 
     final value = await showDialog<String>(
         context: context,
-        builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
+        builder: (_) => TextControllerScope(
+            text: item?.name ?? '',
+            builder: (_, controller) =>
+                StatefulBuilder(builder: (ctx, setDialogState) {
               final error = validate(controller.text);
               final trimmed = controller.text.trim();
               return AlertDialog(
@@ -118,8 +121,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                             : () => Navigator.pop(ctx, trimmed),
                         child: const Text('Save'))
                   ]);
-            }));
-    controller.dispose();
+            })));
     if (value == null || value.isEmpty) return;
     try {
       final repo = WorkspaceRepository();

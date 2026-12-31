@@ -1,0 +1,30 @@
+[
+  {
+    "type": "changed",
+    "text": "An organization now opens on its total task progress and its rooms, so you reach a room in one tap. Channel names appear only when you can see two or more channels."
+  },
+  {
+    "type": "added",
+    "text": "Create a room from the organization page in one step. You no longer need to make a channel first."
+  },
+  {
+    "type": "added",
+    "text": "A room's page shows its next tasks and latest notes below its task progress."
+  },
+  {
+    "type": "changed",
+    "text": "If you manage channels, you now find them under Administration on the organization page."
+  },
+  {
+    "type": "changed",
+    "text": "Activity and invitations leave out the channel name when the organization has only one channel."
+  },
+  {
+    "type": "fixed",
+    "text": "Organizations, rooms, channels, workspaces and members are listed from A to Z, and tasks start with the earliest due date. They were in reverse order."
+  },
+  {
+    "type": "fixed",
+    "text": "New checklist items go to the bottom of the list."
+  }
+]
