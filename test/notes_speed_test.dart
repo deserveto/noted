@@ -142,9 +142,11 @@ void main() {
       expect(tester.takeException(), isNull);
       if (view == 0) {
         await tester.scrollUntilVisible(
-            find.byTooltip('List view'), -6000,
+            find.byTooltip('View options'), -6000,
             scrollable: find.byType(Scrollable).first, maxScrolls: 200);
-        await tester.tap(find.byTooltip('List view'));
+        await tester.tap(find.byTooltip('View options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('List'));
         await tester.pumpAndSettle();
       }
     }

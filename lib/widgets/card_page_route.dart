@@ -29,7 +29,7 @@ class CardPageRoute<T> extends MaterialPageRoute<T> {
   Rect? _place;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 320);
+  Duration get transitionDuration => const Duration(milliseconds: 300);
 
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
@@ -76,10 +76,19 @@ class CardPageRoute<T> extends MaterialPageRoute<T> {
         builder: (context, page) {
           final place = _place;
           final v = animation.value;
+          // Quick at first and soft at the end, in both directions.
+          final t = animation.status == AnimationStatus.reverse
+              ? 1 - AppMotion.ease.transform(1 - v)
+              : AppMotion.ease.transform(v);
           // The same widgets whether moving or not, so the page keeps its
           // state.
           return _Growing(
-              v: v, place: place, picture: picture, paper: paper, child: page!);
+              v: v,
+              t: t,
+              place: place,
+              picture: picture,
+              paper: paper,
+              child: page!);
         });
   }
 }
@@ -87,13 +96,15 @@ class CardPageRoute<T> extends MaterialPageRoute<T> {
 class _Growing extends StatelessWidget {
   const _Growing({
     required this.v,
+    required this.t,
     required this.place,
     required this.picture,
     required this.paper,
     required this.child,
   });
 
-  final double v;
+  /// The time, and how far the surface is by then.
+  final double v, t;
   final Rect? place;
   final Widget picture, child;
   final Color paper;
@@ -106,7 +117,6 @@ class _Growing extends StatelessWidget {
       LayoutBuilder(builder: (context, constraints) {
         final full = Offset.zero & constraints.biggest;
         final from = place ?? full;
-        final t = Curves.fastOutSlowIn.transform(v);
         final now = Rect.lerp(from, full, t)!;
         // One after the other: two texts at once would look like a ghost.
         final pictureOpacity = 1 - _part(v, .02, .22);
@@ -119,7 +129,7 @@ class _Growing extends StatelessWidget {
                   child: ClipRRect(
                       clipBehavior: v >= 1 ? Clip.none : Clip.antiAlias,
                       borderRadius:
-                          BorderRadius.circular(AppRadii.note * (1 - t)),
+                          BorderRadius.circular(AppRadii.surface * (1 - t)),
                       child: ColoredBox(
                           color: Color.lerp(
                               paper,

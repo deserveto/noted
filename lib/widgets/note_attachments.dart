@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../services/media_url_resolver.dart';
+import 'note_photo.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
@@ -51,6 +52,7 @@ class _NoteAttachmentState extends State<NoteAttachment> {
       Image.network(
         resolvedUrl,
         width: double.infinity,
+        cacheWidth: photoDecodeWidth(context),
         fit: BoxFit.contain,
         semanticLabel: semanticLabel,
         loadingBuilder: (_, child, progress) => progress == null
@@ -394,30 +396,33 @@ class _DoodleSheetState extends State<DoodleSheet> {
         if (!didPop) _close();
       },
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.darkControlOutline
-                    : AppColors.controlOutline,
-                width: 1.5,
-              ),
-            ),
-            child: RepaintBoundary(
-                key: _key,
-                child: GestureDetector(
-                  onPanStart: (e) => setState(
-                      () => _strokes.add(_Stroke(_ink, [e.localPosition]))),
-                  onPanUpdate: (e) =>
-                      setState(() => _strokes.last.points.add(e.localPosition)),
-                  child: AspectRatio(
-                      aspectRatio: 700 / 480,
-                      child: CustomPaint(
-                          painter: _DoodlePainter(_strokes),
-                          child: const SizedBox.expand())),
-                ))),
+        // Gets what height is left, so the buttons stay in reach when the
+        // phone lies on its side.
+        Flexible(
+            child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? AppColors.darkControlOutline
+                        : AppColors.controlOutline,
+                    width: 1.5,
+                  ),
+                ),
+                child: RepaintBoundary(
+                    key: _key,
+                    child: GestureDetector(
+                      onPanStart: (e) => setState(
+                          () => _strokes.add(_Stroke(_ink, [e.localPosition]))),
+                      onPanUpdate: (e) => setState(
+                          () => _strokes.last.points.add(e.localPosition)),
+                      child: AspectRatio(
+                          aspectRatio: 700 / 480,
+                          child: CustomPaint(
+                              painter: _DoodlePainter(_strokes),
+                              child: const SizedBox.expand())),
+                    )))),
         const SizedBox(height: 12),
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (final (c, label) in const [

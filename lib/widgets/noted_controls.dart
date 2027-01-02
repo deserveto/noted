@@ -79,6 +79,151 @@ class NotedButton extends StatelessWidget {
   }
 }
 
+/// A small button that stays in the background, for what you can do next with
+/// something you are reading. [filled] marks the one that fits best.
+class NotedPill extends StatelessWidget {
+  const NotedPill(this.label,
+      {super.key, required this.onPressed, this.filled = false, this.icon});
+  final String label;
+  final VoidCallback? onPressed;
+  final bool filled;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final fill = AppColors.noteColorFor(theme.brightness, 2);
+    return TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+            // 34 high to look at, 44 to tap.
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: const VisualDensity(vertical: -1),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            shape: const StadiumBorder(),
+            side: filled
+                ? BorderSide.none
+                : BorderSide(color: theme.dividerColor),
+            backgroundColor: filled ? fill : null,
+            disabledBackgroundColor: filled ? fill.withValues(alpha: .5) : null,
+            foregroundColor: scheme.onSurface,
+            disabledForegroundColor: scheme.onSurfaceVariant,
+            textStyle: theme.textTheme.labelLarge?.copyWith(
+                fontSize: 13.5,
+                fontWeight: filled ? FontWeight.w600 : FontWeight.w500)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[
+            Builder(
+                builder: (context) => ReferenceIcon(icon!,
+                    size: 14, color: IconTheme.of(context).color)),
+            const SizedBox(width: 6),
+          ],
+          Flexible(child: Text(label)),
+        ]));
+  }
+}
+
+/// A round check for something to finish. It fills with a tick.
+class NotedCheck extends StatelessWidget {
+  const NotedCheck(
+      {super.key,
+      required this.value,
+      required this.label,
+      required this.onChanged});
+  final bool value;
+
+  /// What gets finished, for a screen reader.
+  final String label;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final tap = onChanged == null ? null : () => onChanged!(!value);
+    final time = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
+    return Semantics(
+        container: true,
+        checked: value,
+        enabled: tap != null,
+        label: label,
+        onTap: tap,
+        excludeSemantics: true,
+        child: InkResponse(
+            onTap: tap,
+            radius: 22,
+            child: SizedBox(
+                width: 44,
+                height: 48,
+                child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AnimatedContainer(
+                        duration: time,
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: value
+                                ? scheme.primary
+                                : scheme.primary.withValues(alpha: 0),
+                            border: Border.all(
+                                width: 2,
+                                color: value
+                                    ? scheme.primary
+                                    : dark
+                                        ? AppColors.darkControlOutline
+                                        : AppColors.controlOutline)),
+                        child: AnimatedScale(
+                            duration: time,
+                            curve: Curves.easeOutBack,
+                            scale: value ? 1 : 0,
+                            child: ReferenceIcon('check',
+                                size: 14, color: scheme.onPrimary)))))));
+  }
+}
+
+/// A first step to choose from, side by side with others: an icon and a name.
+class NotedTile extends StatelessWidget {
+  const NotedTile(
+      {super.key,
+      required this.icon,
+      required this.label,
+      required this.onTap});
+  final String icon, label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+        color: theme.colorScheme.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: AppRadii.surfaceAll,
+            side: BorderSide(color: theme.dividerColor)),
+        child: Semantics(
+            button: true,
+            child: InkWell(
+                onTap: onTap,
+                child: Container(
+                    constraints: const BoxConstraints(minHeight: 54),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(children: [
+                      ReferenceIcon(icon,
+                          size: 20, color: theme.colorScheme.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child:
+                              Text(label, style: theme.textTheme.titleSmall)),
+                    ])))));
+  }
+}
+
 /// A labelled text field. The label sits above it and never moves.
 class NotedField extends StatefulWidget {
   const NotedField({
@@ -137,13 +282,22 @@ class _NotedFieldState extends State<NotedField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: ExcludeSemantics(child: NotedLabel(widget.label))),
-        if (widget.labelAction != null)
-          // Aligns the action's text, not its tap area, with the field edge.
-          Transform.translate(
-              offset: const Offset(12, 0), child: widget.labelAction),
-      ]),
+      if (widget.labelAction == null)
+        ExcludeSemantics(child: NotedLabel(widget.label))
+      else
+        SizedBox(
+            width: double.infinity,
+            // Takes two lines instead of squeezing the label.
+            child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ExcludeSemantics(child: NotedLabel(widget.label)),
+                  // Aligns the action's text, not its tap area, with the
+                  // field's edge.
+                  Transform.translate(
+                      offset: const Offset(12, 0), child: widget.labelAction),
+                ])),
       SizedBox(height: widget.labelAction == null ? 6 : 0),
       Semantics(
           label: widget.label,
@@ -209,10 +363,14 @@ class NotedSearchField extends StatelessWidget {
     required this.controller,
     required this.label,
     required this.onChanged,
+    this.action,
   });
 
   final TextEditingController controller;
   final String label;
+
+  /// Sits at the end of the field, such as a filter button.
+  final Widget? action;
 
   /// Called with an empty text when the field is cleared.
   final ValueChanged<String> onChanged;
@@ -229,15 +387,19 @@ class NotedSearchField extends StatelessWidget {
               prefixIcon: const Padding(
                   padding: EdgeInsets.all(14),
                   child: ReferenceIcon('search', size: 18)),
-              suffixIcon: value.text.isEmpty
+              suffixIcon: value.text.isEmpty && action == null
                   ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: () {
-                        controller.clear();
-                        onChanged('');
-                      },
-                      icon: const ReferenceIcon('x', size: 18)))));
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (value.text.isNotEmpty)
+                        IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              controller.clear();
+                              onChanged('');
+                            },
+                            icon: const ReferenceIcon('x', size: 18)),
+                      if (action != null) action!,
+                    ]))));
 }
 
 /// Looks like a field and opens a sheet to choose from.

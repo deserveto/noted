@@ -20,7 +20,9 @@ class FinishableRow extends StatefulWidget {
   const FinishableRow({
     super.key,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.due,
+    this.who,
     required this.completed,
     required this.onTap,
     required this.setDone,
@@ -28,7 +30,14 @@ class FinishableRow extends StatefulWidget {
     this.leaves = false,
   });
 
-  final String title, subtitle;
+  final String title;
+  final String? subtitle;
+
+  /// When it is due, at the end of the line. Gone once the task is done.
+  final String? due;
+
+  /// The picture of the person who does it.
+  final Widget? who;
   final bool completed, overdue, leaves;
   final VoidCallback? onTap;
 
@@ -137,18 +146,41 @@ class _FinishableRowState extends State<FinishableRow> {
                         child: _row(context))))));
   }
 
+  /// Large text needs the whole line for the title, so the date goes below.
+  bool get _large => MediaQuery.textScalerOf(context).scale(10) > 13;
+
   Widget _row(BuildContext context) => NotedRow(
       title: widget.title,
       struck: _done,
-      subtitle: widget.subtitle,
-      subtitleColor:
-          widget.overdue && !_done ? Theme.of(context).colorScheme.error : null,
+      subtitle: [
+        if (_large && !_done && widget.due != null) widget.due!,
+        if (widget.subtitle?.isNotEmpty ?? false) widget.subtitle!,
+      ].join(' · '),
+      subtitleColor: _large && widget.overdue && !_done
+          ? Theme.of(context).colorScheme.error
+          : null,
       leading: widget.setDone == null
           ? null
-          : Checkbox(
-              value: _done,
-              semanticLabel: 'Finish ${widget.title}',
-              onChanged: (value) => _set(value ?? false)),
+          : NotedCheck(
+              value: _done, label: 'Finish ${widget.title}', onChanged: _set),
+      trailing: (widget.due == null || _large) && widget.who == null
+          ? null
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              if (widget.due != null && !_done && !_large) _due(context),
+              if (widget.who != null) ...[
+                const SizedBox(width: 10),
+                widget.who!
+              ],
+            ]),
       chevron: false,
       onTap: widget.onTap);
+
+  Widget _due(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(widget.due!,
+        style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 13,
+            color: widget.overdue ? theme.colorScheme.error : null,
+            fontWeight: widget.overdue ? FontWeight.w600 : null));
+  }
 }

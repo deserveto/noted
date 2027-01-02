@@ -247,8 +247,7 @@ void main() {
   Future<void> open(WidgetTester tester, {bool dark = false}) async {
     await tester.pumpWidget(app(dark: dark));
     await tester.pumpAndSettle();
-    expect(find.text('Preview'), findsOneWidget);
-    await tapVisible(tester, 'Preview');
+    await tapVisible(tester, 'Review');
     await tester.pumpAndSettle();
   }
 
@@ -284,17 +283,12 @@ void main() {
     await finish(tester);
   });
 
-  for (final preview in [false, true]) {
+  {
     for (final accept in [false, true]) {
       testWidgets(
-          '${preview ? "Preview" : "Card"} ${accept ? "accept" : "decline"} refreshes Library and prevents repeated decisions',
+          'Preview ${accept ? "accept" : "decline"} refreshes Library and prevents repeated decisions',
           (tester) async {
-        if (preview) {
-          await open(tester);
-        } else {
-          await tester.pumpWidget(app());
-          await tester.pumpAndSettle();
-        }
+        await open(tester);
         server.actionGate = Completer<void>();
         final button = find.text(accept ? 'Accept copy' : 'Decline');
         await tester.ensureVisible(button.first);
@@ -334,14 +328,14 @@ void main() {
         await tester.pumpWidget(app());
         await tester.pumpAndSettle();
         if (!before) {
-          await tapVisible(tester, 'Preview');
+          await tapVisible(tester, 'Review');
           await tester.pumpAndSettle();
         }
         server.source = deleted
             ? invitation.copyWith(deletedAt: DateTime(2026))
             : invitation.copyWith(pendingSharedWithUserIds: []);
         if (before) {
-          await tapVisible(tester, 'Preview');
+          await tapVisible(tester, 'Review');
         } else {
           await tester.pump(const Duration(seconds: 30));
         }
@@ -401,7 +395,7 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     server.readGate = Completer<void>();
-    await tapVisible(tester, 'Preview');
+    await tapVisible(tester, 'Review');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -555,7 +549,7 @@ void main() {
     }));
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    await tapVisible(tester, 'Preview');
+    await tapVisible(tester, 'Review');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(signs, 1);

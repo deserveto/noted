@@ -161,7 +161,9 @@ class NoteViewModel extends ChangeNotifier {
     return _workspaceMatches(note) &&
         _categoryMatches(note) &&
         _searchMatches(note) &&
-        (_dateFilter == null || _sameDay(note.createdAt, _dateFilter!)) &&
+        (_dateFilter == null ||
+            _sameDay(_dateFilterByEdited ? note.updatedAt : note.createdAt,
+                _dateFilter!)) &&
         filterMatches;
   }
 

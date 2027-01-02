@@ -198,6 +198,7 @@ class _ShareInvitationSheetState extends State<_ShareInvitationSheet> {
           SizedBox(
               width: double.infinity,
               child: NotedSection(
+                  boxed: true,
                   child: SelectableText(widget.message,
                       style: theme.textTheme.bodyMedium))),
           const SizedBox(height: 12),

@@ -446,11 +446,15 @@ class _RoomNotesPageState extends State<RoomNotesPage>
                           ]),
                         if (_repository.canEdit)
                           TextButton(
-                              onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                      builder: (_) => _ArchivedRoomNotesPage(
-                                          repository: _repository))),
+                              onPressed: () async {
+                                await Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                        builder: (_) => _ArchivedRoomNotesPage(
+                                            repository: _repository)));
+                                // One of them may have been restored.
+                                if (mounted) setState(_refresh);
+                              },
                               child: const Text('Archived notes')),
                       ],
                     ),
@@ -471,7 +475,9 @@ class _ArchivedRoomNotesPageState extends State<_ArchivedRoomNotesPage> {
   late Future<List<NoteModel>> _items = widget.repository.listArchived();
 
   void _reload() {
-    setState(() => _items = widget.repository.listArchived());
+    setState(() {
+      _items = widget.repository.listArchived();
+    });
   }
 
   Future<void> _restore(NoteModel note) async {

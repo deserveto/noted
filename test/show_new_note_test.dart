@@ -42,6 +42,9 @@ class _Notes extends ChangeNotifier implements NoteViewModel {
   @override
   bool get hasActiveFilters => true;
   @override
+  void updateSearch(String query) {}
+
+  @override
   void clearFilters() {
     cleared = true;
     notifyListeners();

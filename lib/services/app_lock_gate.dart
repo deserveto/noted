@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/reference_icon.dart';
 import 'package:provider/provider.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -166,27 +165,21 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                 children: [
                                   const NotedMark(height: 44),
                                   const SizedBox(height: 24),
-                                  const ReferenceIcon('lock', size: 36),
-                                  const SizedBox(height: 16),
-                                  const Text('Your notes are locked',
-                                      style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w600)),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                      'Use your fingerprint, face or device PIN to continue.',
-                                      textAlign: TextAlign.center),
+                                  Semantics(
+                                      header: true,
+                                      child: Text('Your notes are locked',
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineMedium)),
                                   if (_error != null)
                                     Padding(
                                         padding: const EdgeInsets.only(top: 12),
                                         child: NotedStatus.error(_error!)),
                                   const SizedBox(height: 24),
-                                  FilledButton(
-                                      onPressed:
-                                          _authenticating ? null : _unlock,
-                                      child: Text(_authenticating
-                                          ? 'Unlocking…'
-                                          : 'Unlock Noted')),
+                                  NotedButton('Unlock',
+                                      busy: _authenticating,
+                                      onPressed: _unlock),
                                   if (_confirmSignOut) ...[
                                     const SizedBox(height: 12),
                                     Text(

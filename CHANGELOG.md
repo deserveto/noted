@@ -3,6 +3,31 @@
 ## Unreleased
 
 - New first screens: one welcome screen instead of a three-page tour, and sign-in, sign-up and code pages that look like coloured note paper. Sign-up asks for your password once, a complete email code submits by itself, and the main button stays above the keyboard.
+- The tabs are now a larger capsule that floats over the page. The open tab unfolds to show its name.
+- Noted AI has a companion, drawn in one line like the logo. It reads along while you wait. The screen starts near your thumb with six first steps.
+- Noted AI takes the initiative. Its companion points out one thing worth doing, such as a late task or a note with open items, and every answer suggests what to ask next. Nothing is sent or created until you tap.
+- The button below an answer fits the answer: turn action items into tasks in a room, share a status update, or add a summary to its note, with Undo. Copy is beside it, and the rest is in one menu. Answers are plain text now, without a box around them.
+- Asking is one slim field. Tap + to choose the notes it should read, in one sheet with a search. Chosen notes show in the field, each with a cross.
+- Note cards show what is inside: the first photo, a checklist, or the wave of a voice memo. Hold a card to add it to favorites, move it or delete it.
+- An open note keeps its colour, with the title first. Finished checklist items are crossed out.
+- Home puts everything that waits for you in one list: tasks, notes people sent you, and requests to connect. The week is easier to read, and a day opens the calendar.
+- Notes starts with your notes. Sorting, the list view, finding by date and Recently deleted are in one menu, and filters are inside the search field.
+- A note someone sent you is one line with Review. Accept and Decline are on its preview.
+- Teams shows how far each organization is and how many tasks are late. Notes you write together are cards. Invite people from the People list or right inside Share.
+- A room shows its tasks with due dates and people, and its notes as cards.
+- Settings is a short overview. Each group opens on its own page, and search looks through all of them.
+- Lists lie open on the page instead of in boxes, every page starts with a large title, and questions before deleting appear near your thumb.
+- A new note hidden by a search or by an Edited date filter now shows up correctly after Show note.
+- The line you are writing stays above the keyboard.
+- Much less data: a save or a refresh now downloads only the notes that changed instead of your whole library. Typing in a shared note no longer reconnects with every key, and switching tabs, searching and typing do far less work.
+- A voice memo or drawing that could not upload keeps its Retry while you write, and Noted asks before you leave without it.
+- A task that could not be saved keeps everything you typed, and leaving the form asks first. Creating a task in a room says so.
+- Tapping twice quickly no longer adds an AI answer twice, saves it twice or opens two pages.
+- Deleting a note says so only when it happened, and a note someone shared with you no longer offers it.
+- Exported notes keep their links. A restored room note is back in its list right away.
+- After switching accounts, nothing the last person typed is left.
+- Fixed buttons and labels that did not fit small phones, very large text or a phone on its side.
+- Noted AI from the Notes tab starts from a search. Choose notes inside Noted AI for everything else. Activity is behind the bell on Home and Teams.
 - Teams opens on your organizations. Create one or enter an invitation code right there, without an extra list page.
 - Finish a task where you see it: on Home, on Teams, in a room and in its task list. A pen stroke crosses it out, and Undo brings it back. Every list updates at once.
 - A room has New task and New note on its own page, and a task names its room and takes you there.

@@ -78,12 +78,29 @@ class NotedMark extends StatelessWidget {
           Theme.of(context).colorScheme.onSurface, BlendMode.srcIn));
 }
 
+/// [relativeTime] for the end of a line, where space is short.
+String shortTime(DateTime date, {DateTime? now}) {
+  final time = relativeTime(date, now: now);
+  if (time == 'Just now') return 'Now';
+  if (time == 'Yesterday') return '1 d';
+  if (time.endsWith(' ago')) return time.substring(0, time.length - 4);
+  return time.endsWith('day') ? time.substring(0, 3) : time;
+}
+
 /// Text that depends on [relativeTime]. It refreshes itself once a minute, so
 /// "Just now" moves on without redrawing the screen around it.
 class RelativeTimeText extends StatefulWidget {
   const RelativeTimeText(this.date,
-      {super.key, this.style, this.format, this.maxLines, this.overflow});
+      {super.key,
+      this.style,
+      this.format,
+      this.maxLines,
+      this.overflow,
+      this.short = false});
   final DateTime date;
+
+  /// Uses [shortTime].
+  final bool short;
   final TextStyle? style;
 
   /// Wraps the time in a longer label.
@@ -113,7 +130,8 @@ class _RelativeTimeTextState extends State<RelativeTimeText> {
 
   @override
   Widget build(BuildContext context) {
-    final time = relativeTime(widget.date);
+    final time =
+        widget.short ? shortTime(widget.date) : relativeTime(widget.date);
     return Text(widget.format?.call(time) ?? time,
         style: widget.style,
         maxLines: widget.maxLines,
@@ -197,10 +215,9 @@ class NotedAvatar extends StatelessWidget {
 }
 
 class ActivityDots extends StatelessWidget {
-  const ActivityDots(this.count,
-      {super.key, this.selected = false, this.visible = true});
+  const ActivityDots(this.count, {super.key, this.visible = true});
   final int count;
-  final bool selected, visible;
+  final bool visible;
   @override
   Widget build(BuildContext context) => SizedBox(
       height: 6,
@@ -217,9 +234,7 @@ class ActivityDots extends StatelessWidget {
                     margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
                     decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: selected
-                            ? AppColors.secondary
-                            : Theme.of(context).colorScheme.primary)),
+                        color: Theme.of(context).colorScheme.primary)),
           ])));
 }
 

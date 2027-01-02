@@ -82,7 +82,8 @@ class _FakeServer {
     }
     if (r.method == 'GET' && path.contains('/notes')) {
       final url = r.url.toString();
-      if (url.contains('live_member_ids') || url.contains('pending_shared')) {
+      if (r.url.queryParameters.containsKey('live_member_ids') ||
+          r.url.queryParameters.containsKey('pending_shared_with_user_ids')) {
         return http.Response('[]', 200,
             request: r, headers: {'content-type': 'application/json'});
       }

@@ -33,8 +33,8 @@ abstract final class AppSpacing {
   /// Maximum content width on tablets and landscape.
   static const double maxContentWidth = 700;
 
-  /// Bottom padding that keeps the last item clear of the 56px shell FAB.
-  static const double fabClearance = 56 + 16 + 16;
+  /// Bottom padding that keeps the last item clear of the 58px shell FAB.
+  static const double fabClearance = 58 + 16 + 16;
 
   static const EdgeInsets page = EdgeInsets.symmetric(horizontal: gutter);
   static const EdgeInsets sheet = EdgeInsets.symmetric(horizontal: sheetGutter);
@@ -42,6 +42,8 @@ abstract final class AppSpacing {
 
 /// Motion durations from DESIGN.md. Gate every animation on reduce motion.
 abstract final class AppMotion {
+  /// Starts at once and settles softly.
+  static const Curve ease = Cubic(.2, .8, .2, 1);
   static const Duration quick = Duration(milliseconds: 200);
   static const Duration standard = Duration(milliseconds: 240);
   static const Duration skeleton = Duration(milliseconds: 1200);

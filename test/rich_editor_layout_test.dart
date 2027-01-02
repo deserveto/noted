@@ -263,7 +263,7 @@ void main() {
               ],
               home: AddEditNotePage(note: note, repository: repo))));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(NotedChip, 'Database'));
+      await tester.tap(find.widgetWithText(TextButton, 'Database'));
       await tester.pumpAndSettle();
       for (final label in ['Database', 'Projects']) {
         final chipFinder = find.widgetWithText(NotedChip, label).last;

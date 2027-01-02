@@ -13,8 +13,8 @@ import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/calendar_sheet.dart';
 import '../widgets/note_card.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/pending_share_actions.dart';
 import '../widgets/reference_icon.dart';
+import '../widgets/waiting_rows.dart';
 import 'ai_page.dart';
 import 'workspaces_page.dart';
 
@@ -153,18 +153,41 @@ class _NotesPageState extends State<NotesPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                   NotedHeading('Notes', actions: [
-                    IconButton(
-                        tooltip: 'Filter by date',
-                        onPressed: _pickDateFilter,
-                        icon: const ReferenceIcon('cal')),
-                    const RecentlyDeletedButton()
+                    NotedMenuButton<Object>(
+                        tooltip: 'View options',
+                        options: [
+                          for (final sort in NoteSort.values)
+                            NotedOption(sort, _sortLabel(sort),
+                                selected: sort == vm.sort),
+                          NotedOption('view', _list ? 'Grid' : 'List',
+                              icon: _list ? 'grid' : 'list', gap: true),
+                          const NotedOption('date', 'Find by date',
+                              icon: 'cal'),
+                          const NotedOption('deleted', 'Recently deleted',
+                              icon: 'trash'),
+                        ],
+                        onSelected: (choice) => switch (choice) {
+                              final NoteSort sort => vm.updateSort(sort),
+                              'view' => setState(() => _list = !_list),
+                              'date' => _pickDateFilter(),
+                              _ => openRecentlyDeleted(context),
+                            }),
                   ]),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 6),
                   NotedSearchField(
                       controller: _search,
                       label: 'Search notes',
+                      action: IconButton(
+                          tooltip: chips.isEmpty
+                              ? 'Filters'
+                              : 'Filters, ${chips.length} on',
+                          onPressed: () => _filters(context),
+                          icon: ReferenceIcon('sliders',
+                              size: 19,
+                              color: chips.isEmpty
+                                  ? null
+                                  : theme.colorScheme.primary)),
                       onChanged: (q) {
-                        setState(() {});
                         _debounce?.cancel();
                         if (q.isEmpty) {
                           vm.updateSearch('');
@@ -173,51 +196,37 @@ class _NotesPageState extends State<NotesPage> {
                         _debounce = Timer(const Duration(milliseconds: 220),
                             () => vm.updateSearch(q));
                       }),
-                  if (ai && _search.text.trim().isNotEmpty)
-                    TextButton(
-                        onPressed: _ask,
-                        style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            alignment: Alignment.centerLeft),
-                        child: Row(children: [
-                          const ReferenceIcon('spark', size: 16),
-                          const SizedBox(width: 10),
-                          Expanded(
-                              child: Text(
-                                  'Ask AI about “${_search.text.trim()}”',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium
-                                      ?.copyWith(fontWeight: FontWeight.w500))),
-                          Text(
-                              results.isEmpty
-                                  ? 'Search all'
-                                  : pluralize(
-                                      results.length, 'match', 'matches'),
-                              style: theme.textTheme.bodySmall)
-                        ])),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    OutlinedButton.icon(
-                        onPressed: () => _filters(context),
-                        icon: const ReferenceIcon('sliders', size: 16),
-                        label: const Text('Filters')),
-                    const Spacer(),
-                    NotedMenuButton<NoteSort>(
-                        tooltip: 'Sort: ${_sortLabel(vm.sort)}',
-                        icon: 'sort',
-                        options: [
-                          for (final sort in NoteSort.values)
-                            NotedOption(sort, _sortLabel(sort),
-                                selected: sort == vm.sort)
-                        ],
-                        onSelected: vm.updateSort),
-                    IconButton(
-                        tooltip: _list ? 'Grid view' : 'List view',
-                        isSelected: _list,
-                        onPressed: () => setState(() => _list = !_list),
-                        icon: ReferenceIcon(_list ? 'grid' : 'list', size: 18))
-                  ]),
+                  if (ai)
+                    ValueListenableBuilder(
+                        valueListenable: _search,
+                        builder: (context, search, _) =>
+                            search.text.trim().isEmpty
+                                ? const SizedBox.shrink()
+                                : TextButton(
+                                    onPressed: _ask,
+                                    style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8),
+                                        alignment: Alignment.centerLeft),
+                                    child: Row(children: [
+                                      const ReferenceIcon('spark', size: 16),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                          child: Text(
+                                              'Ask AI about “${search.text.trim()}”',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w500))),
+                                      Text(
+                                          results.isEmpty
+                                              ? 'Search all'
+                                              : pluralize(results.length,
+                                                  'match', 'matches'),
+                                          style: theme.textTheme.bodySmall)
+                                    ]))),
                   if (chips.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Wrap(spacing: 8, runSpacing: 6, children: [
@@ -225,7 +234,7 @@ class _NotesPageState extends State<NotesPage> {
                         NotedChip(chip.$1, selected: true, onRemove: chip.$2)
                     ])
                   ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Semantics(
                       liveRegion: true,
                       child: searching
@@ -239,15 +248,18 @@ class _NotesPageState extends State<NotesPage> {
                     const SizedBox(height: 16)
                   ],
                   if (vm.pendingSharedNotes.isNotEmpty) ...[
-                    const NotedSection(title: 'Shared with you'),
-                    for (final note in vm.pendingSharedNotes)
-                      _PendingCopy(note: note),
-                    const SizedBox(height: 16),
+                    NotedSection(children: [
+                      for (final note in vm.pendingSharedNotes)
+                        SharedNoteRow(note),
+                    ]),
+                    const SizedBox(height: 10),
                   ],
                   if (vm.isLoading && vm.notes.isEmpty)
                     const NoteSkeleton()
                   else if (results.isEmpty)
-                    _empty(context, vm),
+                    ListenableBuilder(
+                        listenable: _search,
+                        builder: (context, _) => _empty(context, vm)),
                 ])),
           ),
           SliverPadding(
@@ -256,7 +268,6 @@ class _NotesPageState extends State<NotesPage> {
             sliver: SliverNotesMasonry(
                 notes: results,
                 onOpen: (n, card) => openNote(context, n, card: card),
-                onFavorite: vm.toggleFavorite,
                 onLongPress: _cardMenu,
                 list: _list),
           ),
@@ -297,7 +308,7 @@ class _NotesPageState extends State<NotesPage> {
         : switch (vm.libraryFilter) {
             LibraryFilter.favorites => (
                 'No favorites yet',
-                'Tap the star on a note.'
+                'Hold a note to add it.'
               ),
             LibraryFilter.live => (
                 'No live notes',
@@ -330,8 +341,10 @@ class _NotesPageState extends State<NotesPage> {
               note.isFavorite ? 'Remove from favorites' : 'Add to favorites',
               icon: 'star'),
           const NotedOption('move', 'Move to workspace', icon: 'layers'),
-          const NotedOption('delete', 'Move to trash',
-              icon: 'trash', danger: true),
+          // Only its owner can delete a note that others write in.
+          if (!note.isLive || note.isOwner(vm.boundUserId ?? ''))
+            const NotedOption('delete', 'Move to trash',
+                icon: 'trash', danger: true),
         ]);
     final action = picked?.value;
     if (!mounted || action == null) return;
@@ -363,7 +376,10 @@ class _NotesPageState extends State<NotesPage> {
       }
       try {
         await vm.deleteNote(note.noteId);
-        if (mounted) {
+        if (!mounted) return;
+        if (vm.errorMessage != null) {
+          notedToast(context, 'Could not move note to trash.');
+        } else {
           notedToast(context, 'Moved to trash',
               undo: () => vm.restoreNote(note.noteId));
         }
@@ -460,29 +476,4 @@ class _NotesPageState extends State<NotesPage> {
         NoteSort.dateCreated => 'Date created',
         NoteSort.title => 'Title A–Z'
       };
-}
-
-class _PendingCopy extends StatelessWidget {
-  const _PendingCopy({required this.note});
-  final NoteModel note;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: NotedSection(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(note.title.isEmpty ? 'Untitled' : note.title,
-                style: Theme.of(context).textTheme.titleMedium),
-            Text(
-                'From ${note.ownerName.isEmpty ? note.ownerEmail : note.ownerName}',
-                style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            NotedButton('Preview',
-                kind: NotedButtonKind.secondary,
-                onPressed: () => openNote(context, note)),
-            const SizedBox(height: 8),
-            PendingShareActions(noteId: note.noteId),
-          ])));
 }

@@ -208,56 +208,31 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
       );
     }
 
-    final resultActions = LayoutBuilder(builder: (context, constraints) {
-      final width = (constraints.maxWidth - 8) / 2;
-      return Wrap(spacing: 8, runSpacing: 8, children: [
-        if (widget.onApply != null) ...[
-          SizedBox(
-              width: width,
-              child: FilledButton.icon(
-                  onPressed: () => _apply(true),
-                  style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  icon: const ReferenceIcon('check', size: 17),
-                  label: const Text('Replace', textAlign: TextAlign.center))),
-          SizedBox(
-              width: width,
-              child: OutlinedButton.icon(
-                  onPressed: () => _apply(false),
-                  style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  icon: const ReferenceIcon('download', size: 17),
-                  label:
-                      const Text('Insert below', textAlign: TextAlign.center))),
-        ],
-        SizedBox(
-            width: width,
-            child: OutlinedButton.icon(
+    // The same small line as below an answer in Noted AI.
+    final quiet = scheme.onSurfaceVariant;
+    final resultActions = Wrap(
+        spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (widget.onApply != null) ...[
+            NotedPill('Replace', filled: true, onPressed: () => _apply(true)),
+            NotedPill('Insert below', onPressed: () => _apply(false)),
+          ],
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+                tooltip: 'Copy',
                 onPressed: () async {
                   await Clipboard.setData(
                       ClipboardData(text: blocksMarkdown(_blocks!)));
-                  if (context.mounted) {
-                    notedToast(context, 'Copied');
-                  }
+                  if (context.mounted) notedToast(context, 'Copied');
                 },
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8)),
-                icon: const ReferenceIcon('copy', size: 17),
-                label: const Text('Copy'))),
-        SizedBox(
-            width: width,
-            child: OutlinedButton.icon(
+                icon: ReferenceIcon('copy', size: 17, color: quiet)),
+            IconButton(
+                tooltip: 'Try again',
                 onPressed: () => _run(_action!, tone: _tone),
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8)),
-                icon: const ReferenceIcon('refresh', size: 17),
-                label: const Text('Try again', textAlign: TextAlign.center))),
-      ]);
-    });
+                icon: ReferenceIcon('refresh', size: 17, color: quiet)),
+          ]),
+        ]);
 
     return Material(
       color: scheme.surface,

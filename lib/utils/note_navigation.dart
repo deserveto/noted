@@ -26,7 +26,7 @@ void openNote(BuildContext context, NoteModel note, {BuildContext? card}) {
           settings: settings,
           card: card,
           picture: look.picture(),
-          paper: AppColors.noteColor(Theme.of(context).brightness, note.color),
+          paper: AppColors.paperTint(Theme.of(context).brightness, note.color),
           builder: (_) => AddEditNotePage(note: note))
       : MaterialPageRoute<void>(
           settings: settings,
@@ -78,7 +78,9 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) async {
     if (!navigator.mounted) return id;
     notedToast(navigator.context, 'The new note is hidden by your filters.',
         actionLabel: 'Show note', onAction: () {
-      vm.clearFilters();
+      vm
+        ..clearFilters()
+        ..updateSearch('');
       navigator.push(
           MaterialPageRoute<void>(builder: (_) => AddEditNotePage(note: note)));
     });

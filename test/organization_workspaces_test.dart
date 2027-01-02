@@ -24,6 +24,7 @@ import 'package:noted/widgets/organization_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
+import 'support/progress.dart';
 
 const _actor = '11111111-1111-4111-8111-111111111111';
 const _owner = '22222222-2222-4222-8222-222222222222';
@@ -313,11 +314,11 @@ void main() {
               organizationId: _workspace, channelId: _owner)),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('50% complete'), findsOneWidget);
+    expect(tasksDone(50), findsOneWidget);
     completed = 2;
     await tester.pump(const Duration(seconds: 21));
     await tester.pumpAndSettle();
-    expect(find.text('100% complete'), findsOneWidget);
+    expect(tasksDone(100), findsOneWidget);
     expect(requests, greaterThanOrEqualTo(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });

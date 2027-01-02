@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/note_model.dart';
@@ -6,49 +8,44 @@ import '../models/user_model.dart';
 import '../repositories/note_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../viewmodels/auth_viewmodel.dart';
-import '../viewmodels/note_viewmodel.dart';
 import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
-import '../utils/markdown_formatter.dart';
+import '../utils/note_preview.dart';
 import '../viewmodels/settings_viewmodel.dart';
+import 'note_photo.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
+/// A note on its own paper: its photo, then its title, then its checklist, its
+/// voice memo or its first words.
 class NoteCard extends StatefulWidget {
   const NoteCard(
       {super.key,
       required this.note,
-      this.color,
       required this.onTap,
-      required this.onFavoritePressed,
-      this.compact = false,
-      this.tall = false,
-      this.list = false,
+      this.big = false,
+      this.brief = false,
       this.still = false,
       this.onLongPress});
   final NoteModel note;
-  final Color? color;
 
   /// Gets the card's own context, so the note can open out of it.
   final ValueChanged<BuildContext> onTap;
-  final VoidCallback onFavoritePressed;
   final VoidCallback? onLongPress;
-  final bool compact, tall, list;
+
+  /// The one note to continue with, on Home.
+  final bool big;
+
+  /// Only the title and who is in it, for lists of shared notes.
+  final bool brief;
 
   /// A picture of the card for a transition: it shows no live people, which
   /// would open another connection.
   final bool still;
 
   /// This card as it looks now, for the transition into its note.
-  NoteCard picture() => NoteCard(
-      note: note,
-      color: color,
-      onTap: (_) {},
-      onFavoritePressed: () {},
-      compact: compact,
-      tall: tall,
-      list: list,
-      still: true);
+  NoteCard picture() =>
+      NoteCard(note: note, onTap: (_) {}, big: big, brief: brief, still: true);
 
   @override
   State<NoteCard> createState() => _NoteCardState();
@@ -56,141 +53,199 @@ class NoteCard extends StatefulWidget {
 
 class _NoteCardState extends State<NoteCard> {
   bool _hover = false, _pressed = false;
+
   @override
   Widget build(BuildContext context) {
-    final note = widget.note;
+    final note = widget.note, big = widget.big;
     final theme = Theme.of(context);
-    final bg =
-        widget.color ?? AppColors.noteColor(theme.brightness, note.color);
-    final text = theme.colorScheme.onSurface;
-    final settings = context.watch<SettingsViewModel>().settings;
-    String? workspace;
-    try {
-      workspace = context.select<NoteViewModel, String?>(
-          (vm) => vm.workspaceNameFor(note.noteId));
-    } catch (_) {
-      workspace = null;
-    }
-    final compact = widget.compact || settings.density == 'compact';
-    final preview = MarkdownFormatter.preview(note);
+    final dark = theme.brightness == Brightness.dark;
+    final paper = AppColors.noteColor(theme.brightness, note.color);
+    final ink = theme.colorScheme.onSurface;
+    final quiet = ink.withValues(alpha: dark ? .72 : .78);
+    final dense = !big &&
+        context.select<SettingsViewModel?, bool>(
+            (vm) => vm?.settings.density == 'compact');
+    final preview = NotePreview.of(note);
+    final title = note.title.trim().isEmpty ? 'Untitled' : note.title;
+    final small = theme.textTheme.labelSmall?.copyWith(color: quiet);
     return MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        child: AnimatedContainer(
+        child: AnimatedScale(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : const Duration(milliseconds: 180),
-            transform: Matrix4.translationValues(0, _hover ? -2 : 0, 0)
-              ..scaleByDouble(_pressed ? .985 : 1, _pressed ? .985 : 1, 1, 1),
+                : const Duration(milliseconds: 140),
+            curve: AppMotion.ease,
+            scale: _pressed
+                ? .975
+                : _hover
+                    ? 1.01
+                    : 1,
             child: Material(
-              color: bg,
-              borderRadius: AppRadii.noteAll,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                  onTap: () => widget.onTap(context),
-                  onLongPress: widget.onLongPress,
-                  onHighlightChanged: (v) => setState(() => _pressed = v),
-                  child: Semantics(
-                      button: true,
-                      label:
-                          'Open ${note.title.isEmpty ? 'Untitled' : note.title}',
-                      child: Stack(children: [
-                        Padding(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 14 : 16,
-                                vertical: compact ? 12 : 16),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Padding(
-                                      padding: const EdgeInsets.only(right: 22),
-                                      child: Text(
-                                          [
-                                            note.category,
-                                            if (workspace != null) workspace
-                                          ].join(' · '),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                  color: text.withValues(
-                                                      alpha: theme.brightness ==
-                                                              Brightness.dark
-                                                          ? .72
-                                                          : .78)))),
-                                  const SizedBox(height: 6),
-                                  Padding(
-                                      padding: const EdgeInsets.only(right: 16),
-                                      child: Text(
-                                          note.title.isEmpty
-                                              ? 'Untitled'
-                                              : note.title,
-                                          maxLines: widget.list ? 1 : 3,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: (widget.list
-                                                  ? theme.textTheme.titleSmall
-                                                  : theme.textTheme.titleMedium)
-                                              ?.copyWith(
-                                                  height: 1.25,
-                                                  letterSpacing: -.16,
-                                                  color: text))),
-                                  if (preview.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(preview,
-                                        maxLines: widget.list
-                                            ? 1
-                                            : compact
-                                                ? 2
-                                                : widget.tall
-                                                    ? 5
-                                                    : 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                                color: text.withValues(
-                                                    alpha: .74))),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  Row(children: [
-                                    Expanded(
-                                        child: RelativeTimeText(note.updatedAt,
-                                            maxLines: 1,
+                color: paper,
+                borderRadius: AppRadii.surfaceAll,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                    onTap: () => widget.onTap(context),
+                    onLongPress: widget.onLongPress,
+                    onHighlightChanged: (v) => setState(() => _pressed = v),
+                    child: Semantics(
+                        button: true,
+                        label: 'Open $title',
+                        value: note.isFavorite ? 'Favorite' : null,
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (preview.photo != null &&
+                                  !widget.brief &&
+                                  !dense)
+                                CardPhoto(preview.photo!),
+                              Padding(
+                                  padding: big
+                                      ? const EdgeInsets.fromLTRB(
+                                          20, 18, 20, 16)
+                                      : EdgeInsets.fromLTRB(
+                                          15, dense ? 11 : 14, 15, 12),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(title,
+                                            maxLines: 3,
                                             overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
+                                            style: theme.textTheme.titleMedium
                                                 ?.copyWith(
-                                                    color: text.withValues(
-                                                        alpha:
-                                                            theme.brightness ==
-                                                                    Brightness
-                                                                        .dark
-                                                                ? .72
-                                                                : .78)))),
-                                    if (note.isLive && !widget.still)
-                                      LiveAvatarStack(
-                                          note: note, background: bg)
-                                  ]),
-                                ])),
-                        Positioned(
-                            top: 2,
-                            right: 2,
-                            child: Semantics(
-                                toggled: note.isFavorite,
-                                child: IconButton(
-                                    tooltip: note.isFavorite
-                                        ? 'Remove from favorites'
-                                        : 'Add to favorites',
-                                    onPressed: widget.onFavoritePressed,
-                                    icon: ReferenceIcon('star',
-                                        size: 18,
-                                        filled: note.isFavorite,
-                                        color: note.isFavorite
-                                            ? AppColors.starFor(
-                                                theme.brightness)
-                                            : text.withValues(alpha: .64))))),
-                      ]))),
-            )));
+                                                    fontSize: big ? 25 : 16,
+                                                    height: big ? 1.2 : 1.24,
+                                                    letterSpacing:
+                                                        big ? -.6 : -.16,
+                                                    color: ink)),
+                                        if (!widget.brief)
+                                          ..._body(theme, preview, ink, dense),
+                                        SizedBox(height: dense ? 8 : 10),
+                                        _foot(theme, small, paper),
+                                      ])),
+                            ]))))));
   }
+
+  List<Widget> _body(
+      ThemeData theme, NotePreview preview, Color ink, bool dense) {
+    final big = widget.big;
+    final style = theme.textTheme.bodyMedium?.copyWith(
+        fontSize: big ? 15 : 13.5,
+        height: 1.46,
+        color: ink.withValues(alpha: .8));
+    if (preview.todos.isNotEmpty && !big) {
+      return [
+        const SizedBox(height: 8),
+        for (final todo in preview.todos.take(dense ? 1 : 3))
+          Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(children: [
+                Container(
+                    width: 13,
+                    height: 13,
+                    decoration: BoxDecoration(
+                        color: todo.done ? ink.withValues(alpha: .7) : null,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                            width: 1.6, color: ink.withValues(alpha: .62)))),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(todo.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: !todo.done
+                            ? style
+                            : style?.copyWith(
+                                color: ink.withValues(alpha: .76),
+                                decoration: TextDecoration.lineThrough))),
+              ])),
+      ];
+    }
+    return [
+      if (preview.voice && !dense)
+        Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: _Wave(ink.withValues(alpha: .72))),
+      if (preview.text.isNotEmpty && (!preview.voice || big))
+        Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(preview.text,
+                maxLines: dense
+                    ? 2
+                    : big
+                        ? 3
+                        : preview.photo == null
+                            ? 5
+                            : 2,
+                overflow: TextOverflow.ellipsis,
+                style: style)),
+    ];
+  }
+
+  Widget _foot(ThemeData theme, TextStyle? small, Color paper) {
+    final note = widget.note;
+    // People and a category do not fit beside each other on a narrow card.
+    final named = !widget.big &&
+        !widget.brief &&
+        !note.isLive &&
+        note.category.isNotEmpty;
+    return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 20),
+        child: Row(children: [
+          Expanded(
+              child: RelativeTimeText(note.updatedAt,
+                  short: !widget.big,
+                  format: named ? (time) => '${note.category} · $time' : null,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: small)),
+          if (note.isLive && !widget.still)
+            LiveAvatarStack(note: note, background: paper),
+          if (note.isFavorite) ...[
+            const SizedBox(width: 6),
+            ReferenceIcon('star',
+                size: 14,
+                filled: true,
+                color: AppColors.starFor(theme.brightness)),
+          ],
+        ]));
+  }
+}
+
+/// A voice memo at a glance. The bars are the same for every memo.
+class _Wave extends StatelessWidget {
+  const _Wave(this.ink);
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+      child: CustomPaint(
+          size: const Size(double.infinity, 30), painter: _WavePainter(ink)));
+}
+
+class _WavePainter extends CustomPainter {
+  const _WavePainter(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = ink
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i * 5 < size.width - 2; i++) {
+      final half = (6 + (sin(i * 1.7) * 16 + sin(i * .6) * 7).abs()) / 2 - 1;
+      final x = i * 5 + 1.25;
+      canvas.drawLine(Offset(x, size.height / 2 - half),
+          Offset(x, size.height / 2 + half), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter old) => old.ink != ink;
 }
 
 /// A note as one line of a list: its colour, title and when it was edited.
@@ -199,30 +254,43 @@ class NoteRow extends StatelessWidget {
   final NoteModel note;
   final VoidCallback? onTap;
 
-  /// Shown before the time, such as who wrote it.
+  /// Shown below the title, such as who wrote it.
   final String? detail;
 
   @override
   Widget build(BuildContext context) => NotedRow(
       title: note.title.trim().isEmpty ? 'Untitled' : note.title,
-      subtitle: [
-        if (detail != null && detail!.isNotEmpty) detail!,
-        relativeTime(note.updatedAt),
-      ].join(' · '),
-      leading: Builder(builder: (context) {
-        final ink = Theme.of(context).colorScheme.onSurface;
-        return DecoratedBox(
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                // The light paper colour in both themes: the dark one is made
-                // for large areas and disappears at this size.
-                color: AppColors.noteColor(Brightness.light, note.color),
-                border: Border.all(color: ink.withValues(alpha: .25))),
-            child: const SizedBox.square(dimension: 12));
-      }),
-      trailing: note.isLive ? LiveAvatarStack(note: note, size: 24) : null,
-      chevron: false,
+      subtitle: detail,
+      leading: NoteDot(note.color),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (note.isLive) ...[
+          LiveAvatarStack(note: note, size: 22),
+          const SizedBox(width: 8),
+        ],
+        RelativeTimeText(note.updatedAt,
+            short: true,
+            style:
+                Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 13)),
+      ]),
       onTap: onTap);
+}
+
+/// A note's colour in front of its name.
+class NoteDot extends StatelessWidget {
+  const NoteDot(this.color, {super.key, this.inset = 11});
+  final String color;
+
+  /// The space that centres it where other rows have a picture.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: AppColors.noteDot(color),
+              borderRadius: BorderRadius.circular(3)),
+          child: const SizedBox.square(dimension: 10)));
 }
 
 /// The library as a two-column masonry or a list. It is a sliver, so only the
@@ -232,12 +300,10 @@ class SliverNotesMasonry extends StatelessWidget {
       {super.key,
       required this.notes,
       required this.onOpen,
-      required this.onFavorite,
       this.onLongPress,
       this.list = false});
   final List<NoteModel> notes;
   final void Function(NoteModel note, BuildContext card) onOpen;
-  final ValueChanged<NoteModel> onFavorite;
   final ValueChanged<NoteModel>? onLongPress;
   final bool list;
 
@@ -258,12 +324,9 @@ class SliverNotesMasonry extends StatelessWidget {
           padding: EdgeInsets.only(bottom: gap),
           child: NoteCard(
               note: note,
-              tall: (i ~/ 2 + i % 2).isEven,
-              list: list,
               onTap: (card) => onOpen(note, card),
               onLongPress:
-                  onLongPress == null ? null : () => onLongPress!(note),
-              onFavoritePressed: () => onFavorite(note)),
+                  onLongPress == null ? null : () => onLongPress!(note)),
         );
       },
     );
@@ -439,4 +502,34 @@ class _MemberAvatarState extends State<_MemberAvatar> {
                                     color: widget.background, width: 2))))
                 ])));
       });
+}
+
+/// A few notes as cards in two columns, for a page that is not a library.
+class NoteCards extends StatelessWidget {
+  const NoteCards(this.notes,
+      {super.key, required this.onOpen, this.brief = false});
+  final List<NoteModel> notes;
+  final void Function(NoteModel note, BuildContext card) onOpen;
+  final bool brief;
+
+  @override
+  Widget build(BuildContext context) =>
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var column = 0; column < 2; column++) ...[
+          if (column == 1) const SizedBox(width: 11),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                for (var i = column; i < notes.length; i += 2)
+                  Padding(
+                      key: ValueKey(notes[i].noteId),
+                      padding: const EdgeInsets.only(bottom: 11),
+                      child: NoteCard(
+                          note: notes[i],
+                          brief: brief,
+                          onTap: (card) => onOpen(notes[i], card))),
+              ])),
+        ],
+      ]);
 }

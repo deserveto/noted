@@ -266,10 +266,12 @@ void main() {
 
     expect(openedConnections, isTrue);
     expect(connections.refreshCalls, 1);
-    expect(find.text('Requests'), findsOneWidget);
-    expect(find.text('Alex'), findsOneWidget);
+    expect(find.textContaining('wants to connect'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
-    expect(find.byTooltip('Decline Alex'), findsOneWidget);
+    // The row says who it is and lets the person decline.
+    await tester.tap(find.text('Alex wants to connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decline'), findsOneWidget);
   });
 
   testWidgets(
@@ -323,13 +325,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(connections.refreshCalls, 0);
-    expect(find.text('Requests'), findsNothing);
+    expect(find.textContaining('wants to connect'), findsNothing);
 
     active.value = true;
     await tester.pumpAndSettle();
 
     expect(connections.refreshCalls, 1);
-    expect(find.text('Requests'), findsOneWidget);
+    expect(find.textContaining('wants to connect'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
   });
 

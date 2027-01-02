@@ -62,7 +62,8 @@ void main() {
                 authenticate: () => unlock.future,
                 child: child!),
             home: const Scaffold(body: Text('Shell')))));
-    await tester.pumpAndSettle();
+    // The unlock button shows progress until the phone answers.
+    await tester.pump(const Duration(seconds: 1));
     expect(repo.checks, 0);
     expect(find.text('Your notes are locked'), findsOneWidget);
     unlock.complete(true);

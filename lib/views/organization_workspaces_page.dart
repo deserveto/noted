@@ -331,6 +331,8 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         final items = snapshot.data?.organizations;
         return NotedPage(
             title: items?.firstOrNull?.name ?? 'Organization',
+            titleInBody:
+                _sameAccount && !snapshot.hasError && items?.isNotEmpty == true,
             body: _body(snapshot));
       });
 
@@ -361,7 +363,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+                AppSpacing.gutter, 0, AppSpacing.gutter, 40),
             children: items.isEmpty
                 ? const [
                     NotedStatus.empty('Organization unavailable',
@@ -385,6 +387,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     final channelOf = {for (final room in data.rooms) room.id: room.channelId};
 
     return [
+      NotedTitle(organization.name),
       if (organization.description.isNotEmpty)
         Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -463,9 +466,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                 title: organization.isArchived
                     ? 'Restore organization'
                     : 'Archive organization',
-                subtitle: organization.isArchived
-                    ? null
-                    : 'Pause member access without deleting content',
                 chevron: false,
                 onTap: _busy ? null : () => _archive(organization)),
             if (organization.isArchived)

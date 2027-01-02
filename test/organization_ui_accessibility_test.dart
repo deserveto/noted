@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/models/organization_model.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
@@ -25,6 +26,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
+import 'support/progress.dart';
 
 const _actor = '11111111-1111-4111-8111-111111111111';
 const _orgId = '22222222-2222-4222-8222-222222222222';
@@ -452,7 +454,10 @@ void main() {
         roomLabel: 'North Studio / Design',
       )));
       await tester.pumpAndSettle();
-      await checkScrolled('Maya Chen');
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is NotedAvatar && widget.name == 'Maya Chen'),
+          findsWidgets);
 
       // 8. Task detail
       await tester.pumpWidget(wrap(const OrganizationTaskPage(
@@ -472,7 +477,7 @@ void main() {
       )));
       await tester.pumpAndSettle();
       await checkScrolled('1 overdue');
-      expect(find.text('33.3% complete'), findsOneWidget);
+      expect(tasksDone(33), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // 10. Activity sheet

@@ -99,7 +99,8 @@ class NotedOption<T> {
       this.detail,
       this.selected,
       this.danger = false,
-      this.enabled = true});
+      this.enabled = true,
+      this.gap = false});
 
   final T value;
   final String label;
@@ -108,6 +109,9 @@ class NotedOption<T> {
   /// Set for a choice, where one option is the current one.
   final bool? selected;
   final bool danger, enabled;
+
+  /// Starts a new group in a menu.
+  final bool gap;
 
   NotedOption<T> marked(bool selected) => NotedOption(value, label,
       icon: icon,
@@ -127,14 +131,15 @@ Future<NotedOption<T>?> showNotedOptions<T>(
 }) =>
     showNotedSheet<NotedOption<T>>(context,
         title: title,
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 12),
         builder: (context) => Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (message != null)
                     Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(message,
                             style: Theme.of(context).textTheme.bodyMedium)),
                   for (final option in options)
@@ -165,6 +170,7 @@ class NotedMenuButton<T> extends StatelessWidget {
     required this.onSelected,
     this.icon = 'more',
     this.enabled = true,
+    this.quiet = false,
   });
 
   final String tooltip;
@@ -173,16 +179,22 @@ class NotedMenuButton<T> extends StatelessWidget {
   final String icon;
   final bool enabled;
 
+  /// Smaller and grey, beside something to read.
+  final bool quiet;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return PopupMenuButton<NotedOption<T>>(
         tooltip: tooltip,
         enabled: enabled,
-        icon: ReferenceIcon(icon, size: 20),
+        icon: ReferenceIcon(icon,
+            size: quiet ? 17 : 20,
+            color: quiet ? scheme.onSurfaceVariant : null),
         onSelected: (option) => onSelected(option.value),
         itemBuilder: (_) => [
-              for (final option in options)
+              for (final option in options) ...[
+                if (option.gap) const PopupMenuDivider(),
                 PopupMenuItem(
                     value: option,
                     enabled: option.enabled,
@@ -206,6 +218,7 @@ class NotedMenuButton<T> extends StatelessWidget {
                                 size: 16, color: scheme.primary),
                           ],
                         ]))),
+              ],
             ]);
   }
 }
@@ -223,22 +236,42 @@ Future<bool> notedConfirm(
 }) async =>
     await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-                title: Text(title),
-                content: Text(message),
-                scrollable: true,
-                actions: [
-                  NotedButton(cancelLabel,
-                      kind: NotedButtonKind.quiet,
-                      expand: false,
-                      onPressed: () => Navigator.pop(context, false)),
-                  NotedButton(confirmLabel,
-                      kind: destructive
-                          ? NotedButtonKind.danger
-                          : NotedButtonKind.primary,
-                      expand: false,
-                      onPressed: () => Navigator.pop(context, true)),
-                ])) ??
+        // Near the thumb, and still a dialog: it can also cover a sheet.
+        builder: (context) => Dialog(
+            alignment: Alignment.bottomCenter,
+            insetPadding: const EdgeInsets.all(12),
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                          header: true,
+                          namesRoute: true,
+                          child: Text(title,
+                              style: Theme.of(context).textTheme.titleLarge)),
+                      const SizedBox(height: 8),
+                      Text(message,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant)),
+                      const SizedBox(height: 20),
+                      NotedButton(confirmLabel,
+                          kind: destructive
+                              ? NotedButtonKind.danger
+                              : NotedButtonKind.primary,
+                          onPressed: () => Navigator.pop(context, true)),
+                      const SizedBox(height: 4),
+                      NotedButton(cancelLabel,
+                          kind: NotedButtonKind.quiet,
+                          onPressed: () => Navigator.pop(context, false)),
+                    ])))) ??
     false;
 
 /// A short message at the bottom, with Undo or another action.

@@ -146,7 +146,7 @@ void main() {
 
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Manage workspaces'), findsOneWidget);
@@ -411,7 +411,7 @@ void main() {
     workspaces.emit(_workspaceSnapshot());
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Default'), findsOneWidget);
@@ -426,7 +426,7 @@ void main() {
     expect(find.text('Default note'), findsNothing);
     expect(find.text('1 note'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Filters'));
+    await tester.tap(find.byTooltip(RegExp('^Filters')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('All workspaces'));
     await tester.tap(find.text('All workspaces'));
@@ -509,7 +509,7 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('Workspace assignments could not be loaded.'),
         findsOneWidget);
@@ -543,7 +543,7 @@ void main() {
     expect(vm.workspaceStatus, WorkspaceLibraryStatus.cached);
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Showing saved workspace data'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(TextButton, 'Retry'));
@@ -591,9 +591,9 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         final button = tester
-            .getSize(find.widgetWithText(OutlinedButton, 'Filters'));
+            .getSize(find.byTooltip('Filters'));
         expect(button.height, greaterThanOrEqualTo(44));
-        await tester.tap(find.text('Filters'));
+        await tester.tap(find.byTooltip('Filters'));
         await tester.pumpAndSettle();
         expect(find.text('All workspaces'), findsOneWidget);
         expect(find.text('Manage workspaces'), findsOneWidget);

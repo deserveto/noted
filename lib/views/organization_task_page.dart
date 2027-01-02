@@ -281,6 +281,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
           final data = snapshot.data;
           return NotedPage(
               title: data?.task.title ?? 'Task',
+              titleInBody: data != null,
               actions: [
                 if (data != null && _mayEdit(data))
                   NotedMenuButton<bool>(
@@ -332,8 +333,9 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
         child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+                AppSpacing.gutter, 0, AppSpacing.gutter, 40),
             children: [
+              NotedTitle(task.title),
               if (task.description.isNotEmpty) ...[
                 Text(task.description, style: theme.textTheme.bodyLarge),
                 const SizedBox(height: 16),
@@ -398,8 +400,8 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                     NotedRow(
                         title: item.title,
                         struck: item.completed,
-                        leading: Checkbox(
-                            semanticLabel: item.title,
+                        leading: NotedCheck(
+                            label: item.title,
                             value: item.completed,
                             onChanged: !mayProgress || _busy
                                 ? null

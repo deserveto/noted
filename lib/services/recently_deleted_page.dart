@@ -8,52 +8,10 @@ import '../utils/app_tokens.dart';
 import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/reference_icon.dart';
 
-/// The Recently deleted entry in the Notes header, with a live count.
-class RecentlyDeletedButton extends StatefulWidget {
-  const RecentlyDeletedButton({super.key});
-  @override
-  State<RecentlyDeletedButton> createState() => _RecentlyDeletedButtonState();
-}
-
-class _RecentlyDeletedButtonState extends State<RecentlyDeletedButton> {
-  Stream<int>? _count;
-  String? _uid;
-
-  @override
-  Widget build(BuildContext context) {
-    AuthViewModel? auth;
-    try {
-      auth = Provider.of<AuthViewModel?>(context);
-    } catch (_) {
-      auth = null;
-    }
-    final uid = auth?.user?.uid ?? '';
-    if (_uid != uid) {
-      _uid = uid;
-      _count = uid.isEmpty
-          ? Stream<int>.value(0)
-          : NoteRepository()
-              .watchDeletedNotes(uid)
-              .map((notes) => notes.length);
-    }
-    return StreamBuilder<int>(
-        stream: _count,
-        builder: (context, snapshot) {
-          final count = snapshot.data ?? 0;
-          return IconButton(
-              tooltip: count == 0
-                  ? 'Recently deleted'
-                  : 'Recently deleted, ${count == 1 ? '1 note' : '$count notes'}',
-              onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                      builder: (_) => const RecentlyDeletedPage())),
-              icon: const ReferenceIcon('trash'));
-        });
-  }
-}
+Future<void> openRecentlyDeleted(BuildContext context) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => const RecentlyDeletedPage()));
 
 class RecentlyDeletedPage extends StatefulWidget {
   const RecentlyDeletedPage({super.key, this.repository});
@@ -175,7 +133,8 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.gutter, 0, AppSpacing.gutter, 4),
                     child: Text(
                       'Notes are permanently deleted after 30 days.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -185,7 +144,8 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                   ),
                   if (notes.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.gutter, 8, AppSpacing.gutter, 0),
                       child: Column(children: [
                         NotedSearchField(
                             controller: _search,
@@ -233,7 +193,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                               )
                             : ListView.separated(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 4, vertical: 8),
+                                    horizontal: AppSpacing.gutter, vertical: 8),
                                 itemCount: filtered.length,
                                 separatorBuilder: (_, index) =>
                                     const Divider(height: 1),

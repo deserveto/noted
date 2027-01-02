@@ -200,6 +200,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
                             Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: NotedSection(
+                                    boxed: true,
                                     padding:
                                         const EdgeInsets.all(AppSpacing.md),
                                     child: Column(

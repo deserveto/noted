@@ -337,10 +337,7 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                           NotedSection(children: [
                             for (final task in visibleTasks)
                               TaskRow(task,
-                                  details: [
-                                    if (task.assigneeId != null)
-                                      data.names[task.assigneeId!] ?? 'Member'
-                                  ],
+                                  assignee: data.names[task.assigneeId],
                                   leaves: _status != null &&
                                       _status !=
                                           OrganizationTaskStatus.completed,

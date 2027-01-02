@@ -73,7 +73,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
       _stream ??=
           context.read<NoteViewModel>().watchSharedPreview(widget.noteId);
     }
-    return NotedPage(title: 'Preview', body: _buildBody(uid));
+    return NotedPage(title: 'Preview', smallTitle: true, body: _buildBody(uid));
   }
 
   Widget _buildBody(String? uid) {
@@ -206,13 +206,14 @@ class _SharedDocumentState extends State<_SharedDocument> {
         else
           quill.QuillEditor.basic(
               controller: controller,
-              config: const quill.QuillEditorConfig(
+              config: quill.QuillEditorConfig(
                 customStyleBuilder: noteTextStyle,
+                customStyles: noteBlockStyles(context, 16),
                 scrollable: false,
                 showCursor: false,
                 enableInteractiveSelection: false,
-                embedBuilders: [RichNoteEmbed()],
-                unknownEmbedBuilder: RichNoteEmbed(),
+                embedBuilders: const [RichNoteEmbed()],
+                unknownEmbedBuilder: const RichNoteEmbed(),
               )),
         for (final attachment in note.attachments)
           if (!inline

@@ -71,7 +71,7 @@ class PhotoFrame extends StatelessWidget {
 }
 
 /// Decodes at the size a phone shows instead of the camera's full size.
-int _decodeWidth(BuildContext context) =>
+int photoDecodeWidth(BuildContext context) =>
     (min(MediaQuery.sizeOf(context).width, AppSpacing.maxContentWidth) *
             MediaQuery.devicePixelRatioOf(context))
         .ceil();
@@ -88,13 +88,79 @@ class LocalPhoto extends StatelessWidget {
         bytes,
         fit: BoxFit.cover,
         gaplessPlayback: true,
-        cacheWidth: _decodeWidth(context),
+        cacheWidth: photoDecodeWidth(context),
         excludeFromSemantics: true,
         errorBuilder: (context, _, __) =>
             orElse?.call(context) ??
             ColoredBox(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest),
       );
+}
+
+/// The photo at the top of a card: always 8:5, decoded at the card's size.
+class CardPhoto extends StatefulWidget {
+  const CardPhoto(this.reference, {super.key});
+  final String reference;
+
+  @override
+  State<CardPhoto> createState() => _CardPhotoState();
+}
+
+class _CardPhotoState extends State<CardPhoto> {
+  late String? _url = MediaUrlResolver.peekResolved(widget.reference);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_url == null) _resolve();
+  }
+
+  @override
+  void didUpdateWidget(CardPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.reference == widget.reference) return;
+    _url = MediaUrlResolver.peekResolved(widget.reference);
+    if (_url == null) _resolve();
+  }
+
+  Future<void> _resolve() async {
+    final reference = widget.reference;
+    final url = await MediaUrlResolver.resolve(reference);
+    if (mounted && reference == widget.reference && url != null) {
+      setState(() => _url = url);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url;
+    final empty = ColoredBox(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .07));
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AspectRatio(
+        aspectRatio: 8 / 5,
+        child: url == null || url.isEmpty
+            ? empty
+            : LayoutBuilder(
+                builder: (context, constraints) => Image(
+                    image: ResizeImage(NetworkImage(url),
+                        width: (constraints.maxWidth *
+                                MediaQuery.devicePixelRatioOf(context))
+                            .ceil()),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, __, ___) => empty,
+                    frameBuilder: (_, child, frame, ready) => ready || still
+                        ? child
+                        : Stack(fit: StackFit.expand, children: [
+                            empty,
+                            AnimatedOpacity(
+                                opacity: frame == null ? 0 : 1,
+                                duration: const Duration(milliseconds: 200),
+                                child: child),
+                          ]))));
+  }
 }
 
 /// A stored photo. Fades in over its reserved space.
@@ -188,7 +254,7 @@ class _NetworkPhotoState extends State<NetworkPhoto> {
     }
     _failed = false;
     final provider = _provider = ResizeImage.resizeIfNeeded(
-        _decodeWidth(context), null, NetworkImage(url));
+        photoDecodeWidth(context), null, NetworkImage(url));
     if (_size == null) {
       _stream = provider.resolve(createLocalImageConfiguration(context))
         ..addListener(_listener);

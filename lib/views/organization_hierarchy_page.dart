@@ -211,7 +211,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     if (mounted) setState(_refresh);
   }
 
+  /// Opening reads from the server first, so a second quick tap would open a
+  /// second page.
+  bool _opening = false;
+
   Future<void> _openNote(NoteModel note, String roomLabel) async {
+    if (_opening) return;
+    _opening = true;
     try {
       await openRoomNote(
         context,
@@ -222,6 +228,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       );
     } catch (_) {
       if (mounted) notedToast(context, 'This room note is unavailable.');
+    } finally {
+      _opening = false;
     }
   }
 
@@ -237,6 +245,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       );
 
   Future<void> _newTask(ScopeRole role) async {
+    if (_opening) return;
+    _opening = true;
     try {
       await editOrganizationTask(context,
           repository: _tasks,
@@ -247,10 +257,14 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         notedToast(context,
             'Couldn’t create the task. Check your access and try again.');
       }
+    } finally {
+      _opening = false;
     }
   }
 
   Future<void> _newNote(String roomLabel) async {
+    if (_opening) return;
+    _opening = true;
     try {
       await createRoomNote(context,
           roomId: _roomId!,
@@ -261,6 +275,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         notedToast(
             context, 'Couldn’t start a note. Check your access and try again.');
       }
+    } finally {
+      _opening = false;
     }
   }
 
@@ -535,6 +551,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                             _changeArchive(scope, ScopeAction.delete),
                         }),
             ],
+            titleInBody:
+                _sameAccount && !snapshot.hasError && data?.available == true,
             body: StreamBuilder<AuthState>(
               stream: _repo.authChanges,
               builder: (context, _) => !_sameAccount
@@ -638,8 +656,9 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+            AppSpacing.gutter, 0, AppSpacing.gutter, 40),
         children: [
+          NotedTitle(_isRoot ? 'Channels' : scope?.name ?? 'Room'),
           if (_isRoot)
             Text('Channels group rooms. Names show once there are two.',
                 style: Theme.of(context).textTheme.bodySmall)
@@ -671,10 +690,12 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   ),
               ],
               load: () => _tasks.roomProgress(_channelId!, _roomId!),
+              title: null,
               emptyMessage: 'No active tasks in this room yet.',
             ),
             OrgRoomOverview(
               roomId: _roomId!,
+              organizationId: _organizationId,
               tasks: _tasks,
               notes: _notes,
               onOpenTask: _openTask,

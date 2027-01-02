@@ -8,7 +8,7 @@ import '../repositories/note_repository.dart';
 import '../services/collaboration_service.dart';
 import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
-import '../views/connections_page.dart';
+import 'invite_by_email.dart';
 import 'reference_icon.dart';
 import 'noted_ui.dart';
 
@@ -31,7 +31,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
   late bool _live;
   late Map<String, String> _roles;
   final _copies = <String>{};
-  bool _busy = false, _copied = false;
+  bool _busy = false, _copied = false, _inviting = false;
   String? _error;
   @override
   void initState() {
@@ -88,14 +88,6 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
     }
   }
 
-  void _openTeams(BuildContext context) {
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(MaterialPageRoute<void>(
-        builder: (_) =>
-            Scaffold(appBar: AppBar(), body: const ConnectionsPage())));
-  }
-
   @override
   Widget build(BuildContext context) {
     final connections = context.watch<ConnectionViewModel>();
@@ -123,17 +115,15 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
                 style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 4),
           if (accepted.isEmpty)
-            Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                          'Add and accept a connection before sharing notes.'),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                          onPressed: () => _openTeams(context),
-                          child: const Text('Go to Teams')),
+                      Text(
+                          'Invite someone first. You can share once they accept.'),
+                      SizedBox(height: 16),
+                      InviteByEmail(),
                     ])),
           for (final c in accepted)
             Builder(builder: (_) {
@@ -244,10 +234,15 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
             Text('Only people with access can open this link.',
                 style: Theme.of(context).textTheme.bodySmall),
             if (accepted.isNotEmpty)
-              TextButton(
-                  onPressed: _busy ? null : () => _openTeams(context),
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  child: const Text('Invite a connection')),
+              if (_inviting)
+                const Padding(
+                    padding: EdgeInsets.only(top: 16), child: InviteByEmail())
+              else
+                TextButton(
+                    onPressed:
+                        _busy ? null : () => setState(() => _inviting = true),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Invite someone new')),
           ],
           if (_live && widget.note.isLive)
             Center(

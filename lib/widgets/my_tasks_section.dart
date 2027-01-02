@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/organization_task.dart';
@@ -11,10 +10,22 @@ import '../utils/error_messages.dart';
 import '../views/organization_task_page.dart';
 import 'finishable_row.dart';
 import 'noted_ui.dart';
+import 'organization_ui.dart';
 
-/// The person's open tasks across every organization, on Home and Teams.
+/// The person's open tasks across every organization. On Home they come first
+/// among everything that waits for them ([others]).
 class MyTasksSection extends StatefulWidget {
-  const MyTasksSection({super.key, this.onSeeAll, this.limit});
+  const MyTasksSection(
+      {super.key,
+      this.title = 'My tasks',
+      this.onSeeAll,
+      this.limit,
+      this.others = const []});
+
+  final String title;
+
+  /// Rows below the tasks, such as a request to connect.
+  final List<Widget> others;
 
   /// Opens the full list. Needed only with a [limit].
   final VoidCallback? onSeeAll;
@@ -96,41 +107,27 @@ class _MyTasksSectionState extends State<MyTasksSection>
     });
   }
 
-  String _due(MyTask task) {
-    final due = task.dueOn;
-    if (due == null) return '';
-    final days = DateUtils.dateOnly(due)
-        .difference(DateUtils.dateOnly(DateTime.now()))
-        .inDays;
-    if (days < 0) return 'Overdue';
-    if (days == 0) return 'Today';
-    if (days == 1) return 'Tomorrow';
-    return DateFormat.MMMd().format(due);
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_failed) {
-      return Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: NotedStatus.error('Couldn’t load your tasks.',
-              onRetry: _refresh));
+    if (!_failed && _tasks.isEmpty && widget.others.isEmpty) {
+      return const SizedBox.shrink();
     }
-    if (_tasks.isEmpty) return const SizedBox.shrink();
     final limit = widget.limit ?? _tasks.length;
     return NotedSection(
-        title: 'My tasks',
+        title: widget.title,
         action:
             _tasks.length > limit && widget.onSeeAll != null ? 'See all' : null,
         onAction: widget.onSeeAll,
         children: [
+          if (_failed)
+            NotedStatus.error('Couldn’t load your tasks.', onRetry: _refresh),
           for (final task in _tasks.take(limit))
             FinishableRow(
                 key: ValueKey(task.id),
                 title: task.title,
-                subtitle: [task.roomName, _due(task)]
-                    .where((part) => part.isNotEmpty)
-                    .join(' · '),
+                // Home names only what to do. Teams also says where.
+                subtitle: widget.limit == null ? task.roomName : null,
+                due: task.dueOn == null ? null : dueShort(task.dueOn!),
                 overdue: task.isOverdue,
                 completed: false,
                 leaves: true,
@@ -148,6 +145,7 @@ class _MyTasksSectionState extends State<MyTasksSection>
                             taskId: task.id,
                             roomId: task.roomId,
                             organizationId: task.organizationId)))),
+          ...widget.others,
         ]);
   }
 }

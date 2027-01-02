@@ -286,7 +286,10 @@ class AuthGate extends StatelessWidget {
     if (auth.isInitializing) {
       return const Scaffold(body: NotedStatus.loading('Opening Noted'));
     }
-    if (auth.isAuthenticated) return const MainShell();
+    if (auth.isAuthenticated) {
+      // A new person starts with empty screens, also right after another one.
+      return MainShell(key: ValueKey(auth.user?.uid));
+    }
     return const WelcomePage();
   }
 }

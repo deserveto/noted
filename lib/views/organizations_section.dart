@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/organization_model.dart';
+import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
+import '../repositories/organization_task_repository.dart';
 import '../utils/error_messages.dart';
 import '../utils/organization_links.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
+import '../widgets/pen_line.dart';
 import 'organization_hierarchy_page.dart';
 import 'organization_invitation_page.dart';
 import 'organization_workspaces_page.dart';
@@ -37,6 +40,9 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
   bool _failed = false, _busy = false, _showArchived = false;
   int _load = 0;
 
+  /// How far each organization is. Arrives after the list and never blocks it.
+  Map<String, OrganizationTaskOverview> _progress = const {};
+
   /// Whose list this is. The repository always answers for the current session,
   /// so a change of account shows only against a copy.
   late String? _uid = _repository.userId;
@@ -53,6 +59,7 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
       setState(() {
         _uid = now;
         _items = null;
+        _progress = const {};
         _failed = false;
         _showArchived = false;
       });
@@ -96,6 +103,28 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
       _failed = items == null;
       if (items != null) _items = items;
     });
+    if (items != null) await _loadProgress(items, load);
+  }
+
+  Future<void> _loadProgress(List<Organization> items, int load) async {
+    final tasks = OrganizationTaskRepository();
+    final found = await Future.wait([
+      // The first few are what fits on the screen.
+      for (final item in items.where((item) => !item.isArchived).take(4))
+        () async {
+          try {
+            final overview = await tasks.overview(item.id);
+            return overview == null || overview.progress.total == 0
+                ? null
+                : MapEntry(item.id, overview);
+          } catch (_) {
+            return null; // The row works without it.
+          }
+        }(),
+    ]);
+    if (mounted && load == _load) {
+      setState(() => _progress = Map.fromEntries(found.nonNulls));
+    }
   }
 
   Future<void> _push(Widget page, String? name) async {
@@ -107,6 +136,17 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
   Future<void> _open(String id) => _push(
       OrganizationWorkspacesPage(repository: _repository, organizationId: id),
       orgOrganizationRouteName(id));
+
+  Future<void> _add() async {
+    final picked = await showNotedOptions<bool>(context,
+        title: 'Organizations',
+        options: const [
+          NotedOption(true, 'Create an organization', icon: 'plus'),
+          NotedOption(false, 'Enter invitation code', icon: 'mail'),
+        ]);
+    if (picked == null || !mounted) return;
+    await (picked.value ? _create() : _join());
+  }
 
   Future<void> _create() async {
     final profile = await askOrganizationProfile(context);
@@ -144,12 +184,8 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
     final items = _items;
     final active = items?.where((item) => !item.isArchived).toList();
     final archived = items?.where((item) => item.isArchived).toList();
-    Widget row(Organization item) => NotedRow(
-        leading: NotedAvatar(name: item.name, uid: item.id, size: 38),
-        title: item.name,
-        subtitle: item.description,
-        subtitleLines: 1,
-        onTap: () => _open(item.id));
+    Widget row(Organization item) =>
+        _OrganizationRow(item, _progress[item.id], onTap: () => _open(item.id));
     // The organization itself is one tap away already; a room is three.
     final recent = OrgRecentContext.forUser(_uid);
     final resume = recent != null &&
@@ -170,12 +206,11 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
                     ? orgRoomRouteName(recent.roomId!)
                     : orgChannelRouteName(recent.channelId!)))
         : null;
-    final link = TextButton.styleFrom(padding: EdgeInsets.zero);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NotedSection(
           title: 'Organizations',
-          action: 'New',
-          onAction: _busy ? null : _create,
+          action: 'Add',
+          onAction: _busy ? null : _add,
           children: [
             for (final item in active ?? const <Organization>[]) row(item),
             if (resume != null) resume,
@@ -188,20 +223,86 @@ class _OrganizationsSectionState extends State<OrganizationsSection>
       else if (active!.isEmpty)
         Text('Create one for your team, or join with a code.',
             style: Theme.of(context).textTheme.bodySmall),
-      Wrap(spacing: 24, children: [
-        TextButton(
-            style: link,
-            onPressed: _join,
-            child: const Text('Enter invitation code')),
-        if (archived != null && archived.isNotEmpty)
-          TextButton(
-              style: link,
-              onPressed: () => setState(() => _showArchived = !_showArchived),
-              child: Text(_showArchived ? 'Hide archived' : 'Show archived')),
-      ]),
+      if (archived != null && archived.isNotEmpty)
+        Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => setState(() => _showArchived = !_showArchived),
+                child:
+                    Text(_showArchived ? 'Hide archived' : 'Show archived'))),
       if (_showArchived && archived != null && archived.isNotEmpty)
         NotedSection(children: [for (final item in archived) row(item)]),
     ]);
+  }
+}
+
+/// An organization with its initials, and how far its tasks are.
+class _OrganizationRow extends StatelessWidget {
+  const _OrganizationRow(this.item, this.progress, {required this.onTap});
+  final Organization item;
+  final OrganizationTaskOverview? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final data = progress;
+    final words = item.name.trim().split(RegExp(r'\s+'));
+    final initials =
+        words.take(2).map((word) => word.characters.take(1)).join();
+    return Semantics(
+        button: true,
+        child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 72),
+                child: Row(children: [
+                  ExcludeSemantics(
+                      child: Container(
+                          width: 42,
+                          height: 42,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: data == null
+                                  ? scheme.onSurface.withValues(alpha: .08)
+                                  : scheme.onSurface,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Text(initials.toUpperCase(),
+                              textScaler: TextScaler.noScaling,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 14,
+                                  color: data == null
+                                      ? null
+                                      : theme.scaffoldBackgroundColor)))),
+                  const SizedBox(width: 14),
+                  Expanded(
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(item.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium),
+                        if (data != null)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: PenLine(
+                                  value: data.progress.completionPercent / 100,
+                                  semanticsLabel: 'Tasks done')),
+                      ])),
+                  if (data != null && data.overdue > 0) ...[
+                    const SizedBox(width: 14),
+                    Text('${data.overdue} late',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.error)),
+                  ],
+                ]))));
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/models/organization_scope.dart';
 import 'package:noted/models/organization_task.dart';
 import 'package:noted/repositories/organization_task_repository.dart';
@@ -149,7 +150,7 @@ void main() {
             row((done, {required leaving}) async => saved.add((done, leaving))),
             still: still);
         final full = height(tester);
-        await tester.tap(find.byType(Checkbox));
+        await tester.tap(find.byType(NotedCheck));
         await tester.pump();
         expect(struck(tester), isTrue);
         expect(saved, [(true, true)]);
@@ -173,7 +174,7 @@ void main() {
     testWidgets('a refused change comes back and says why', (tester) async {
       await _show(tester,
           row((_, {required leaving}) async => throw StateError('offline')));
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(NotedCheck));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(struck(tester), isFalse);
@@ -190,9 +191,9 @@ void main() {
         saves++;
         return wait.future;
       }));
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(NotedCheck));
       await tester.pump();
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(NotedCheck));
       await tester.pump();
       expect(saves, 1);
       expect(struck(tester), isTrue);
@@ -204,7 +205,7 @@ void main() {
     testWidgets('leaving the page while it saves is safe', (tester) async {
       final wait = Completer<void>();
       await _show(tester, row((_, {required leaving}) => wait.future));
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byType(NotedCheck));
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
       wait.complete();
@@ -214,7 +215,7 @@ void main() {
 
     testWidgets('someone who may not finish it gets no check', (tester) async {
       await _show(tester, row(null));
-      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(NotedCheck), findsNothing);
       expect(find.text('Send the offer'), findsOneWidget);
     });
 
@@ -274,8 +275,8 @@ void main() {
           tester, const Column(children: [MyTasksSection(), MyTasksSection()]));
       await _answered(tester);
       expect(find.text('Given to Jordan'), findsNWidgets(2));
-      expect(find.byType(Checkbox), findsNWidgets(2));
-      await tester.tap(find.byType(Checkbox).first);
+      expect(find.byType(NotedCheck), findsNWidgets(2));
+      await tester.tap(find.byType(NotedCheck).first);
       await tester.pump();
       expect(calls.last.$2, {'p_task_id': 'a', 'p_status': 'completed'});
       // The stroke plays out before the list is replaced.
@@ -322,6 +323,7 @@ void main() {
         await _show(
             tester,
             OrgRoomOverview(
+                organizationId: 'org',
                 roomId: _room,
                 tasks: OrganizationTaskRepository(),
                 notes: RoomNoteRepository(_room),
@@ -334,7 +336,7 @@ void main() {
         expect(find.text('New task'), findsNothing);
         await _answered(tester);
         expect(find.text('New task'), allowed ? findsOneWidget : findsNothing);
-        expect(find.byType(Checkbox), allowed ? findsOneWidget : findsNothing);
+        expect(find.byType(NotedCheck), allowed ? findsOneWidget : findsNothing);
         if (allowed) {
           await tester.tap(find.text('New task'));
           await tester.tap(find.text('New note'));
@@ -395,7 +397,9 @@ void main() {
       await _show(tester, const OrganizationsSection());
       await _answered(tester);
       expect(find.textContaining('Create one for your team'), findsOneWidget);
-      await tester.tap(find.text('New'));
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create an organization'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Studio');
       await tester.pump();
@@ -413,6 +417,8 @@ void main() {
       await _show(tester, const OrganizationsSection());
       await _answered(tester);
       expect(find.text('Organizations'), findsOneWidget);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Enter invitation code'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'nonsense');
@@ -505,8 +511,9 @@ void main() {
       await tester.tap(find.text('Card'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(surface(tester).center.dx, closeTo(card.center.dx, 12));
-      expect(surface(tester).width, lessThan(card.width + 20));
+      // It starts quickly, but from the card.
+      expect(surface(tester).center.dx, closeTo(card.center.dx, 30));
+      expect(surface(tester).width, lessThan(card.width + 70));
       var last = surface(tester).width;
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 40));

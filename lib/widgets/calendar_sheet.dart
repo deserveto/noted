@@ -192,34 +192,54 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                         style: TextButton.styleFrom(
                                             padding: EdgeInsets.zero,
                                             minimumSize: const Size(44, 48),
-                                            textStyle: theme.textTheme.bodyLarge
-                                                ?.copyWith(
-                                                    fontWeight: selected || today
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400),
-                                            shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                        AppRadii.iconButton),
-                                                side: today && !selected
-                                                    ? BorderSide(
-                                                        color: theme.colorScheme
-                                                            .primary)
-                                                    : BorderSide.none),
-                                            backgroundColor: selected
-                                                ? theme.colorScheme.onSurface
-                                                : null,
-                                            foregroundColor: selected
-                                                ? theme.scaffoldBackgroundColor
-                                                : today
-                                                    ? theme.colorScheme.primary
-                                                    : theme.colorScheme.onSurface
-                                                        .withValues(
-                                                            alpha: d.month == _month.month
-                                                                ? 1
-                                                                : .79)),
+                                            shape: const CircleBorder()),
                                         onPressed: () => _pick(d),
-                                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text('${d.day}'), const SizedBox(height: 4), ActivityDots(n, selected: selected)])))));
+                                        child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              // As on Home: the number is
+                                              // filled, the dots stay below.
+                                              Container(
+                                                  width: 34,
+                                                  height: 34,
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: selected
+                                                          ? theme.colorScheme
+                                                              .onSurface
+                                                          : null,
+                                                      border: today && !selected
+                                                          ? Border.all(
+                                                              width: 1.5,
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .primary)
+                                                          : null),
+                                                  child: Text('${d.day}',
+                                                      textScaler:
+                                                          MediaQuery.textScalerOf(context)
+                                                              .clamp(
+                                                                  maxScaleFactor:
+                                                                      1.4),
+                                                      style: theme
+                                                          .textTheme.bodyLarge
+                                                          ?.copyWith(
+                                                              height: 1.1,
+                                                              fontWeight:
+                                                                  selected || today
+                                                                      ? FontWeight
+                                                                          .w600
+                                                                      : null,
+                                                              color: selected
+                                                                  ? theme.scaffoldBackgroundColor
+                                                                  : today
+                                                                      ? theme.colorScheme.primary
+                                                                      : theme.colorScheme.onSurface.withValues(alpha: d.month == _month.month ? 1 : .79)))),
+                                              const SizedBox(height: 3),
+                                              ActivityDots(n),
+                                            ])))));
                       })
                   ])
               ])),
@@ -246,6 +266,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
                       createNote(context, date: target);
                     },
                     style: IconButton.styleFrom(
+                        shape: const CircleBorder(),
                         backgroundColor: theme.colorScheme.onSurface,
                         foregroundColor: theme.scaffoldBackgroundColor),
                     icon: const ReferenceIcon('plus', size: 18))
@@ -253,11 +274,15 @@ class _CalendarSheetState extends State<CalendarSheet> {
           if (dayNotes.isEmpty)
             const NotedStatus.empty('No notes')
           else
-            for (final note in dayNotes)
-              NoteRow(note, onTap: () {
-                Navigator.pop(context);
-                openNote(context, note);
-              }),
+            Padding(
+                padding: AppSpacing.page,
+                child: NotedSection(children: [
+                  for (final note in dayNotes)
+                    NoteRow(note, onTap: () {
+                      Navigator.pop(context);
+                      openNote(context, note);
+                    }),
+                ])),
         ])));
   }
 }

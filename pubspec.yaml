@@ -27,6 +27,7 @@ dependencies:
   record: ^6.1.0
   audioplayers: ^6.5.0
   flutter_svg: ^2.2.0
+  path_parsing: ^1.1.0
   flutter_quill: ^11.5.0
   markdown: ^7.3.1
   flutter_quill_delta_from_html: ^1.5.3

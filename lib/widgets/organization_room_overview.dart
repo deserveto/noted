@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/note_model.dart';
 import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
+import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../services/organization_realtime.dart';
@@ -19,6 +20,7 @@ class OrgRoomOverview extends StatefulWidget {
   const OrgRoomOverview({
     super.key,
     required this.roomId,
+    required this.organizationId,
     required this.tasks,
     required this.notes,
     required this.onOpenTask,
@@ -29,7 +31,7 @@ class OrgRoomOverview extends StatefulWidget {
     required this.onNewNote,
   });
 
-  final String roomId;
+  final String roomId, organizationId;
   final OrganizationTaskRepository tasks;
   final RoomNoteRepository notes;
   final ValueChanged<OrganizationTask> onOpenTask;
@@ -52,6 +54,9 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
   bool _wasCovered = false;
   StreamSubscription<bool>? _changes;
   Timer? _later;
+
+  /// Names for the pictures beside the tasks. A row works without them.
+  Map<String, String> _names = const {};
 
   /// Unknown until the server answers. Until then nothing can be changed.
   ScopeRole? _role;
@@ -111,8 +116,26 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
 
   void _refresh() {
     _tasks = widget.tasks.nextUp(widget.roomId)..ignore();
+    unawaited(_loadNames(_tasks));
     _notes = widget.notes.recent()..ignore();
     unawaited(_loadRole());
+  }
+
+  Future<void> _loadNames(Future<List<OrganizationTask>> loading) async {
+    try {
+      final tasks = await loading;
+      if (tasks.every((task) =>
+          task.assigneeId == null || _names.containsKey(task.assigneeId))) {
+        return;
+      }
+      final members =
+          await OrganizationRepository().members(widget.organizationId);
+      if (mounted) {
+        setState(() => _names = {for (final m in members) m.userId: m.name});
+      }
+    } catch (_) {
+      // The pictures then show no initials.
+    }
   }
 
   Future<void> _loadRole() async {
@@ -149,6 +172,7 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             newLabel: 'New task',
             onNew: _mayAdd ? () => widget.onNewTask(_role!) : null,
             itemBuilder: (task) => TaskRow(task,
+                assignee: _names[task.assigneeId],
                 leaves: true,
                 setDone: !task.mayFinish(_role, widget.tasks.userId)
                     ? null
@@ -166,8 +190,8 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             onAll: widget.onAllNotes,
             newLabel: 'New note',
             onNew: _mayAdd ? widget.onNewNote : null,
-            itemBuilder: (note) =>
-                NoteRow(note, onTap: () => widget.onOpenNote(note)),
+            itemsBuilder: (notes) =>
+                NoteCards(notes, onOpen: (note, _) => widget.onOpenNote(note)),
           ),
         ],
       );
@@ -183,7 +207,8 @@ class _Preview<T> extends StatelessWidget {
     required this.onAll,
     required this.newLabel,
     required this.onNew,
-    required this.itemBuilder,
+    this.itemBuilder,
+    this.itemsBuilder,
   });
 
   final String title;
@@ -196,7 +221,10 @@ class _Preview<T> extends StatelessWidget {
 
   /// Null for people who can only read.
   final VoidCallback? onNew;
-  final Widget Function(T item) itemBuilder;
+
+  /// Either one row at a time, or all of them together.
+  final Widget Function(T item)? itemBuilder;
+  final Widget Function(List<T> items)? itemsBuilder;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<T>>(
@@ -224,11 +252,18 @@ class _Preview<T> extends StatelessWidget {
                   child: Text(message,
                       style: Theme.of(context).textTheme.bodySmall),
                 ),
+              if (itemsBuilder != null &&
+                  !snapshot.hasError &&
+                  data != null &&
+                  data.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: itemsBuilder!(data)),
               NotedSection(
                 children: [
-                  if (!snapshot.hasError)
+                  if (itemBuilder != null && !snapshot.hasError)
                     for (final item in data ?? List<T>.empty())
-                      itemBuilder(item),
+                      itemBuilder!(item),
                   NotedRow(title: allLabel, onTap: onAll),
                 ],
               ),

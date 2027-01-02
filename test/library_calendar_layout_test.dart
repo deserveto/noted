@@ -224,7 +224,7 @@ void main() {
         textScaler: const TextScaler.linear(2)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.textContaining('Filters').first);
+    await tester.tap(find.byTooltip(RegExp('^Filters')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favorites'));
     await tester.pumpAndSettle();
@@ -298,14 +298,14 @@ void main() {
               matchesGoldenFile(
                   'goldens/library_390_${dark ? 'dark' : 'light'}.png'));
         }
-        await tester.tap(find.textContaining('Filters').first);
+        await tester.tap(find.byTooltip(RegExp('^Filters')).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Favorites'));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         expect(vm.filteredNotes.length, 1);
-        await tester.tap(find.textContaining('Filters').first);
+        await tester.tap(find.byTooltip(RegExp('^Filters')).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('All').first);
         await tester.pumpAndSettle();

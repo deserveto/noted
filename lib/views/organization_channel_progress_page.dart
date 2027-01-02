@@ -345,10 +345,8 @@ class _OrganizationChannelProgressPageState
                             children: [
                               for (final task in data.data.tasks)
                                 TaskRow(task,
-                                    details: [
-                                      rooms[task.roomId],
-                                      data.members[task.assigneeId],
-                                    ],
+                                    place: rooms[task.roomId],
+                                    assignee: data.members[task.assigneeId],
                                     onTap: () => _open(task)),
                             ],
                           ),

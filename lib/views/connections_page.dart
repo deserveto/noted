@@ -6,14 +6,15 @@ import '../models/connection_model.dart';
 import '../repositories/connection_repository.dart';
 import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
-import '../utils/validators.dart';
 import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
+import '../widgets/invite_by_email.dart';
 import '../widgets/note_card.dart';
 import '../widgets/my_tasks_section.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/activity_sheet.dart';
+import '../widgets/waiting_rows.dart';
 import 'organizations_section.dart';
 
 class ConnectionsPage extends StatefulWidget {
@@ -27,9 +28,6 @@ class ConnectionsPage extends StatefulWidget {
 
 class _ConnectionsPageState extends State<ConnectionsPage>
     with WidgetsBindingObserver {
-  final _email = TextEditingController();
-  bool _sending = false;
-  String? _error;
   bool _wasActive = false;
 
   @override
@@ -70,42 +68,13 @@ class _ConnectionsPageState extends State<ConnectionsPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _email.dispose();
     super.dispose();
   }
 
-  Future<void> _invite() async {
-    final email = _email.text.trim(), error = Validators.email(email);
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      final vm = context.read<ConnectionViewModel>();
-      final ok = await vm.invite(email);
-      if (!ok) {
-        if (mounted) {
-          setState(
-              () => _error = vm.errorMessage ?? 'Couldn’t send invitation.');
-        }
-        return;
-      }
-      if (mounted) {
-        _email.clear();
-        notedToast(context, 'Invitation sent');
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Couldn’t send invitation. Try again.');
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
+  Future<void> _invite() => showNotedSheet<void>(context,
+      title: 'Invite someone',
+      builder: (sheet) => InviteByEmail(
+          autofocus: true, onSent: () => Navigator.maybePop(sheet)));
 
   Future<void> _action(Future<bool> Function() action, String success) async {
     final vm = context.read<ConnectionViewModel>();
@@ -114,6 +83,17 @@ class _ConnectionsPageState extends State<ConnectionsPage>
       notedToast(context,
           ok ? success : vm.errorMessage ?? 'Couldn’t complete that action.');
     }
+  }
+
+  Future<void> _person(ConnectionModel c) async {
+    final uid = context.read<ConnectionViewModel>().user?.uid ?? '';
+    final picked = await showNotedOptions<void>(context,
+        title: c.otherName(uid),
+        message: c.otherEmail(uid),
+        options: const [
+          NotedOption(null, 'Remove connection', icon: 'x', danger: true)
+        ]);
+    if (picked != null && mounted) await _remove(c);
   }
 
   Future<void> _remove(ConnectionModel c) async {
@@ -140,86 +120,43 @@ class _ConnectionsPageState extends State<ConnectionsPage>
           // Already here, so a connection item has nowhere else to go.
           ActivityBell(onConnections: () {}),
         ],
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.gutter, 24, AppSpacing.gutter, 100),
+        padding: EdgeInsets.fromLTRB(AppSpacing.gutter, 24, AppSpacing.gutter,
+            24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          if (vm.incomingRequests.isNotEmpty)
-            Semantics(
-                liveRegion: true,
-                child: NotedSection(title: 'Requests', children: [
-                  for (final c in vm.incomingRequests)
-                    NotedRow(
-                        leading: NotedAvatar(
-                            name: c.otherName(uid),
-                            uid: c.otherUserId(uid),
-                            size: 40),
-                        title: c.otherName(uid),
-                        subtitle: c.otherEmail(uid),
-                        subtitleLines: 1,
-                        trailing:
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(
-                              tooltip: 'Decline ${c.otherName(uid)}',
-                              onPressed: vm.isLoading
-                                  ? null
-                                  : () => _action(() => vm.reject(c),
-                                      'Declined ${c.otherName(uid)}'),
-                              icon: const ReferenceIcon('x', size: 16)),
-                          NotedButton('Accept',
-                              expand: false,
-                              onPressed: vm.isLoading
-                                  ? null
-                                  : () => _action(() => vm.accept(c),
-                                      'You and ${c.otherName(uid)} are now connected')),
-                        ])),
-                ])),
           OrganizationsSection(active: widget.active),
           const MyTasksSection(),
           if (notes.isNotEmpty)
-            NotedSection(title: 'Live notes', children: [
-              for (final note in notes)
-                NoteRow(note, onTap: () => openNote(context, note)),
-            ]),
-          const NotedSection(title: 'People'),
-          NotedField(
-              controller: _email,
-              label: 'Invite by email',
-              error: _error,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.send,
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) {
-                if (!_sending) _invite();
-              }),
-          if (_email.text.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            NotedButton('Invite', busy: _sending, onPressed: _invite),
-          ],
-          const SizedBox(height: 16),
+            NotedSection(
+                title: 'Writing together',
+                child: NoteCards(notes,
+                    brief: true,
+                    onOpen: (note, card) =>
+                        openNote(context, note, card: card))),
+          NotedSection(title: 'People', action: 'Invite', onAction: _invite),
           if (vm.errorMessage != null) ...[
             NotedStatus.error(vm.errorMessage!, onRetry: () => vm.refresh()),
             const SizedBox(height: 12),
           ],
           if (vm.isLoading && vm.connections.isEmpty)
             const NotedStatus.loading('Loading connections')
-          else if (vm.acceptedConnections.isNotEmpty)
-            NotedSection(children: [
-              for (final c in vm.acceptedConnections)
-                NotedRow(
-                    leading: NotedAvatar(
-                        name: c.otherName(uid),
-                        uid: c.otherUserId(uid),
-                        size: 40),
-                    title: c.otherName(uid),
-                    subtitle: c.otherEmail(uid),
-                    subtitleLines: 1,
-                    trailing: NotedMenuButton<void>(
-                        tooltip: 'Manage ${c.otherName(uid)}',
-                        options: const [
-                          NotedOption(null, 'Remove connection', danger: true)
-                        ],
-                        onSelected: (_) => _remove(c))),
-            ]),
+          else if (vm.connections.isEmpty)
+            Text('Invite someone to write notes together.',
+                style: Theme.of(context).textTheme.bodySmall)
+          else
+            Semantics(
+                liveRegion: true,
+                child: NotedSection(children: [
+                  for (final c in vm.incomingRequests) ConnectionRequestRow(c),
+                  for (final c in vm.acceptedConnections)
+                    NotedRow(
+                        leading: NotedAvatar(
+                            name: c.otherName(uid),
+                            uid: c.otherUserId(uid),
+                            size: 32),
+                        title: c.otherName(uid),
+                        chevron: false,
+                        onTap: () => _person(c)),
+                ])),
           if (uid.isNotEmpty) _Sent(uid: uid, onAction: _action),
         ]);
   }
@@ -279,14 +216,21 @@ class _SentState extends State<_Sent> {
           required VoidCallback? onResend,
           required VoidCallback onCancel}) =>
       NotedRow(
+          leading: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: ReferenceIcon('mail', size: 20)),
           title: email,
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            TextButton(onPressed: onResend, child: const Text('Resend')),
-            IconButton(
-                tooltip: cancel,
-                onPressed: onCancel,
-                icon: const ReferenceIcon('x', size: 16)),
-          ]));
+          value: 'Invited',
+          chevron: false,
+          onTap: () async {
+            final picked =
+                await showNotedOptions<bool>(context, title: email, options: [
+              NotedOption(true, 'Send again',
+                  icon: 'refresh', enabled: onResend != null),
+              NotedOption(false, cancel, icon: 'x', danger: true),
+            ]);
+            if (picked != null) (picked.value ? onResend! : onCancel)();
+          });
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +260,12 @@ class _SentState extends State<_Sent> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (rows.isNotEmpty)
-                  NotedSection(title: 'Sent', children: rows),
+                  NotedSection(children: [
+                    // Continues the list of people above it.
+                    if (vm.connections.length > vm.outgoingRequests.length)
+                      const SizedBox.shrink(),
+                    ...rows,
+                  ]),
                 if (snapshot.hasError) ...[
                   const SizedBox(height: 16),
                   const NotedStatus.error('Couldn’t load sent invitations.'),

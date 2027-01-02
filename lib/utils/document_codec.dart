@@ -56,6 +56,13 @@ class DocumentCodec {
     return quill.Document.fromJson(delta.toJson());
   }
 
+  /// A note's content with [value] added below it.
+  static String append(String content, String value) =>
+      encode(quill.Document.fromJson([
+        ...decode(content).toDelta().toJson(),
+        ...fromMarkdown(value).toDelta().toJson(),
+      ]));
+
   static String toPlainText(String value) {
     if (!isRich(value)) return fromMarkdown(value).toPlainText().trimRight();
     final map = jsonDecode(value) as Map<String, dynamic>;
@@ -111,6 +118,11 @@ class DocumentCodec {
           if (size != null && RegExp(r'^\d+(\.\d+)?$').hasMatch('$size')) {
             text =
                 '<span style="font-size:${escape.convert('$size')}px">$text</span>';
+          }
+          final link = Uri.tryParse('${attributes['link'] ?? ''}'.trim());
+          if (link != null &&
+              const ['http', 'https', 'mailto', 'tel'].contains(link.scheme)) {
+            text = '<a href="${attributeEscape.convert('$link')}">$text</a>';
           }
           line.write(text);
         }

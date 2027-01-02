@@ -70,6 +70,43 @@ class AddEditNotePage extends StatefulWidget {
   State<AddEditNotePage> createState() => _AddEditNotePageState();
 }
 
+/// Who else is typing. It keeps one presence connection for as long as the
+/// note is open.
+class _TypingPeople extends StatefulWidget {
+  const _TypingPeople(
+      {super.key,
+      required this.noteId,
+      required this.uid,
+      required this.repository});
+  final String noteId, uid;
+  final NoteRepository repository;
+  @override
+  State<_TypingPeople> createState() => _TypingPeopleState();
+}
+
+class _TypingPeopleState extends State<_TypingPeople> {
+  late final _presence = widget.repository.watchPresence(widget.noteId);
+
+  @override
+  Widget build(BuildContext context) =>
+      StreamBuilder<List<Map<String, dynamic>>>(
+          stream: _presence,
+          builder: (context, snapshot) {
+            final people = (snapshot.data ?? [])
+                .where((p) => p['userId'] != widget.uid)
+                .toList();
+            if (people.isEmpty) return const SizedBox.shrink();
+            final theme = Theme.of(context);
+            return Text(
+                people
+                    .where((p) => p['typing'] == true)
+                    .map((p) => '${p['name']} is typing…')
+                    .join(' · '),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.primary));
+          });
+}
+
 /// What a failed attachment upload needs to retry without re-picking or
 /// re-recording: the bytes are already in memory, only the network call failed.
 /// Photos keep theirs in [PhotoUpload].
@@ -491,8 +528,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         setState(() {
           _note = _note!.copyWith(isFavorite: before.isFavorite);
           _baseNote = _baseNote!.copyWith(isFavorite: before.isFavorite);
-          _error = 'Could not update favorite.';
         });
+        _failed('Could not update favorite.', _toggleFavorite);
       }
     }
   }
@@ -810,11 +847,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   void _changed() {
     if (_loadingText || !mounted || !_editable) return;
     _editVersion++;
-    setState(() {
-      _dirty = true;
-      _recoveredDraft = null;
-      if (_conflict == null) _error = null;
-    });
+    // The text, the word count and Undo update themselves. The rest of the
+    // page changes only with the first key after a save.
+    if (!_dirty ||
+        _recoveredDraft != null ||
+        _error != null ||
+        _note!.attachments.isNotEmpty) {
+      setState(() {
+        _dirty = true;
+        _recoveredDraft = null;
+        if (_conflict == null) _error = null;
+      });
+    }
     if (_isRoom) {
       _roomDraftTimer?.cancel();
       _roomDraftTimer = Timer(
@@ -1002,20 +1046,28 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     FocusManager.instance.primaryFocus?.unfocus();
     final saved = await _save();
     if (!mounted) return;
-    if (_uploading || _photo.value != null) {
+    final waiting = _pendingAttachmentUpload != null;
+    if (_uploading || waiting || _photo.value != null) {
       final photo = _photo.value != null;
       final leave = await notedConfirm(context,
           title: photo
               ? 'Leave without this image?'
-              : 'Leave while this upload is running?',
+              : waiting
+                  ? 'Leave without this attachment?'
+                  : 'Leave while this upload is running?',
           message: photo
               ? 'It is not uploaded yet, so it will not be in the note.'
-              : 'The attachment will not be in the note.',
+              : waiting
+                  ? 'It could not be uploaded, so it will be lost.'
+                  : 'The attachment will not be in the note.',
           confirmLabel: 'Leave',
           destructive: true);
       if (!leave || !mounted) return;
       _dropPhoto();
-      setState(() => _uploading = false);
+      setState(() {
+        _uploading = false;
+        _pendingAttachmentUpload = null;
+      });
     }
     if (!saved) {
       final durable = _conflict == null &&
@@ -1080,70 +1132,58 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         _quillStylesBrightness == brightness) {
       return cached;
     }
-    final scheme = Theme.of(context).colorScheme;
-    // h1/h2 sizes and negative tracking follow h3's existing -0.01 * size
-    // ratio so the editor's block scale stays consistent with itself.
-    final styles = quill.DefaultStyles(
-      h1: quill.DefaultTextBlockStyle(
-          TextStyle(
-              fontFamily: 'DM Sans',
-              fontSize: 28,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -.28,
-              color: scheme.onSurface),
-          const quill.HorizontalSpacing(0, 0),
-          const quill.VerticalSpacing(6, 10),
-          const quill.VerticalSpacing(0, 0),
-          null),
-      h2: quill.DefaultTextBlockStyle(
-          TextStyle(
-              fontFamily: 'DM Sans',
-              fontSize: 23,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -.23,
-              color: scheme.onSurface),
-          const quill.HorizontalSpacing(0, 0),
-          const quill.VerticalSpacing(4, 9),
-          const quill.VerticalSpacing(0, 0),
-          null),
-      h3: quill.DefaultTextBlockStyle(
-          TextStyle(
-              fontFamily: 'DM Sans',
-              fontSize: 19,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -.19,
-              color: scheme.onSurface),
-          const quill.HorizontalSpacing(0, 0),
-          const quill.VerticalSpacing(0, 9),
-          const quill.VerticalSpacing(0, 0),
-          null),
-      quote: quill.DefaultTextBlockStyle(
-          TextStyle(
-              fontFamily: 'DM Sans',
-              fontSize: 17,
-              height: 1.7,
-              color: scheme.onSurfaceVariant),
-          const quill.HorizontalSpacing(14, 0),
-          const quill.VerticalSpacing(0, 9),
-          const quill.VerticalSpacing(0, 0),
-          BoxDecoration(
-              border:
-                  Border(left: BorderSide(color: scheme.primary, width: 3)))),
-      paragraph: quill.DefaultTextBlockStyle(
-          TextStyle(
-              fontFamily: 'DM Sans',
-              fontSize: textSize,
-              height: 1.7,
-              color: scheme.onSurface),
-          const quill.HorizontalSpacing(0, 0),
-          const quill.VerticalSpacing(0, 9),
-          const quill.VerticalSpacing(0, 0),
-          null),
-    );
+    final styles = noteBlockStyles(context, textSize);
     _quillStylesCache = styles;
     _quillStylesTextSize = textSize;
     _quillStylesBrightness = brightness;
     return styles;
+  }
+
+  /// The quiet line below the title: what the note is about and where it is.
+  Widget _about(BuildContext context, NoteModel note, String? workspace,
+      bool countWords) {
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w500,
+        // Grey is made for the page. On tinted paper it is too faint.
+        color: theme.colorScheme.onSurface.withValues(alpha: .74));
+    final link = TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(44, 44),
+        foregroundColor: quiet?.color,
+        disabledForegroundColor: quiet?.color,
+        textStyle: quiet);
+    return Wrap(
+        spacing: 14,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+              label: 'Category',
+              child: TextButton(
+                  style: link,
+                  onPressed: _editable ? _category : null,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    NoteDot(note.color, inset: 0),
+                    const SizedBox(width: 8),
+                    Flexible(
+                        child: Text(note.category,
+                            overflow: TextOverflow.ellipsis)),
+                  ]))),
+          if (workspace != null)
+            TextButton(
+                style: link,
+                onPressed: _moveWorkspace,
+                child: Text(workspace, overflow: TextOverflow.ellipsis)),
+          if (countWords)
+            ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _body,
+                builder: (context, value, _) {
+                  final words = RegExp(r'\S+')
+                      .allMatches(MarkdownFormatter.toPlainText(value.text))
+                      .length;
+                  return Text(pluralize(words, 'word'), style: quiet);
+                }),
+        ]);
   }
 
   Widget _statusTitle(BuildContext context, NoteModel note, bool viewOnly) {
@@ -1305,6 +1345,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         : _workspaceLabel ??
             context.watch<NoteViewModel>().workspaceNameFor(note.noteId);
     final workspace = named == 'Default' ? null : named;
+    final paper = AppColors.paperTint(Theme.of(context).brightness, note.color);
+    // Saving clears other errors. A recording that could not be uploaded is
+    // only here, so its Retry stays until it is sent or given up.
+    final problem = _error ??
+        (_pendingAttachmentUpload == null
+            ? null
+            : 'Could not upload attachment. Your note draft is still here.');
     _rich.readOnly = !_editable;
     return PopScope(
         canPop: _canPop,
@@ -1312,10 +1359,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           if (!popped) _back();
         },
         child: Scaffold(
+          backgroundColor: paper,
           appBar: AppBar(
+            backgroundColor: paper,
             automaticallyImplyLeading: false,
             leading: IconButton(
-                tooltip: _isRoom ? 'Back to room' : 'Back to notes',
+                tooltip: 'Back',
                 onPressed: _back,
                 icon: const ReferenceIcon('back')),
             titleSpacing: 0,
@@ -1353,24 +1402,28 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                   options: [
                     if (!_isRoom) ...[
                       NotedOption('share', 'Share',
-                          enabled: note.isOwner(_uid)),
+                          icon: 'share', enabled: note.isOwner(_uid)),
                       NotedOption(
                           'favorite',
                           note.isFavorite
                               ? 'Remove from favorites'
-                              : 'Add to favorites'),
+                              : 'Add to favorites',
+                          icon: 'star'),
                       NotedOption('workspace', 'Move to workspace',
-                          enabled: note.noteId.isNotEmpty),
-                      const NotedOption('duplicate', 'Duplicate'),
-                      if (_editable) const NotedOption('date', 'Edit date'),
+                          icon: 'layers', enabled: note.noteId.isNotEmpty),
+                      const NotedOption('duplicate', 'Duplicate',
+                          icon: 'cards'),
+                      if (_editable)
+                        const NotedOption('date', 'Edit date', icon: 'cal'),
                     ],
-                    const NotedOption('copy', 'Copy text'),
+                    const NotedOption('copy', 'Copy text', icon: 'copy'),
                     NotedOption(
-                        'focus', _focusMode ? 'Exit focus mode' : 'Focus mode'),
+                        'focus', _focusMode ? 'Exit focus mode' : 'Focus mode',
+                        icon: 'target'),
                     if (room?.canArchive(note) ?? note.isOwner(_uid))
                       NotedOption(
                           'delete', _isRoom ? 'Archive note' : 'Delete note',
-                          danger: true),
+                          icon: 'trash', gap: true, danger: true),
                   ]),
             ],
           ),
@@ -1403,11 +1456,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                             child: NotedStatus.notice(
                                 'View only. Edits are not saved.'),
                           ),
-                        if (_error != null &&
+                        if (problem != null &&
                             (!_isRoom || !_roomPollFailed || _conflict != null))
                           Padding(
                               padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                              child: NotedStatus.notice(_error!,
+                              child: NotedStatus.notice(problem,
                                   danger: true,
                                   actionLabel:
                                       _conflict != null ? 'Review' : 'Retry',
@@ -1421,6 +1474,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         if (_uploading) const LinearProgressIndicator(),
                         Expanded(
                             child: _photoDropArea(SingleChildScrollView(
+                                // The editor scrolls through it to keep the
+                                // line being written above the keyboard.
+                                controller: _richScroll,
                                 padding: const EdgeInsets.fromLTRB(
                                     AppSpacing.gutter,
                                     4,
@@ -1457,55 +1513,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                             ],
                                           ),
                                         ),
-                                      if (!_focusMode)
-                                        SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.center,
-                                                spacing: 8,
-                                                children: [
-                                                  NotedChip(note.category,
-                                                      caret: _editable,
-                                                      leading: CircleAvatar(
-                                                          radius: 5,
-                                                          backgroundColor:
-                                                              _noteColor(
-                                                                  note.color)),
-                                                      onTap: _editable
-                                                          ? _category
-                                                          : null),
-                                                  if (workspace != null)
-                                                    NotedChip(workspace,
-                                                        onTap: _moveWorkspace),
-                                                  if (settings.wordCount)
-                                                    ValueListenableBuilder<
-                                                        TextEditingValue>(
-                                                      valueListenable: _body,
-                                                      builder:
-                                                          (context, value, _) {
-                                                        final words =
-                                                            MarkdownFormatter
-                                                                    .toPlainText(
-                                                                        value
-                                                                            .text)
-                                                                .trim()
-                                                                .split(RegExp(
-                                                                    r'\s+'))
-                                                                .where((w) => w
-                                                                    .isNotEmpty)
-                                                                .length;
-                                                        return Text(
-                                                            '$words words',
-                                                            style: textTheme
-                                                                .bodySmall
-                                                                ?.copyWith(
-                                                                    color: scheme
-                                                                        .onSurfaceVariant));
-                                                      },
-                                                    ),
-                                                ])),
-                                      const SizedBox(height: 10),
                                       Semantics(
                                           label: 'Note title',
                                           textField: true,
@@ -1548,7 +1555,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   filled: false,
                                                   contentPadding:
                                                       EdgeInsets.zero))),
-                                      const SizedBox(height: 20),
+                                      if (!_focusMode)
+                                        _about(context, note, workspace,
+                                            settings.wordCount),
+                                      const SizedBox(height: 10),
                                       if (_documentError != null)
                                         Text(_documentError!,
                                             style:
@@ -1680,31 +1690,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       attachment)
                                                   : null),
                                       if (note.isLive)
-                                        StreamBuilder<
-                                                List<Map<String, dynamic>>>(
-                                            stream: _repository
-                                                .watchPresence(note.noteId),
-                                            builder: (context, snapshot) {
-                                              final people =
-                                                  (snapshot.data ?? [])
-                                                      .where((p) =>
-                                                          p['userId'] != _uid)
-                                                      .toList();
-                                              if (people.isEmpty) {
-                                                return const SizedBox.shrink();
-                                              }
-                                              return Text(
-                                                  people
-                                                      .where((p) =>
-                                                          p['typing'] == true)
-                                                      .map((p) =>
-                                                          '${p['name']} is typing…')
-                                                      .join(' · '),
-                                                  style: textTheme.bodySmall
-                                                      ?.copyWith(
-                                                          color:
-                                                              scheme.primary));
-                                            }),
+                                        _TypingPeople(
+                                            key: ValueKey(note.noteId),
+                                            noteId: note.noteId,
+                                            uid: _uid,
+                                            repository: _repository),
                                     ])))),
                         if (!_focusMode)
                           Padding(
@@ -1822,10 +1812,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   Widget _tool(String label, String icon, VoidCallback action,
           {bool enabled = true}) =>
-      IconButton(
-          tooltip: label,
-          onPressed: enabled ? action : null,
-          icon: ReferenceIcon(icon, size: 20));
+      // Five of them share the width of the smallest phone.
+      Flexible(
+          child: IconButton(
+              tooltip: label,
+              onPressed: enabled ? action : null,
+              icon: ReferenceIcon(icon, size: 20)));
   Color _noteColor(String key) => AppColors.noteColorFor(
       Theme.of(context).brightness,
       const ['blue', 'pink', 'mint', 'yellow', 'peach', 'lav']
@@ -2061,7 +2053,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
 
   Future<void> _members() => showNotedSheet<void>(context,
       title: 'Collaborators',
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
       builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
             for (final id in {_note!.userId, ..._note!.liveMemberIds})
               FutureBuilder(
@@ -2681,6 +2672,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
   }
 
+  void _failed(String message, Future<void> Function() again) =>
+      notedToast(context, message,
+          actionLabel: 'Retry', onAction: () => unawaited(again()));
+
   Future<void> _menu(String action) async {
     if (action == 'workspace') return _moveWorkspace();
     if (action == 'focus') {
@@ -2691,6 +2686,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       await Clipboard.setData(ClipboardData(
           text:
               '${_title.text}\n\n${MarkdownFormatter.toPlainText(_body.text)}'));
+      if (mounted) notedToast(context, 'Copied');
       return;
     }
     if (action == 'favorite') {
@@ -2712,7 +2708,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           notedToast(context, 'Note duplicated');
         }
       } catch (e) {
-        if (mounted) setState(() => _error = 'Could not duplicate.');
+        if (mounted) _failed('Could not duplicate.', () => _menu(action));
       }
       return;
     }
@@ -2767,8 +2763,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         if (mounted) {
           setState(() {
             _deleting = false;
-            _error = 'Could not delete.';
           });
+          _failed('Could not delete.', () => _menu(action));
         }
       }
     }

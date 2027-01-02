@@ -560,8 +560,8 @@ void main() {
     ]);
     await _show(tester, backend, roomId: _it);
     expect(find.textContaining(
-            RegExp(r'^In Progress · Overdue · .* · Checklist 1/2$')), findsOneWidget);
-    expect(find.text('To Do · Checklist 1/2'), findsOneWidget);
+            'In Progress · 1 of 2 steps'), findsOneWidget);
+    expect(find.text('1 of 2 steps'), findsOneWidget);
     expect(find.text('Escalation guide'), findsOneWidget);
     expect(find.text('Untitled'), findsOneWidget);
     final tasks = backend.bodies('organization_tasks').first;

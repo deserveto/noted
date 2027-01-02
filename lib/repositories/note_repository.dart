@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/note_model.dart';
@@ -162,8 +163,8 @@ class NoteRepository implements NoteEditorStore {
     try {
       while (client.auth.currentUser?.id == userId) {
         // A rejected change waits for a person to retry, copy or discard it.
-        final claim = await _offlineStore.claimNext(userId, sent,
-            heldNotes: heldNotes);
+        final claim =
+            await _offlineStore.claimNext(userId, sent, heldNotes: heldNotes);
         if (claim == null) break;
         final op = claim.op;
         sent.add(op.opId);
@@ -344,21 +345,37 @@ class NoteRepository implements NoteEditorStore {
     );
   }
 
+  /// The rows of the last library read, and whose they are.
+  (String, Map<String, Map<String, dynamic>>) _knownRows = ('', const {});
+
+  /// What [NoteModel.fromMap] reads, without the text.
+  static const _columnsWithoutText = 'note_id,user_id,owner_name,owner_email,'
+      'title,category,color,is_favorite,live_member_ids,live_roles,'
+      'shared_with_user_ids,pending_shared_with_user_ids,source_owner_id,'
+      'source_note_id,attachments,revision,deleted_at,created_at,updated_at';
+
   Future<List<NoteModel>> _fetchLibrarySnapshot(
     SupabaseClient client,
     String userId,
   ) async {
+    // The library reloads every 30 seconds and after every save. Once the texts
+    // are here, a reload asks for everything else and then only for the texts
+    // of notes that changed.
+    final known = _knownRows.$1 == userId
+        ? _knownRows.$2
+        : const <String, Map<String, dynamic>>{};
+    final columns = known.isEmpty ? '*' : _columnsWithoutText;
     final results = await Future.wait<dynamic>([
       fetchAllPages((start, end) => client
           .from('notes')
-          .select()
+          .select(columns)
           .eq('user_id', userId)
           .isFilter('deleted_at', null)
           .order('note_id')
           .range(start, end)),
       fetchAllPages((start, end) => client
           .from('notes')
-          .select()
+          .select(columns)
           .contains('live_member_ids', [userId])
           .isFilter('deleted_at', null)
           .order('note_id')
@@ -371,8 +388,13 @@ class NoteRepository implements NoteEditorStore {
           .range(start, end)),
     ]);
 
-    final ownedRows = results[0] as List<dynamic>;
-    final liveRows = results[1] as List<dynamic>;
+    final rows = {
+      for (final raw in [
+        ...results[0] as List<dynamic>,
+        ...results[1] as List<dynamic>
+      ])
+        '${(raw as Map)['note_id']}': Map<String, dynamic>.from(raw)
+    };
     final favRows = results[2] as List<dynamic>;
 
     final favSet = favRows
@@ -381,9 +403,33 @@ class NoteRepository implements NoteEditorStore {
         .where((id) => id.isNotEmpty)
         .toSet();
 
+    if (known.isNotEmpty) {
+      final changed = <String>[];
+      for (final MapEntry(key: id, value: row) in rows.entries) {
+        final old = known[id];
+        // Every write to a note moves both of these on the server.
+        if (old != null &&
+            old['revision'] == row['revision'] &&
+            old['updated_at'] == row['updated_at']) {
+          row['content'] = old['content'];
+        } else {
+          changed.add(id);
+        }
+      }
+      for (final ids in changed.slices(100)) {
+        final full =
+            await client.from('notes').select().inFilter('note_id', ids);
+        // Gone from this second read means gone from the library.
+        ids.forEach(rows.remove);
+        for (final row in full) {
+          rows['${row['note_id']}'] = row;
+        }
+      }
+    }
+    _knownRows = (userId, rows);
+
     final merged = <String, NoteModel>{};
-    for (final raw in [...ownedRows, ...liveRows]) {
-      final map = Map<String, dynamic>.from(raw as Map);
+    for (final map in rows.values) {
       final note = NoteModel.fromMap(map);
       if (note.deletedAt != null) continue;
       merged[note.noteId] = note.userId == userId
@@ -1108,11 +1154,26 @@ class NoteRepository implements NoteEditorStore {
     return controller.stream;
   }
 
+  /// Who is in a note right now. Everyone who asks about the same note shares
+  /// one connection: its cards on three tabs, and the open note.
   Stream<List<Map<String, dynamic>>> watchPresence(String noteId) {
     final client = _maybeClient;
     if (client == null || noteId.isEmpty) {
       return Stream<List<Map<String, dynamic>>>.value(const []);
     }
+    final key = (client, client.auth.currentUser?.id, noteId);
+    return Stream.multi((listener) {
+      final shared = _presence[key] ??= _SharedPresence();
+      shared.join(listener, () => _openPresence(client, noteId),
+          onEmpty: () => _presence.remove(key));
+    });
+  }
+
+  static final _presence =
+      <(SupabaseClient, String?, String), _SharedPresence>{};
+
+  Stream<List<Map<String, dynamic>>> _openPresence(
+      SupabaseClient client, String noteId) {
 
     late final StreamController<List<Map<String, dynamic>>> controller;
     RealtimeChannel? channel;
@@ -1454,4 +1515,34 @@ class OfflineSyncException implements Exception {
   @override
   String toString() =>
       '$pendingCount offline change(s) need review. Your drafts are kept on this device; restore access or resolve the conflict before syncing again.';
+}
+
+/// One presence connection with any number of listeners. It opens for the
+/// first and closes after the last.
+class _SharedPresence {
+  final _listeners = <MultiStreamController<List<Map<String, dynamic>>>>{};
+  StreamSubscription<List<Map<String, dynamic>>>? _source;
+  List<Map<String, dynamic>>? _last;
+
+  void join(MultiStreamController<List<Map<String, dynamic>>> listener,
+      Stream<List<Map<String, dynamic>>> Function() open,
+      {required void Function() onEmpty}) {
+    _listeners.add(listener);
+    listener.onCancel = () async {
+      _listeners.remove(listener);
+      if (_listeners.isNotEmpty) return;
+      onEmpty();
+      await _source?.cancel();
+    };
+    final last = _last;
+    if (last != null) listener.add(last);
+    _source ??= open().listen((people) {
+      // It is checked every few seconds. Only a change is worth a redraw.
+      if (const DeepCollectionEquality().equals(people, _last)) return;
+      _last = people;
+      for (final listener in _listeners.toList()) {
+        listener.add(people);
+      }
+    });
+  }
 }

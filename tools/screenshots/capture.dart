@@ -50,6 +50,7 @@ import 'package:noted/views/updates_page.dart';
 import 'package:noted/views/verify_email_page.dart';
 import 'package:noted/views/welcome_page.dart';
 import 'package:noted/views/workspaces_page.dart';
+import 'package:noted/widgets/capsule_nav.dart';
 import 'package:noted/widgets/note_attachments.dart';
 import 'package:noted/widgets/note_share_sheet.dart';
 import 'package:noted/widgets/note_photo.dart';
@@ -146,7 +147,7 @@ final release = AppRelease.fromJson({
 
 Steps tab(String label, [Steps? then]) => (tester) async {
       await tester.tap(find.descendant(
-          of: find.byType(NavigationBar), matching: find.text(label)));
+          of: find.byType(CapsuleNav), matching: find.byTooltip(label)));
       await tester.pumpAndSettle();
       await then?.call(tester);
     };
@@ -264,18 +265,43 @@ final shots = <Shot>[
   Shot('13-notes', () => const MainShell(), steps: tab('Notes')),
   Shot('13b-notes-sort', () => const MainShell(),
       steps: tab('Notes', (t) async {
-        await t.tap(find.byTooltip('Sort: Last edited'));
+        await t.tap(find.byTooltip('View options'));
         await t.pumpAndSettle();
       })),
   Shot('13c-notes-filters', () => const MainShell(),
       steps: tab('Notes', (t) async {
-        await t.tap(find.text('Filters'));
+        await t.tap(find.byTooltip('Filters'));
         await t.pumpAndSettle();
       })),
   Shot('14-notes-empty', () => const MainShell(),
       empty: true, steps: tab('Notes')),
   Shot('15-teams', () => const MainShell(), steps: tab('Teams')),
   Shot('17-ai', () => const MainShell(), steps: tab('AI')),
+  Shot('17b-ai-keyboard', () => const MainShell(),
+      motion: true,
+      steps: tab('AI', (t) async {
+        await t.enterText(find.byType(TextField).last, 'What is still open?');
+        t.view.viewInsets = const FakeViewPadding(bottom: 620);
+        await t.pumpAndSettle();
+      })),
+  Shot('17c-ai-choose-notes', () => const MainShell(),
+      steps: tab('AI', (t) async {
+    await t.tap(find.byTooltip('Choose notes. Now: All notes'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Design review, Tuesday').last);
+    await t.pumpAndSettle();
+  })),
+  Shot('17d-ai-chosen', () => const MainShell(),
+      steps: tab('AI', (t) async {
+    await t.tap(find.byTooltip('Choose notes. Now: All notes'));
+    await t.pumpAndSettle();
+    for (final title in ['Design review, Tuesday', 'Hiring loop']) {
+      await t.tap(find.text(title).last);
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.text('Use 2 notes'));
+    await t.pumpAndSettle();
+  })),
   Shot('18-ai-history', () => const MainShell(),
       steps: tab('AI', tapTip('Chat history'))),
   Shot('19-ai-answer', () => const MainShell(),
@@ -284,6 +310,13 @@ final shots = <Shot>[
           'AI',
           both(tapTip('Chat history'),
               tapText('Action items from the launch plan')))),
+  Shot('19b-ai-tasks', () => const MainShell(),
+      steps: tab(
+          'AI',
+          both(
+              both(tapTip('Chat history'),
+                  tapText('Action items from the launch plan')),
+              tapText('Add 2 tasks')))),
   Shot('20-editor', _editor),
   Shot('20b-photo-uploading',
       () => _photoEditor(() => Completer<Map<String, dynamic>>().future),
@@ -339,12 +372,16 @@ final shots = <Shot>[
     await t.pumpAndSettle();
   }),
   Shot('30-calendar', () => const MainShell(), steps: (t) async {
-    await t.tap(find.textContaining('Calendar').first);
+    await t.tap(find.text('2').first);
     await t.pumpAndSettle();
   }),
   Shot('31-settings', () => const SettingsPage()),
-  Shot('32-settings-middle', () => const SettingsPage(), steps: scroll(900)),
-  Shot('33-settings-end', () => const SettingsPage(), steps: scroll(9000)),
+  Shot('32-settings-writing', () => const SettingsPage(group: 'Writing')),
+  Shot('33-settings-ai', () => const SettingsPage(group: 'Noted AI')),
+  Shot('33b-settings-search', () => const SettingsPage(), steps: (t) async {
+    await t.enterText(find.byType(TextField).first, 'sort');
+    await t.pumpAndSettle();
+  }),
   Shot('34-edit-profile', () => const SettingsPage(), steps: (t) async {
     showEditProfile(t.element(find.byType(ListView).first));
     await t.pumpAndSettle();

@@ -211,6 +211,7 @@ class _OrganizationInvitationPageState
 
     return NotedPage(
         title: 'Organization invitation',
+        smallTitle: true,
         body: FutureBuilder<OrganizationInvitationPreview>(
           future: _preview,
           builder: (context, snapshot) {

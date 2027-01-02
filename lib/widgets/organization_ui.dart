@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models/organization_task.dart';
 import '../utils/app_tokens.dart';
@@ -355,18 +356,34 @@ bool isOverdue(DateTime? dueOn, {bool completed = false}) =>
     !completed &&
     DateUtils.dateOnly(dueOn).isBefore(DateUtils.dateOnly(DateTime.now()));
 
-/// A task as one line: its title, then status, due date and [details]. Red
-/// means overdue. With [setDone] it can be finished right here.
+/// When a task is due, short enough for the end of a line.
+String dueShort(DateTime dueOn) {
+  final days = DateUtils.dateOnly(dueOn)
+      .difference(DateUtils.dateOnly(DateTime.now()))
+      .inDays;
+  if (days < -1) return '${-days} d late';
+  if (days < 2) return const ['Yesterday', 'Today', 'Tomorrow'][days + 1];
+  return (days < 7 ? DateFormat.E() : DateFormat.MMMd()).format(dueOn);
+}
+
+/// A task as one line: its title, when it is due and who does it. Red means
+/// late. With [setDone] it can be finished right here.
 class TaskRow extends StatelessWidget {
   const TaskRow(this.task,
       {super.key,
       required this.onTap,
-      this.details = const [],
+      this.assignee,
+      this.place,
       this.setDone,
       this.leaves = false});
   final OrganizationTask task;
   final VoidCallback? onTap;
-  final List<String?> details;
+
+  /// The name of the person it is assigned to.
+  final String? assignee;
+
+  /// The room, in a list across rooms.
+  final String? place;
   final SetDone? setDone;
   final bool leaves;
 
@@ -375,13 +392,17 @@ class TaskRow extends StatelessWidget {
       key: ValueKey(task.id),
       title: task.title,
       subtitle: [
-        task.status.label,
-        if (task.dueOn != null)
-          dueLabel(context, task.dueOn!, completed: task.completed),
+        if (place != null && place!.isNotEmpty) place!,
+        // To do and done already show in the check.
+        if (task.status == OrganizationTaskStatus.inProgress) task.status.label,
         if (task.checklistTotal > 0)
-          'Checklist ${task.checklistDone}/${task.checklistTotal}',
-        ...details.nonNulls.where((detail) => detail.isNotEmpty),
+          '${task.checklistDone} of ${task.checklistTotal} steps',
       ].join(' · '),
+      due: task.dueOn == null ? null : dueShort(task.dueOn!),
+      who: task.assigneeId == null
+          ? null
+          : NotedAvatar(
+              name: assignee ?? 'Member', uid: task.assigneeId!, size: 26),
       completed: task.completed,
       overdue: isOverdue(task.dueOn, completed: task.completed),
       leaves: leaves,

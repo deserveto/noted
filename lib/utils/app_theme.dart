@@ -193,8 +193,9 @@ class AppTheme {
             backgroundColor: text,
             foregroundColor: bg,
             elevation: 3,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.surface))),
+            sizeConstraints:
+                const BoxConstraints.tightFor(width: 58, height: 58),
+            shape: const CircleBorder()),
         inputDecorationTheme: InputDecorationTheme(
             filled: true,
             fillColor: surface,
@@ -226,19 +227,14 @@ class AppTheme {
                     states.contains(WidgetState.selected) ? bg : text)),
             secondaryLabelStyle: tt.labelSmall
                 ?.copyWith(color: bg, fontWeight: FontWeight.w600)),
-        navigationBarTheme: NavigationBarThemeData(
-            height: 72,
+        bottomSheetTheme: BottomSheetThemeData(
             backgroundColor: bg,
-            elevation: 0,
             surfaceTintColor: Colors.transparent,
-            indicatorColor: AppColors.noteColorFor(brightness, 2),
-            // 11px is the one exception to the 12px floor: every label sits
-            // under an icon.
-            labelTextStyle: WidgetStateProperty.resolveWith((s) => tt.labelSmall?.copyWith(
-                fontSize: 11,
-                fontVariations: const [FontVariation('opsz', 11)],
-                color: s.contains(WidgetState.selected) ? text : muted))),
-        bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent, showDragHandle: true, dragHandleColor: controlOutline, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheetTop)))),
+            showDragHandle: true,
+            dragHandleColor: controlOutline,
+            shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(AppRadii.sheetTop)))),
         dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, titleTextStyle: tt.titleLarge, contentTextStyle: tt.bodyMedium?.copyWith(color: muted), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
         cardTheme: CardThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 0, margin: EdgeInsets.zero, shape: roundedSurface),
         popupMenuTheme: PopupMenuThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 3, shadowColor: Colors.black.withValues(alpha: dark ? .5 : .12), textStyle: tt.bodyMedium, labelTextStyle: WidgetStatePropertyAll(tt.bodyMedium), shape: RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))),

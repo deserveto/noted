@@ -292,7 +292,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
               ),
             Expanded(
               child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: AppSpacing.sheet,
                   itemCount: filtered.length,
                   itemBuilder: (context, i) {
                     final data = filtered[i],
@@ -307,6 +307,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
                     return NotedRow(
                         leading: NotedAvatar(
                             name: actor.isEmpty ? title : actor,
+                            size: 32,
                             uid: data['actorId'] as String? ??
                                 (data['id'] as String? ?? '$i')),
                         title: title,

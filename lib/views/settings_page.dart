@@ -20,8 +20,14 @@ import '../models/settings_model.dart';
 import 'updates_page.dart';
 import 'workspaces_page.dart';
 
+/// The person's profile and everything they can change. Each group opens on its
+/// own page; a search shows the matching settings of all of them at once.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.group});
+
+  /// The one group to show. Null for the overview.
+  final String? group;
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -136,8 +142,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// A group shows the rows that match the search, or nothing. Each row is
   /// found by its title, its description and its group.
-  Widget _group(String title, List<Widget> rows) {
+  ///
+  /// Without a search the overview has one row for each group, with its most
+  /// important [value].
+  Widget _group(String title, List<Widget> rows, {String? value}) {
+    if (widget.group != null) {
+      return widget.group == title
+          ? NotedSection(children: rows)
+          : const SizedBox.shrink();
+    }
     final query = _query.toLowerCase().trim();
+    if (query.isEmpty) {
+      return NotedRow(
+          title: title,
+          value: value,
+          onTap: () => _open(SettingsPage(group: title)));
+    }
     final found = [
       for (final row in rows)
         if ('$title ${_words(row)}'.toLowerCase().contains(query)) row
@@ -145,6 +165,12 @@ class _SettingsPageState extends State<SettingsPage> {
     if (found.isEmpty) return const SizedBox.shrink();
     _matchingRows += found.length;
     return NotedSection(title: title, children: found);
+  }
+
+  Widget _workspaces() {
+    if (_query.trim().isNotEmpty) _matchingRows++;
+    return NotedRow(
+        title: 'Workspaces', onTap: () => _open(const WorkspacesPage()));
   }
 
   String _words(Widget row) => switch (row) {
@@ -164,194 +190,248 @@ class _SettingsPageState extends State<SettingsPage> {
     final s = vm.settings;
     final updates = context.watch<UpdateViewModel?>();
     final theme = Theme.of(context);
+    final group = widget.group;
+    final groups = _groups(context, s, updates);
+    final error = vm.errorMessage == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: NotedStatus.error(vm.errorMessage!));
+    if (group != null) {
+      return NotedPage(
+          title: group, children: [if (error != null) error, ...groups]);
+    }
     return NotedPage(title: 'Settings', children: [
-      if (_query.isEmpty) ...[
-        NotedSection(children: [
-          NotedRow(
-              leading: NotedAvatar(
-                  name: user?.name ?? '', photoUrl: user?.avatarUrl, size: 48),
-              title: user?.name ?? '',
-              subtitle: user?.email ?? '',
-              onTap: () => showEditProfile(context)),
-          NotedRow(
-              title: 'Workspaces', onTap: () => _open(const WorkspacesPage())),
-          NotedRow(title: 'Change password', onTap: _password),
-        ]),
-        const SizedBox(height: 16),
-      ],
+      if (_query.isEmpty)
+        Semantics(
+            button: true,
+            hint: 'Edit profile',
+            child: InkWell(
+                borderRadius: AppRadii.controlAll,
+                onTap: () => showEditProfile(context),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(children: [
+                      NotedAvatar(
+                          name: user?.name ?? '',
+                          photoUrl: user?.avatarUrl,
+                          size: 64),
+                      const SizedBox(width: 16),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(user?.name ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -.5)),
+                            Text(user?.email ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant)),
+                          ])),
+                    ])))),
+      const SizedBox(height: 10),
       NotedSearchField(
           controller: _search,
           label: 'Search settings',
           onChanged: (v) => setState(() => _query = v)),
-      if (vm.errorMessage != null)
-        Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: NotedStatus.error(vm.errorMessage!)),
-      if (_query.isNotEmpty)
-        _group('Account', [
+      if (error != null) error,
+      const SizedBox(height: 10),
+      if (_query.trim().isEmpty)
+        NotedSection(children: [
+          ...groups,
           NotedRow(
-              title: 'Edit profile', onTap: () => showEditProfile(context)),
-          NotedRow(
-              title: 'Workspaces', onTap: () => _open(const WorkspacesPage())),
-          NotedRow(title: 'Change password', onTap: _password),
-        ]),
-      _group('Appearance', [
-        _Labelled('Theme',
-            child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'light', label: Text('Light')),
-                      ButtonSegment(value: 'dark', label: Text('Dark')),
-                      ButtonSegment(value: 'system', label: Text('System')),
-                    ],
-                    selected: {s.theme},
-                    onSelectionChanged: (v) => _set('theme', v.single)))),
-        _Labelled('Editor text size',
-            value: '${s.textSize.round()}px',
-            child: Column(children: [
-              Slider(
-                  value: s.textSize.clamp(14, 20),
-                  min: 14,
-                  max: 20,
-                  divisions: 6,
-                  label: '${s.textSize.round()}px',
-                  onChanged: (v) => _set('textSize', v)),
-              Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text('Send the revised project brief before Friday.',
-                      style: TextStyle(fontSize: s.textSize, height: 1.6))),
-            ])),
-        _choice('density', 'Card density',
-            {'comfortable': 'Comfortable', 'compact': 'Compact'}),
-        _toggle('reduceMotion', 'Reduce motion'),
-      ]),
-      _group('Writing', [
-        _choice('defaultCat', 'Default category', {
-          for (final cat in {
-            ...context.watch<NoteViewModel>().categories,
-            'Personal'
-          })
-            cat: cat
-        }),
-        _choice('defaultColor', 'New note color', {
-          'auto': 'Rotate automatically',
-          'blue': 'Powder blue',
-          'pink': 'Blush pink',
-          'mint': 'Mint',
-          'yellow': 'Butter yellow',
-          'peach': 'Peach',
-          'lav': 'Lavender'
-        }),
-        _toggle('spellcheck', 'Spell check'),
-        _toggle('wordCount', 'Show word count'),
-      ]),
-      _group('Library & calendar', [
-        _choice(
-            'defaultView', 'Default view', {'grid': 'Grid', 'list': 'List'}),
-        _choice('defaultSort', 'Default sort', {
-          'Last edited': 'Last edited',
-          'Date created': 'Date created',
-          'Title A–Z': 'Title A–Z'
-        }),
-        _choice(
-            'weekStart', 'Week starts on', {'mon': 'Monday', 'sun': 'Sunday'}),
-        _toggle('calendarDots', 'Show note dots on Home'),
-      ]),
-      _group('Noted AI', [
-        _toggle('aiEnabled', 'Enable Noted AI',
-            'AI never changes a note without your approval.'),
-        if (s.aiEnabled) ...[
-          _choice('aiLength', 'Response length', {
-            'concise': 'Concise',
-            'balanced': 'Balanced',
-            'detailed': 'Detailed'
-          }),
-          _choice('aiTone', 'Tone',
-              {'friendly': 'Friendly', 'academic': 'Academic'}),
-          _toggle('aiSources', 'Always show sources'),
-          _toggle('aiHistory', 'Keep chat history'),
-          NotedRow(
-              title: 'Clear AI chat history',
-              danger: true,
-              chevron: false,
-              onTap: () => _confirm(
-                  'Clear AI chat history?',
-                  'This permanently removes your saved AI conversations.',
-                  'Clear',
-                  () => _action(_clearAiHistory, 'AI chat history cleared'))),
-        ],
-      ]),
-      _group('Sharing & collaboration', [
-        _choice('requests', 'Who can send requests', {
-          'everyone': 'Everyone',
-          'mutual': 'Friends of connections',
-          'nobody': 'No one'
-        }),
-        _choice('livePerm', 'Default live permission',
-            {'edit': 'Can edit', 'view': 'Can view'}),
-        _toggle('presence', 'Show my presence',
-            'Let others see when you’re in a live note'),
-        _toggle('reshare', 'Allow copies to be re-shared'),
-      ]),
-      _group('Notifications', [
-        _toggle('nLive', 'Live note activity'),
-        _toggle('nOrganizations', 'Organization emails',
-            'Assigned tasks and access changes'),
-        _toggle('nRequests', 'Connection requests'),
-        _toggle('nCopies', 'Notes shared with me'),
-        _toggle('nRecap', 'Weekly recap'),
-        _toggle('quietHours', 'Quiet hours', '10 pm – 7 am'),
-      ]),
-      _group('Privacy & data', [
-        _toggle('appLock', 'App lock'),
-        NotedRow(
-            title: 'Export all notes',
-            subtitle:
-                'JSON, without attachments. Can’t be restored automatically.',
-            onTap: () => _action(() => ExportService().share(
-                context.read<NoteViewModel>().notes,
-                confirmPartial: _confirmPartialExport))),
-        NotedRow(
-            title: 'Recently deleted',
-            onTap: () => _open(const RecentlyDeletedPage())),
-        NotedRow(
-            title: 'Remove downloaded data',
-            subtitle: 'Notes, workspaces and room drafts on this device',
-            chevron: false,
-            onTap: _removeDownloadedData),
-        NotedRow(
-            title: 'Reset settings', chevron: false, onTap: () => _reset(s)),
-      ]),
-      _group('Support & about', [
-        NotedRow(title: 'Send feedback', onTap: _sendFeedback),
-        NotedRow(title: 'Version', value: _version),
-        if (updates != null && updates.enabled) ...[
-          NotedRow(
-              title: 'Check for updates',
-              onTap: () => _open(UpdatesPage(vm: updates))),
-          NotedRow(
-              title: 'Release history',
-              onTap: () => _open(UpdatesPage(vm: updates, history: true))),
-        ],
-      ]),
-      if (_query.isNotEmpty && _matchingRows == 0)
-        NotedStatus.empty('No settings match “$_query”'),
-      if (_query.isEmpty) ...[
-        const SizedBox(height: 32),
-        NotedButton('Log out',
-            kind: NotedButtonKind.secondary, onPressed: _logOut),
-        const SizedBox(height: 8),
-        TextButton(
-            onPressed: _delete,
-            style: TextButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
-                minimumSize: const Size.fromHeight(48)),
-            child: const Text('Delete account')),
+              title: 'Log out', danger: true, chevron: false, onTap: _logOut),
+        ])
+      else ...[
+        ...groups,
+        if (_matchingRows == 0)
+          NotedStatus.empty('No settings match “$_query”'),
       ],
     ]);
   }
+
+  List<Widget> _groups(
+          BuildContext context, SettingsModel s, UpdateViewModel? updates) =>
+      [
+        _group(
+            'Appearance',
+            [
+              _Labelled('Theme',
+                  child: SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<String>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: 'light', label: Text('Light')),
+                            ButtonSegment(value: 'dark', label: Text('Dark')),
+                            ButtonSegment(
+                                value: 'system', label: Text('System')),
+                          ],
+                          selected: {s.theme},
+                          onSelectionChanged: (v) => _set('theme', v.single)))),
+              _choice('density', 'Card density',
+                  {'comfortable': 'Comfortable', 'compact': 'Compact'}),
+              _toggle('reduceMotion', 'Reduce motion'),
+            ],
+            value:
+                const {'light': 'Light', 'dark': 'Dark'}[s.theme] ?? 'System'),
+        _group(
+            'Writing',
+            [
+              _Labelled('Editor text size',
+                  value: '${s.textSize.round()}px',
+                  child: Column(children: [
+                    Slider(
+                        value: s.textSize.clamp(14, 20),
+                        min: 14,
+                        max: 20,
+                        divisions: 6,
+                        label: '${s.textSize.round()}px',
+                        onChanged: (v) => _set('textSize', v)),
+                    Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                            'Send the revised project brief before Friday.',
+                            style:
+                                TextStyle(fontSize: s.textSize, height: 1.6))),
+                  ])),
+              _choice('defaultCat', 'Default category', {
+                for (final cat in {
+                  ...context.watch<NoteViewModel>().categories,
+                  'Personal'
+                })
+                  cat: cat
+              }),
+              _choice('defaultColor', 'New note color', {
+                'auto': 'Rotate automatically',
+                'blue': 'Powder blue',
+                'pink': 'Blush pink',
+                'mint': 'Mint',
+                'yellow': 'Butter yellow',
+                'peach': 'Peach',
+                'lav': 'Lavender'
+              }),
+              _toggle('spellcheck', 'Spell check'),
+              _toggle('wordCount', 'Show word count'),
+            ],
+            value: '${s.textSize.round()}px'),
+        if (widget.group == null &&
+            'workspaces'.contains(_query.toLowerCase().trim()))
+          _workspaces(),
+        _group('Library & calendar', [
+          _choice(
+              'defaultView', 'Default view', {'grid': 'Grid', 'list': 'List'}),
+          _choice('defaultSort', 'Default sort', {
+            'Last edited': 'Last edited',
+            'Date created': 'Date created',
+            'Title A–Z': 'Title A–Z'
+          }),
+          _choice('weekStart', 'Week starts on',
+              {'mon': 'Monday', 'sun': 'Sunday'}),
+          _toggle('calendarDots', 'Show note dots on Home'),
+        ]),
+        _group(
+            'Noted AI',
+            [
+              _toggle('aiEnabled', 'Enable Noted AI',
+                  'AI never changes a note without your approval.'),
+              if (s.aiEnabled) ...[
+                _choice('aiLength', 'Response length', {
+                  'concise': 'Concise',
+                  'balanced': 'Balanced',
+                  'detailed': 'Detailed'
+                }),
+                _choice('aiTone', 'Tone',
+                    {'friendly': 'Friendly', 'academic': 'Academic'}),
+                _toggle('aiSources', 'Always show sources'),
+                _toggle('aiHistory', 'Keep chat history'),
+                NotedRow(
+                    title: 'Clear AI chat history',
+                    danger: true,
+                    chevron: false,
+                    onTap: () => _confirm(
+                        'Clear AI chat history?',
+                        'This permanently removes your saved AI conversations.',
+                        'Clear',
+                        () => _action(
+                            _clearAiHistory, 'AI chat history cleared'))),
+              ],
+            ],
+            value: s.aiEnabled ? 'On' : 'Off'),
+        _group('Sharing & collaboration', [
+          _choice('requests', 'Who can send requests', {
+            'everyone': 'Everyone',
+            'mutual': 'Friends of connections',
+            'nobody': 'No one'
+          }),
+          _choice('livePerm', 'Default live permission',
+              {'edit': 'Can edit', 'view': 'Can view'}),
+          _toggle('presence', 'Show my presence',
+              'Let others see when you’re in a live note'),
+          _toggle('reshare', 'Allow copies to be re-shared'),
+        ]),
+        _group('Notifications', [
+          _toggle('nLive', 'Live note activity'),
+          _toggle('nOrganizations', 'Organization emails',
+              'Assigned tasks and access changes'),
+          _toggle('nRequests', 'Connection requests'),
+          _toggle('nCopies', 'Notes shared with me'),
+          _toggle('nRecap', 'Weekly recap'),
+          _toggle('quietHours', 'Quiet hours', '10 pm – 7 am'),
+        ]),
+        _group('Privacy & data', [
+          _toggle('appLock', 'App lock'),
+          NotedRow(
+              title: 'Export all notes',
+              subtitle:
+                  'JSON, without attachments. Can’t be restored automatically.',
+              onTap: () => _action(() => ExportService().share(
+                  context.read<NoteViewModel>().notes,
+                  confirmPartial: _confirmPartialExport))),
+          NotedRow(
+              title: 'Recently deleted',
+              onTap: () => _open(const RecentlyDeletedPage())),
+          NotedRow(
+              title: 'Remove downloaded data',
+              subtitle: 'Notes, workspaces and room drafts on this device',
+              chevron: false,
+              onTap: _removeDownloadedData),
+          NotedRow(
+              title: 'Reset settings', chevron: false, onTap: () => _reset(s)),
+        ]),
+        _group('Account', [
+          NotedRow(
+              title: 'Edit profile', onTap: () => showEditProfile(context)),
+          NotedRow(title: 'Change password', onTap: _password),
+          NotedRow(
+              title: 'Delete account',
+              danger: true,
+              chevron: false,
+              onTap: _delete),
+        ]),
+        _group(
+            'Support & about',
+            [
+              NotedRow(title: 'Send feedback', onTap: _sendFeedback),
+              NotedRow(title: 'Version', value: _version),
+              if (updates != null && updates.enabled) ...[
+                NotedRow(
+                    title: 'Check for updates',
+                    onTap: () => _open(UpdatesPage(vm: updates))),
+                NotedRow(
+                    title: 'Release history',
+                    onTap: () =>
+                        _open(UpdatesPage(vm: updates, history: true))),
+              ],
+            ],
+            value: _version.split(' ').first),
+      ];
 
   Future<void> _reset(SettingsModel current) => _confirm(
           'Reset all settings?',
@@ -459,13 +539,12 @@ class _Labelled extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     return Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
                 child: Text(title,
-                    style: theme.bodyLarge
-                        ?.copyWith(fontWeight: FontWeight.w500))),
+                    style: theme.bodyLarge?.copyWith(fontSize: 16))),
             if (value != null) Text(value!, style: theme.bodySmall),
           ]),
           const SizedBox(height: 8),
@@ -555,14 +634,18 @@ class _AccountFormState extends State<_AccountForm> {
                 const Text(
                     'If you keep your current password, you’ll need it the next time you sign in.'),
               if (profile)
-                Row(children: [
-                  NotedAvatar(name: _a.text, photoUrl: _avatarUrl, size: 64),
-                  const SizedBox(width: 12),
-                  NotedButton('Change photo',
-                      kind: NotedButtonKind.secondary,
-                      expand: false,
-                      onPressed: _busy ? null : _pickAvatar),
-                ]),
+                Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      NotedAvatar(
+                          name: _a.text, photoUrl: _avatarUrl, size: 64),
+                      NotedButton('Change photo',
+                          kind: NotedButtonKind.secondary,
+                          expand: false,
+                          onPressed: _busy ? null : _pickAvatar),
+                    ]),
               if (!recovery)
                 field(
                     profile
