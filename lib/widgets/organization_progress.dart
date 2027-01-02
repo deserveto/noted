@@ -7,6 +7,7 @@ import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
 import '../utils/app_tokens.dart';
 import 'noted_ui.dart';
+import 'pen_line.dart';
 import 'reference_icon.dart';
 
 /// Completion percentage, progress bar and status counts for a set of active
@@ -59,7 +60,7 @@ class OrgProgressPanel extends StatelessWidget {
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
-          LinearProgressIndicator(value: percent / 100, minHeight: 8),
+          PenLine(value: percent / 100, semanticsLabel: 'Tasks done'),
         ],
       ),
     );
@@ -92,7 +93,7 @@ class OrgRoomProgressTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LinearProgressIndicator(
+            PenLine(
                 value:
                     summary.total == 0 ? 0 : summary.completed / summary.total),
             const SizedBox(height: 6),
@@ -152,6 +153,7 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
   late Future<OrganizationTaskOverview?> _overview;
   OrganizationRealtimeSubscription? _realtime;
   Timer? _timer;
+  StreamSubscription<bool>? _changes;
   bool _showRooms = false;
   bool _wasCovered = false;
 
@@ -167,6 +169,8 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
     );
     _timer =
         Timer.periodic(const Duration(seconds: 20), (_) => _refreshIfVisible());
+    _changes =
+        OrganizationTaskRepository.changes.listen((_) => _refreshIfVisible());
   }
 
   // Tasks are edited on pages pushed above this one; pick up those changes on
@@ -188,6 +192,7 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_changes?.cancel());
     unawaited(_realtime?.dispose());
     super.dispose();
   }

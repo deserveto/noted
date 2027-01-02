@@ -6,20 +6,33 @@ import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../views/add_edit_note_page.dart';
+import '../widgets/card_page_route.dart';
+import '../widgets/note_card.dart';
 import '../widgets/noted_ui.dart';
 import '../views/shared_note_preview_page.dart';
 import 'app_colors.dart';
 
-void openNote(BuildContext context, NoteModel note) {
+/// Opens [note]. With the context of its [card], the card grows into the page
+/// and shrinks back into place on the way out.
+void openNote(BuildContext context, NoteModel note, {BuildContext? card}) {
   // Keep the route read-only for its entire lifetime, including account changes.
   // Activity may also dispose the caller's sheet context after pushing.
   final pending = note.pendingSharedWithUserIds
       .contains(context.read<AuthViewModel>().user?.uid);
-  Navigator.of(context).push(MaterialPageRoute<void>(
-      settings: RouteSettings(name: '/notes/${note.noteId}'),
-      builder: (_) => pending
-          ? SharedNotePreviewPage(noteId: note.noteId)
-          : AddEditNotePage(note: note)));
+  final settings = RouteSettings(name: '/notes/${note.noteId}');
+  final look = card?.widget;
+  Navigator.of(context).push(!pending && card != null && look is NoteCard
+      ? CardPageRoute<void>(
+          settings: settings,
+          card: card,
+          picture: look.picture(),
+          paper: AppColors.noteColor(Theme.of(context).brightness, note.color),
+          builder: (_) => AddEditNotePage(note: note))
+      : MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => pending
+              ? SharedNotePreviewPage(noteId: note.noteId)
+              : AddEditNotePage(note: note)));
 }
 
 Future<String?> createNote(BuildContext context, {DateTime? date}) async {

@@ -247,7 +247,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
               TextButton(
                   onPressed: _busy ? null : () => _openTeams(context),
                   style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          child: const Text('Invite a connection')),
+                  child: const Text('Invite a connection')),
           ],
           if (_live && widget.note.isLive)
             Center(

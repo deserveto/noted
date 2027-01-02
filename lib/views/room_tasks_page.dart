@@ -59,6 +59,8 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   OrganizationRealtimeSubscription? _realtime;
   int _loadGen = 0;
   bool _busy = false;
+  StreamSubscription<bool>? _changes;
+  Timer? _later;
 
   @override
   void initState() {
@@ -88,6 +90,12 @@ class _RoomTasksPageState extends State<RoomTasksPage>
         }
       },
     );
+    _changes = OrganizationTaskRepository.changes.listen((leaving) {
+      _later?.cancel();
+      _later = Timer(leaving ? const Duration(seconds: 1) : Duration.zero, () {
+        if (mounted && !_busy && _repository.sameAccount) setState(_refresh);
+      });
+    });
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!_busy &&
           _repository.sameAccount &&
@@ -108,6 +116,8 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _later?.cancel();
+    unawaited(_changes?.cancel());
     unawaited(_realtime?.dispose());
     super.dispose();
   }
@@ -331,6 +341,15 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                     if (task.assigneeId != null)
                                       data.names[task.assigneeId!] ?? 'Member'
                                   ],
+                                  leaves: _status != null &&
+                                      _status !=
+                                          OrganizationTaskStatus.completed,
+                                  setDone: !task.mayFinish(role, uid)
+                                      ? null
+                                      : (done, {required leaving}) =>
+                                          _repository.setDone(task.id, done,
+                                              before: task.status,
+                                              leaving: leaving),
                                   onTap: () => _open(task)),
                           ]),
                         if (role != ScopeRole.viewer) ...[

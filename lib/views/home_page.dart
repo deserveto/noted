@@ -41,6 +41,9 @@ class HomePage extends StatelessWidget {
             : 'Good evening';
     final first = user?.name.trim().split(' ').first ?? '';
     final notes = vm.notes;
+    // Also without notes: a teammate who was just invited may have tasks.
+    final tasks = MyTasksSection(
+        key: const ValueKey('my-tasks'), onSeeAll: onTeams, limit: 3);
     return SafeArea(
         bottom: false,
         child: ListView(
@@ -77,21 +80,23 @@ class HomePage extends StatelessWidget {
               if (vm.isLoading && notes.isEmpty) ...[
                 const SizedBox(height: 24),
                 const NoteSkeleton()
-              ] else if (notes.isEmpty)
+              ] else if (notes.isEmpty) ...[
+                tasks,
                 NotedStatus.empty('No notes yet',
                     actionLabel: 'New note',
-                    onAction: () => createNote(context))
-              else ...[
+                    onAction: () => createNote(context)),
+              ] else ...[
                 NotedSection(
                     title: 'Continue writing',
                     boxed: false,
                     child: NoteCard(
                         note: notes.first,
                         tall: true,
-                        onTap: () => openNote(context, notes.first),
+                        onTap: (card) =>
+                            openNote(context, notes.first, card: card),
                         onFavoritePressed: () =>
                             vm.toggleFavorite(notes.first))),
-                MyTasksSection(onSeeAll: onTeams),
+                tasks,
                 if (notes.length > 1)
                   NotedSection(
                       title: 'Recent',

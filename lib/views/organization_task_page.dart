@@ -13,9 +13,11 @@ import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
+import '../widgets/pen_line.dart';
 import '../widgets/text_controller_scope.dart';
 import '../utils/app_tokens.dart';
 import 'add_edit_note_page.dart';
+import 'organization_hierarchy_page.dart';
 import 'organization_task_editor.dart';
 
 class OrganizationTaskPage extends StatefulWidget {
@@ -39,6 +41,9 @@ typedef _TaskDetails = ({
   ScopeRole role,
   List<TaskChecklistItem> checklist,
   Map<String, String> names,
+
+  /// Where the task lives. Null when that could not be read.
+  OrganizationScope? room,
 });
 
 enum _ItemAction { rename, remove }
@@ -124,9 +129,18 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
     final role = await _repository.role(task.roomId);
     if (role == null) return null;
     final checklist = await _repository.checklist(task.id);
-    final members =
-        await OrganizationRepository().members(widget.organizationId);
+    final organizations = OrganizationRepository();
+    final members = await organizations.members(widget.organizationId);
+    OrganizationScope? room;
+    try {
+      room = (await organizations.rooms(widget.organizationId))
+          .where((room) => room.id == widget.roomId)
+          .firstOrNull;
+    } catch (_) {
+      // The task is worth showing without its room's name.
+    }
     return (
+      room: room,
       task: task,
       role: role,
       checklist: checklist,
@@ -140,9 +154,7 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
           data.task.creatorId == _repository.userId);
 
   bool _mayProgress(_TaskDetails data) =>
-      data.role == ScopeRole.manager ||
-      (data.role == ScopeRole.member &&
-          data.task.assigneeId == _repository.userId);
+      data.task.mayFinish(data.role, _repository.userId);
 
   /// Runs [operation], showing a friendly message on failure. Returns
   /// whether it completed without error, so callers can decide whether a
@@ -307,7 +319,6 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
 
   Widget _content(_TaskDetails data) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final task = data.task;
     final mayEdit = _mayEdit(data);
     final mayProgress = _mayProgress(data);
@@ -345,6 +356,17 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                     : 'Status: ${task.status.label}. Only the assignee or a room manager can update progress.'),
               const SizedBox(height: 16),
               NotedSection(children: [
+                if (data.room case final room?)
+                  NotedRow(
+                      title: 'Room',
+                      value: room.name,
+                      onTap: () => navigateToOrgLevel(context,
+                          routeName: orgRoomRouteName(room.id),
+                          fallback: (_) => OrganizationHierarchyPage(
+                              repository: OrganizationRepository(),
+                              organizationId: widget.organizationId,
+                              channelId: room.channelId,
+                              roomId: room.id))),
                 NotedRow(
                     title: 'Assignee',
                     value: task.assigneeId == null
@@ -365,42 +387,40 @@ class _OrganizationTaskPageState extends State<OrganizationTaskPage>
                       ? 'Checklist'
                       : 'Checklist · $done/${data.checklist.length}',
                   action: mayEdit ? 'Add item' : null,
-                  onAction: _busy ? null : _editChecklist,
-                  children: [
-                    for (final item in data.checklist)
-                      ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 2),
-                          leading: Checkbox(
-                              semanticLabel: item.title,
-                              value: item.completed,
-                              onChanged: !mayProgress || _busy
-                                  ? null
-                                  : (checked) => _run(() =>
-                                      _repository.changeChecklist(
-                                          task.id, TaskChecklistAction.toggle,
-                                          itemId: item.id,
-                                          completed: checked))),
-                          title: Text(item.title,
-                              style: TextStyle(
-                                  decoration: item.completed
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  color: item.completed
-                                      ? scheme.onSurfaceVariant
-                                      : scheme.onSurface)),
-                          trailing: !mayEdit
-                              ? null
-                              : NotedMenuButton<_ItemAction>(
-                                  tooltip: 'Manage ${item.title}',
-                                  enabled: !_busy,
-                                  options: const [
-                                    NotedOption(_ItemAction.rename, 'Rename'),
-                                    NotedOption(_ItemAction.remove, 'Remove',
-                                        danger: true),
-                                  ],
-                                  onSelected: (action) => _checklistAction(item, action))),
-                  ]),
+                  onAction: _busy ? null : _editChecklist),
+              if (data.checklist.isNotEmpty) ...[
+                PenLine(
+                    value: done / data.checklist.length,
+                    semanticsLabel: 'Checklist'),
+                const SizedBox(height: 8),
+                NotedSection(children: [
+                  for (final item in data.checklist)
+                    NotedRow(
+                        title: item.title,
+                        struck: item.completed,
+                        leading: Checkbox(
+                            semanticLabel: item.title,
+                            value: item.completed,
+                            onChanged: !mayProgress || _busy
+                                ? null
+                                : (checked) => _run(() =>
+                                    _repository.changeChecklist(
+                                        task.id, TaskChecklistAction.toggle,
+                                        itemId: item.id, completed: checked))),
+                        trailing: !mayEdit
+                            ? null
+                            : NotedMenuButton<_ItemAction>(
+                                tooltip: 'Manage ${item.title}',
+                                enabled: !_busy,
+                                options: const [
+                                  NotedOption(_ItemAction.rename, 'Rename'),
+                                  NotedOption(_ItemAction.remove, 'Remove',
+                                      danger: true),
+                                ],
+                                onSelected: (action) =>
+                                    _checklistAction(item, action))),
+                ]),
+              ],
               if (data.checklist.isEmpty && !mayEdit)
                 Text('No checklist items', style: theme.textTheme.bodySmall),
             ]));

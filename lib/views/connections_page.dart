@@ -14,7 +14,7 @@ import '../widgets/my_tasks_section.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/activity_sheet.dart';
-import 'organization_workspaces_page.dart';
+import 'organizations_section.dart';
 
 class ConnectionsPage extends StatefulWidget {
   const ConnectionsPage({super.key, this.active = true});
@@ -136,25 +136,13 @@ class _ConnectionsPageState extends State<ConnectionsPage>
     final uid = vm.user?.uid ?? '';
     return NotedPage.tab(
         title: 'Teams',
+        actions: [
+          // Already here, so a connection item has nowhere else to go.
+          ActivityBell(onConnections: () {}),
+        ],
         padding: const EdgeInsets.fromLTRB(
             AppSpacing.gutter, 24, AppSpacing.gutter, 100),
         children: [
-          const SizedBox(height: 16),
-          NotedSection(children: [
-            NotedRow(
-                title: 'Organizations',
-                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                    builder: (_) => const OrganizationWorkspacesPage()))),
-            NotedRow(
-                title: 'Activity',
-                onTap: () => showActivity(context, uid: uid)),
-          ]),
-          const MyTasksSection(limit: 20),
-          if (notes.isNotEmpty)
-            NotedSection(title: 'Live notes', children: [
-              for (final note in notes)
-                NoteRow(note, onTap: () => openNote(context, note)),
-            ]),
           if (vm.incomingRequests.isNotEmpty)
             Semantics(
                 liveRegion: true,
@@ -185,6 +173,13 @@ class _ConnectionsPageState extends State<ConnectionsPage>
                                       'You and ${c.otherName(uid)} are now connected')),
                         ])),
                 ])),
+          OrganizationsSection(active: widget.active),
+          const MyTasksSection(),
+          if (notes.isNotEmpty)
+            NotedSection(title: 'Live notes', children: [
+              for (final note in notes)
+                NoteRow(note, onTap: () => openNote(context, note)),
+            ]),
           const NotedSection(title: 'People'),
           NotedField(
               controller: _email,

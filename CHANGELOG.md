@@ -3,6 +3,11 @@
 ## Unreleased
 
 - New first screens: one welcome screen instead of a three-page tour, and sign-in, sign-up and code pages that look like coloured note paper. Sign-up asks for your password once, a complete email code submits by itself, and the main button stays above the keyboard.
+- Teams opens on your organizations. Create one or enter an invitation code right there, without an extra list page.
+- Finish a task where you see it: on Home, on Teams, in a room and in its task list. A pen stroke crosses it out, and Undo brings it back. Every list updates at once.
+- A room has New task and New note on its own page, and a task names its room and takes you there.
+- Home shows your tasks even before you have written a note.
+- A note opens out of its card and returns to it when you close it. Reduce motion turns this off.
 - Every screen is quieter: one title per page, far fewer descriptions, icons and boxes, and the same buttons, rows, menus and sheets everywhere.
 - Your profile, workspaces and settings are now one page. Tap your picture on Home. The Profile tab and its writing statistics are gone.
 - The + button is black. Black marks the main action; green means done, on or live.

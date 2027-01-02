@@ -96,3 +96,82 @@ class _PenLinePainter extends CustomPainter {
   bool shouldRepaint(_PenLinePainter old) =>
       old.value != value || old.ink != ink || old.track != track;
 }
+
+/// Text that a pen stroke crosses out once it is done, line by line.
+class StruckText extends StatelessWidget {
+  const StruckText(this.text, {super.key, required this.struck, this.style});
+
+  final String text;
+  final bool struck;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final end = struck ? 1.0 : 0.0;
+    return TweenAnimationBuilder<double>(
+        // Starts where it ends: only a change is drawn, not the first look.
+        tween: Tween(begin: end, end: end),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.standard * 1.5,
+        curve: Curves.easeInOutCubic,
+        builder: (context, t, _) {
+          final drawn = base.copyWith(
+              color: Color.lerp(
+                  base.color ?? scheme.onSurface, scheme.onSurfaceVariant, t));
+          return CustomPaint(
+              foregroundPainter: _StrikePainter(
+                  t,
+                  text,
+                  drawn,
+                  MediaQuery.textScalerOf(context),
+                  Directionality.of(context),
+                  scheme.primary),
+              child: Text(text, style: drawn));
+        });
+  }
+}
+
+class _StrikePainter extends CustomPainter {
+  const _StrikePainter(
+      this.t, this.text, this.style, this.scaler, this.direction, this.ink);
+  final double t;
+  final String text;
+  final TextStyle style;
+  final TextScaler scaler;
+  final TextDirection direction;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0) return;
+    final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textScaler: scaler,
+        textDirection: direction)
+      ..layout(maxWidth: size.width);
+    final path = Path();
+    for (final line in painter.computeLineMetrics()) {
+      if (line.width == 0) continue;
+      final y = line.baseline - line.ascent * .3;
+      final third = line.width / 3;
+      // A hand is never quite straight.
+      path
+        ..moveTo(line.left - 2, y + 1)
+        ..cubicTo(line.left + third, y - 1.5, line.left + third * 2, y + 1.5,
+            line.left + line.width + 3, y - .5);
+    }
+    painter.dispose();
+    drawPen(canvas, path, t, ink, 2);
+  }
+
+  @override
+  bool shouldRepaint(_StrikePainter old) =>
+      old.t != t ||
+      old.text != text ||
+      old.style != style ||
+      old.scaler != scaler ||
+      old.ink != ink;
+}

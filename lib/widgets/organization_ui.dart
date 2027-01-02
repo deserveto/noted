@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/organization_task.dart';
 import '../utils/app_tokens.dart';
+import 'finishable_row.dart';
 import 'noted_ui.dart';
 
 /// Maps a raw backend invitation status ('pending', 'accepted', 'declined',
@@ -355,33 +356,35 @@ bool isOverdue(DateTime? dueOn, {bool completed = false}) =>
     DateUtils.dateOnly(dueOn).isBefore(DateUtils.dateOnly(DateTime.now()));
 
 /// A task as one line: its title, then status, due date and [details]. Red
-/// means overdue.
+/// means overdue. With [setDone] it can be finished right here.
 class TaskRow extends StatelessWidget {
   const TaskRow(this.task,
-      {super.key, required this.onTap, this.details = const [], this.leading});
+      {super.key,
+      required this.onTap,
+      this.details = const [],
+      this.setDone,
+      this.leaves = false});
   final OrganizationTask task;
   final VoidCallback? onTap;
   final List<String?> details;
-  final Widget? leading;
+  final SetDone? setDone;
+  final bool leaves;
 
   @override
-  Widget build(BuildContext context) {
-    final completed = task.status == OrganizationTaskStatus.completed;
-    return NotedRow(
-        title: task.title,
-        subtitle: [
-          task.status.label,
-          if (task.dueOn != null)
-            dueLabel(context, task.dueOn!, completed: completed),
-          if (task.checklistTotal > 0)
-            'Checklist ${task.checklistDone}/${task.checklistTotal}',
-          ...details.nonNulls.where((detail) => detail.isNotEmpty),
-        ].join(' · '),
-        subtitleColor: isOverdue(task.dueOn, completed: completed)
-            ? Theme.of(context).colorScheme.error
-            : null,
-        leading: leading,
-        chevron: false,
-        onTap: onTap);
-  }
+  Widget build(BuildContext context) => FinishableRow(
+      key: ValueKey(task.id),
+      title: task.title,
+      subtitle: [
+        task.status.label,
+        if (task.dueOn != null)
+          dueLabel(context, task.dueOn!, completed: task.completed),
+        if (task.checklistTotal > 0)
+          'Checklist ${task.checklistDone}/${task.checklistTotal}',
+        ...details.nonNulls.where((detail) => detail.isNotEmpty),
+      ].join(' · '),
+      completed: task.completed,
+      overdue: isOverdue(task.dueOn, completed: task.completed),
+      leaves: leaves,
+      setDone: setDone,
+      onTap: onTap);
 }

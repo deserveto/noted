@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../utils/app_tokens.dart';
+import 'pen_line.dart';
 import 'reference_icon.dart';
 
 /// A screen. The title appears once: in the app bar of a page you opened, or
@@ -188,6 +189,7 @@ class NotedRow extends StatelessWidget {
   const NotedRow({
     super.key,
     required this.title,
+    this.struck,
     this.subtitle,
     this.subtitleColor,
     this.subtitleLines = 3,
@@ -211,6 +213,7 @@ class NotedRow extends StatelessWidget {
     required ValueChanged<bool>? onChanged,
   })  : _on = on,
         _onChanged = onChanged,
+        struck = null,
         subtitleColor = null,
         subtitleLines = 3,
         leading = null,
@@ -223,6 +226,10 @@ class NotedRow extends StatelessWidget {
         enabled = true;
 
   final String title;
+
+  /// Crosses the title out when true. Leave null for rows that are not done
+  /// or open.
+  final bool? struck;
   final String? subtitle;
   final Color? subtitleColor;
   final int subtitleLines;
@@ -247,14 +254,16 @@ class NotedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final heading = Text(title,
-        style: theme.textTheme.bodyLarge?.copyWith(
-            fontWeight: FontWeight.w500,
-            color: !enabled
-                ? scheme.onSurfaceVariant
-                : danger
-                    ? scheme.error
-                    : scheme.onSurface));
+    final style = theme.textTheme.bodyLarge?.copyWith(
+        fontWeight: FontWeight.w500,
+        color: !enabled
+            ? scheme.onSurfaceVariant
+            : danger
+                ? scheme.error
+                : scheme.onSurface);
+    final heading = struck == null
+        ? Text(title, style: style)
+        : StruckText(title, struck: struck!, style: style);
     final detail = subtitle == null || subtitle!.isEmpty
         ? null
         : Text(subtitle!,
@@ -274,7 +283,11 @@ class NotedRow extends StatelessWidget {
       selected: selected,
       child: ListTile(
         enabled: enabled,
-        contentPadding: _padding,
+        // A checkbox brings its own space around it.
+        contentPadding: leading is Checkbox
+            ? const EdgeInsets.fromLTRB(4, 4, 16, 4)
+            : _padding,
+        horizontalTitleGap: leading is Checkbox ? 4 : null,
         minVerticalPadding: 10,
         minLeadingWidth: 0,
         leading: leading,

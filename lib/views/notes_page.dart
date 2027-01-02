@@ -255,7 +255,7 @@ class _NotesPageState extends State<NotesPage> {
                 AppSpacing.gutter, 0, AppSpacing.gutter, bottomPadding),
             sliver: SliverNotesMasonry(
                 notes: results,
-                onOpen: (n) => openNote(context, n),
+                onOpen: (n, card) => openNote(context, n, card: card),
                 onFavorite: vm.toggleFavorite,
                 onLongPress: _cardMenu,
                 list: _list),

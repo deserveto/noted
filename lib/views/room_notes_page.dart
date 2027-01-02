@@ -46,6 +46,28 @@ Future<void> openRoomNote(
   ));
 }
 
+/// Starts a note in a room. Throws when this person may not write there.
+Future<void> createRoomNote(
+  BuildContext context, {
+  required String roomId,
+  String? roomLabel,
+  String? organizationId,
+}) async {
+  final editor = RoomNoteRepository(roomId);
+  final uid = context.read<AuthViewModel>().user?.uid ?? '';
+  await editor.refreshRole();
+  if (!editor.canEdit) throw StateError('Room is read-only.');
+  if (!context.mounted || !editor.sameAccount) return;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => AddEditNotePage(
+      note: NoteModel.empty(uid).copyWith(category: 'General'),
+      roomNotes: editor,
+      roomLabel: roomLabel,
+      organizationId: organizationId,
+    ),
+  ));
+}
+
 class RoomNotesPage extends StatefulWidget {
   const RoomNotesPage({
     super.key,
@@ -218,31 +240,18 @@ class _RoomNotesPageState extends State<RoomNotesPage>
   Future<void> _open(String? id) async {
     if (_opening || !_repository.sameAccount) return;
     setState(() => _opening = true);
-    final editor = RoomNoteRepository(widget.roomId);
-    final uid = context.read<AuthViewModel>().user?.uid ?? '';
+    final label = widget.roomLabel ?? widget.roomName;
     try {
-      if (id != null) {
-        await openRoomNote(
-          context,
-          editor: editor,
-          noteId: id,
-          roomLabel: widget.roomLabel ?? widget.roomName,
-          organizationId: widget.organizationId,
-        );
-        return;
-      }
-      await editor.refreshRole();
-      if (!editor.canEdit) throw StateError('Room is read-only.');
-      final note = NoteModel.empty(uid).copyWith(category: 'General');
-      if (!mounted || !editor.sameAccount) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => AddEditNotePage(
-          note: note,
-          roomNotes: editor,
-          roomLabel: widget.roomLabel ?? widget.roomName,
-          organizationId: widget.organizationId,
-        ),
-      ));
+      id == null
+          ? await createRoomNote(context,
+              roomId: widget.roomId,
+              roomLabel: label,
+              organizationId: widget.organizationId)
+          : await openRoomNote(context,
+              editor: RoomNoteRepository(widget.roomId),
+              noteId: id,
+              roomLabel: label,
+              organizationId: widget.organizationId);
     } catch (_) {
       if (mounted) notedToast(context, 'This room note is unavailable.');
     } finally {

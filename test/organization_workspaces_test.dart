@@ -18,7 +18,7 @@ import 'package:noted/views/organization_channel_progress_page.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
-import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/views/organizations_section.dart';
 import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/organization_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -115,8 +115,12 @@ void main() {
     addTearDown(client.dispose);
     await _signIn(client, _actor);
     await tester.pumpWidget(MaterialApp(
-        home: OrganizationWorkspacesPage(
-            repository: OrganizationRepository(client: client))));
+        home: Scaffold(
+ body: ListView(children: [OrganizationsSection(repository: OrganizationRepository(client: client))]))));
+    await tester.pumpAndSettle();
+    // Archived ones stay out of the way until asked for.
+    expect(find.text('Studio'), findsNothing);
+    await tester.tap(find.text('Show archived'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
@@ -366,9 +370,8 @@ void main() {
     addTearDown(client.dispose);
     await _signIn(client, _actor);
     await tester.pumpWidget(MaterialApp(
-      home: OrganizationWorkspacesPage(
-        repository: OrganizationRepository(client: client),
-      ),
+      home: Scaffold(
+ body: ListView(children: [OrganizationsSection(repository: OrganizationRepository(client: client))])),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Studio'));

@@ -15,6 +15,7 @@ import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
 import 'organization_channel_progress_page.dart';
+import 'organization_task_editor.dart';
 import 'organization_task_page.dart';
 import 'organization_workspaces_page.dart';
 import 'room_notes_page.dart';
@@ -234,6 +235,34 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           ),
         ),
       );
+
+  Future<void> _newTask(ScopeRole role) async {
+    try {
+      await editOrganizationTask(context,
+          repository: _tasks,
+          roomId: _roomId!,
+          mayAssign: role == ScopeRole.manager);
+    } catch (_) {
+      if (mounted) {
+        notedToast(context,
+            'Couldn’t create the task. Check your access and try again.');
+      }
+    }
+  }
+
+  Future<void> _newNote(String roomLabel) async {
+    try {
+      await createRoomNote(context,
+          roomId: _roomId!,
+          roomLabel: roomLabel,
+          organizationId: _organizationId);
+    } catch (_) {
+      if (mounted) {
+        notedToast(
+            context, 'Couldn’t start a note. Check your access and try again.');
+      }
+    }
+  }
 
   Future<void> _renameOrCreate([OrganizationScope? scope]) async {
     final isRoom = scope == null ? !_isRoot : _roomId != null;
@@ -650,6 +679,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
               notes: _notes,
               onOpenTask: _openTask,
               onOpenNote: (note) => _openNote(note, roomLabel),
+              onNewTask: _newTask,
+              onNewNote: () => _newNote(roomLabel),
               onAllTasks: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                     builder: (_) => RoomTasksPage(

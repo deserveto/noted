@@ -24,12 +24,32 @@ class NoteCard extends StatefulWidget {
       this.compact = false,
       this.tall = false,
       this.list = false,
+      this.still = false,
       this.onLongPress});
   final NoteModel note;
   final Color? color;
-  final VoidCallback onTap, onFavoritePressed;
+
+  /// Gets the card's own context, so the note can open out of it.
+  final ValueChanged<BuildContext> onTap;
+  final VoidCallback onFavoritePressed;
   final VoidCallback? onLongPress;
   final bool compact, tall, list;
+
+  /// A picture of the card for a transition: it shows no live people, which
+  /// would open another connection.
+  final bool still;
+
+  /// This card as it looks now, for the transition into its note.
+  NoteCard picture() => NoteCard(
+      note: note,
+      color: color,
+      onTap: (_) {},
+      onFavoritePressed: () {},
+      compact: compact,
+      tall: tall,
+      list: list,
+      still: true);
+
   @override
   State<NoteCard> createState() => _NoteCardState();
 }
@@ -67,7 +87,7 @@ class _NoteCardState extends State<NoteCard> {
               borderRadius: AppRadii.noteAll,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                  onTap: widget.onTap,
+                  onTap: () => widget.onTap(context),
                   onLongPress: widget.onLongPress,
                   onHighlightChanged: (v) => setState(() => _pressed = v),
                   child: Semantics(
@@ -146,7 +166,7 @@ class _NoteCardState extends State<NoteCard> {
                                                                         .dark
                                                                 ? .72
                                                                 : .78)))),
-                                    if (note.isLive)
+                                    if (note.isLive && !widget.still)
                                       LiveAvatarStack(
                                           note: note, background: bg)
                                   ]),
@@ -216,7 +236,8 @@ class SliverNotesMasonry extends StatelessWidget {
       this.onLongPress,
       this.list = false});
   final List<NoteModel> notes;
-  final ValueChanged<NoteModel> onOpen, onFavorite;
+  final void Function(NoteModel note, BuildContext card) onOpen;
+  final ValueChanged<NoteModel> onFavorite;
   final ValueChanged<NoteModel>? onLongPress;
   final bool list;
 
@@ -239,7 +260,7 @@ class SliverNotesMasonry extends StatelessWidget {
               note: note,
               tall: (i ~/ 2 + i % 2).isEven,
               list: list,
-              onTap: () => onOpen(note),
+              onTap: (card) => onOpen(note, card),
               onLongPress:
                   onLongPress == null ? null : () => onLongPress!(note),
               onFavoritePressed: () => onFavorite(note)),

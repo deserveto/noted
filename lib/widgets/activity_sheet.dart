@@ -30,7 +30,7 @@ class _ActivityBellState extends State<ActivityBell> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = context.watch<AuthViewModel>().user?.uid;
+    final uid = context.watch<AuthViewModel?>()?.user?.uid;
     if (uid == null) return const SizedBox.shrink();
     if (_uid != uid || _stream == null) {
       _uid = uid;
@@ -41,7 +41,7 @@ class _ActivityBellState extends State<ActivityBell> {
         builder: (context, snapshot) {
           final unread = snapshot.data ?? false;
           return IconButton(
-              tooltip: unread ? 'Notifications, new activity' : 'Notifications',
+              tooltip: unread ? 'Activity, something new' : 'Activity',
               onPressed: () => showActivity(context,
                   uid: uid, onConnections: widget.onConnections),
               icon: Stack(clipBehavior: Clip.none, children: [

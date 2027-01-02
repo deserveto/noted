@@ -16,6 +16,7 @@ import 'package:noted/views/organization_hierarchy_page.dart';
 import 'package:noted/views/organization_members_page.dart';
 import 'package:noted/views/organization_task_page.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/views/organizations_section.dart';
 import 'package:noted/views/room_notes_page.dart';
 import 'package:noted/views/room_tasks_page.dart';
 import 'package:noted/widgets/activity_sheet.dart';
@@ -375,10 +376,9 @@ void main() {
       }
 
       // 1. Directory
-      await tester.pumpWidget(wrap(OrganizationWorkspacesPage(
-        key: const ValueKey('dir'),
-        repository: repo,
-      )));
+      await tester.pumpWidget(wrap(Scaffold(
+ body: ListView(children: [OrganizationsSection(key: const ValueKey('dir'),
+        repository: repo)]))));
       await tester.pumpAndSettle();
       await checkScrolled('North Studio Creative Workspace');
 

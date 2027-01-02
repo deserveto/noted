@@ -7,16 +7,14 @@ import '../models/organization_membership.dart';
 import '../models/organization_model.dart';
 import '../models/organization_scope.dart';
 import '../repositories/organization_repository.dart';
-import '../utils/organization_links.dart';
 import '../widgets/activity_sheet.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
-import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
+import '../widgets/reference_icon.dart';
 import 'organization_channel_progress_page.dart';
 import 'organization_hierarchy_page.dart';
-import 'organization_invitation_page.dart';
 import 'organization_members_page.dart';
 
 typedef _DirectoryOrHome = ({
@@ -28,15 +26,17 @@ typedef _DirectoryOrHome = ({
   int? memberCount,
 });
 
+/// One organization: its progress, rooms, members and administration. The list
+/// of organizations is on the Teams tab.
 class OrganizationWorkspacesPage extends StatefulWidget {
   const OrganizationWorkspacesPage({
     super.key,
     this.repository,
-    this.organizationId,
+    required this.organizationId,
   });
 
   final OrganizationRepository? repository;
-  final String? organizationId;
+  final String organizationId;
 
   @override
   State<OrganizationWorkspacesPage> createState() =>
@@ -53,7 +53,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   bool _busy = false;
   bool _accountChanged = false;
 
-  bool get _isList => widget.organizationId == null;
   bool get _sameAccount =>
       !_accountChanged && _userId != null && _repository.userId == _userId;
 
@@ -103,16 +102,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
 
   Future<_DirectoryOrHome> _load() async {
     final id = widget.organizationId;
-    if (id == null) {
-      return (
-        organizations: await _repository.list(),
-        role: null,
-        channels: const <OrganizationScope>[],
-        rooms: const <OrganizationScope>[],
-        managedChannels: const <String>{},
-        memberCount: null,
-      );
-    }
     final organization = await _repository.find(id);
     if (organization == null) {
       return (
@@ -158,72 +147,6 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       managedChannels: results[4] as Set<String>,
       memberCount: members.length,
     );
-  }
-
-  Future<void> _open(String id) async {
-    if (!_sameAccount) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        settings: RouteSettings(name: orgOrganizationRouteName(id)),
-        builder: (_) => OrganizationWorkspacesPage(
-          repository: _repository,
-          organizationId: id,
-        ),
-      ),
-    );
-    if (mounted) setState(_refresh);
-  }
-
-  Future<void> _openRecent(
-    ({
-      String organizationId,
-      String organizationName,
-      String? channelId,
-      String? channelName,
-      String? roomId,
-      String? roomName,
-    }) recent,
-  ) async {
-    if (!_sameAccount) return;
-    if (recent.channelId != null) {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          settings: RouteSettings(
-            name: recent.roomId != null
-                ? orgRoomRouteName(recent.roomId!)
-                : orgChannelRouteName(recent.channelId!),
-          ),
-          builder: (_) => OrganizationHierarchyPage(
-            repository: _repository,
-            organizationId: recent.organizationId,
-            organizationName: recent.organizationName,
-            channelId: recent.channelId,
-            channelName: recent.channelName,
-            roomId: recent.roomId,
-          ),
-        ),
-      );
-      if (mounted) setState(_refresh);
-      return;
-    }
-    await _open(recent.organizationId);
-  }
-
-  Future<void> _respondToInvitation() async {
-    final token = await showNotedSheet<String>(context,
-        title: 'Enter invitation code',
-        builder: (_) => const _InvitationCodeForm());
-    if (token == null || !mounted || !_sameAccount) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        settings: const RouteSettings(name: organizationInviteRouteName),
-        builder: (_) => OrganizationInvitationPage(
-          token: token,
-          repository: _repository,
-        ),
-      ),
-    );
-    if (mounted) setState(_refresh);
   }
 
   Future<void> _showMembers(
@@ -315,22 +238,13 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         channelId: room.channelId, roomId: room.roomId);
   }
 
-  Future<void> _edit([Organization? organization]) async {
-    final profile = await showNotedSheet<({String name, String description})>(
-        context,
-        title:
-            organization == null ? 'New organization' : 'Organization settings',
-        builder: (_) => _OrganizationProfileForm(organization));
+  Future<void> _edit(Organization organization) async {
+    final profile = await askOrganizationProfile(context, organization);
     if (profile == null || !mounted || !_sameAccount) return;
     await _run(() async {
-      if (organization == null) {
-        final id = await _repository.create(profile.name, profile.description);
-        if (mounted) await _open(id);
-      } else {
-        await _repository.update(
-            organization.id, profile.name, profile.description);
-        if (mounted) notedToast(context, 'Organization profile saved.');
-      }
+      await _repository.update(
+          organization.id, profile.name, profile.description);
+      if (mounted) notedToast(context, 'Organization profile saved.');
     });
   }
 
@@ -416,16 +330,7 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
       builder: (context, snapshot) {
         final items = snapshot.data?.organizations;
         return NotedPage(
-            title: _isList
-                ? 'Organizations'
-                : items?.firstOrNull?.name ?? 'Organization',
-            actions: [
-              if (_isList && _sameAccount)
-                IconButton(
-                    tooltip: 'New organization',
-                    onPressed: _busy ? null : _edit,
-                    icon: const ReferenceIcon('plus')),
-            ],
+            title: items?.firstOrNull?.name ?? 'Organization',
             body: _body(snapshot));
       });
 
@@ -457,61 +362,13 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
-            children: _isList
-                ? _directory(items)
-                : items.isEmpty
-                    ? const [
-                        NotedStatus.empty('Organization unavailable',
-                            message:
-                                'This organization is no longer available to your account.'),
-                      ]
-                    : _details(items.single, data)));
-  }
-
-  List<Widget> _directory(List<Organization> items) {
-    final active = items.where((o) => !o.isArchived).toList();
-    final archived = items.where((o) => o.isArchived).toList();
-    final recent = OrgRecentContext.forUser(_userId);
-    final recentValid =
-        recent != null && active.any((o) => o.id == recent.organizationId);
-
-    Widget row(Organization item) => NotedRow(
-        leading: NotedAvatar(name: item.name, uid: item.id, size: 38),
-        title: item.name,
-        subtitle: item.description,
-        onTap: _busy ? null : () => _open(item.id));
-    return [
-      if (recentValid) ...[
-        NotedSection(children: [
-          NotedRow(
-              title:
-                  'Continue in ${recent.roomName ?? recent.channelName ?? recent.organizationName}',
-              subtitle: [
-                if (recent.roomName != null || recent.channelName != null)
-                  recent.organizationName,
-                if (recent.channelName != null && recent.roomName != null)
-                  recent.channelName!,
-              ].join(' / '),
-              onTap: _busy ? null : () => _openRecent(recent)),
-        ]),
-        const SizedBox(height: 16),
-      ],
-      if (items.isEmpty)
-        NotedStatus.empty('No organizations yet',
-            message: 'Create one for your team, or join with a code.',
-            actionLabel: 'New organization',
-            onAction: _busy ? null : _edit),
-      if (active.isNotEmpty)
-        NotedSection(children: [for (final item in active) row(item)]),
-      if (archived.isNotEmpty)
-        NotedSection(
-            title: 'Archived',
-            children: [for (final item in archived) row(item)]),
-      const SizedBox(height: 16),
-      NotedButton('Enter invitation code',
-          kind: NotedButtonKind.quiet,
-          onPressed: _busy ? null : _respondToInvitation),
-    ];
+            children: items.isEmpty
+                ? const [
+                    NotedStatus.empty('Organization unavailable',
+                        message:
+                            'This organization is no longer available to your account.'),
+                  ]
+                : _details(items.single, data)));
   }
 
   List<Widget> _details(Organization organization, _DirectoryOrHome data) {
@@ -744,6 +601,15 @@ class _ChannelHeading extends StatelessWidget {
       );
 }
 
+/// Asks for the name and description of [organization], or of a new one.
+Future<({String name, String description})?> askOrganizationProfile(
+        BuildContext context,
+        [Organization? organization]) =>
+    showNotedSheet<({String name, String description})>(context,
+        title:
+            organization == null ? 'New organization' : 'Organization settings',
+        builder: (_) => _OrganizationProfileForm(organization));
+
 class _OrganizationProfileForm extends StatefulWidget {
   const _OrganizationProfileForm(this.organization);
 
@@ -788,48 +654,5 @@ class _OrganizationProfileFormState extends State<_OrganizationProfileForm> {
                 ? null
                 : () => Navigator.pop(context,
                     (name: _name.text, description: _description.text))),
-      ]);
-}
-
-class _InvitationCodeForm extends StatefulWidget {
-  const _InvitationCodeForm();
-
-  @override
-  State<_InvitationCodeForm> createState() => _InvitationCodeFormState();
-}
-
-class _InvitationCodeFormState extends State<_InvitationCodeForm> {
-  final _input = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final token =
-        organizationInviteTokenFromLink(_input.text.trim(), allowRawCode: true);
-    if (token == null) {
-      setState(() => _error = 'Paste the full invitation code or link.');
-    } else {
-      Navigator.pop(context, token);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(mainAxisSize: MainAxisSize.min, children: [
-        NotedField(
-            controller: _input,
-            label: 'Invitation code or link',
-            error: _error,
-            autofocus: true,
-            autocorrect: false,
-            onChanged: (_) => setState(() => _error = null),
-            onSubmitted: (_) => _submit()),
-        const SizedBox(height: 20),
-        NotedButton('Review invitation', onPressed: _submit),
       ]);
 }

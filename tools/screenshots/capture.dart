@@ -335,7 +335,7 @@ final shots = <Shot>[
   Shot('27-recently-deleted', () => const RecentlyDeletedPage()),
   Shot('28-workspaces', () => const WorkspacesPage()),
   Shot('29-activity', () => const MainShell(), steps: (t) async {
-    await t.tap(find.byTooltip('Notifications, new activity').first);
+    await t.tap(find.byTooltip('Activity, something new').first);
     await t.pumpAndSettle();
   }),
   Shot('30-calendar', () => const MainShell(), steps: (t) async {
@@ -360,9 +360,8 @@ final shots = <Shot>[
     showUpdateDialog(t.element(find.byType(ListView).first), vm, release);
     await t.pumpAndSettle();
   }),
-  Shot('40-organizations', () => const OrganizationWorkspacesPage()),
-  Shot('41-organization', () => const OrganizationWorkspacesPage(),
-      steps: tapText('Northwind Studio')),
+  Shot('41-organization',
+      () => const OrganizationWorkspacesPage(organizationId: org)),
   Shot(
       '42-members',
       () => OrganizationMembersPage(

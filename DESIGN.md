@@ -20,7 +20,7 @@ Welcome is one screen, not a tour. Note cards fall into place, then one pen stro
 
 Sign in, sign up and email verification all use `AuthPage`: a sheet of note paper (`AppColors.paperTint`: blue, yellow, mint) with the form low on the page, the logo large behind the title, and a `PenLine` that fills as fields become valid. With the keyboard open, the main button stays visible and the large logo and the bottom link step aside. Ask for a password once; the eye button is how people check it. A complete 6-digit code submits by itself.
 
-`PenLine` means progress towards done. Use it for that only, never as decoration.
+`PenLine` means progress towards done: a form, a code, a checklist, a room's tasks. Finishing something crosses it out with the same pen (`StruckText`). Use it for that only, never as decoration.
 
 ## Tokens
 
@@ -110,11 +110,19 @@ Cards show category and workspace, title, plain-text preview, relative edit time
 
 Destructive actions: anything reversible (delete your own note, archive a task, remove attachment or checklist item, apply an AI edit) completes immediately and offers Undo through `notedToast`; anything irreversible or affecting other people (permanent delete, delete a shared note, stop live sharing, revoke access, transfer ownership, delete organization, leave organization) asks first through `notedConfirm(destructive: true)` naming the consequence. Error text comes from `friendlyError`; raw exception text never reaches the UI.
 
-Organizations: the feature is "Organizations"; rooms sit directly in the organization and hold Notes and Tasks. Channels are optional groups: name them only when the person can see two or more, as headings above their rooms and in paths. With one channel, leave it out of the screen, path and copy; it stays reachable under Administration. The organization page opens on task progress and rooms, since those are what people come for; Activity, Members and Administration follow. Room rows carry no icon, so they are not mistaken for notes. Personal "Workspaces" are a separate feature; never call organizations workspaces. People are Connections (personal) or Members (organization).
+Organizations: the feature is "Organizations". They are listed on Teams, where New creates one and "Enter invitation code" joins one; invitation emails name that path (Teams > Organizations > Enter invitation code), so keep it. Requests waiting for an answer come first on Teams. Rooms sit directly in the organization and hold Notes and Tasks. Channels are optional groups: name them only when the person can see two or more, as headings above their rooms and in paths. With one channel, leave it out of the screen, path and copy; it stays reachable under Administration. The organization page opens on task progress and rooms, since those are what people come for; Activity, Members and Administration follow. Room rows carry no icon, so they are not mistaken for notes. Personal "Workspaces" are a separate feature; never call organizations workspaces. People are Connections (personal) or Members (organization).
 
 Noted AI: always named "Noted AI". The screen has a title, history and new-chat actions, one line on what it reads, and business actions (summary, action items, decisions, risks and open questions, status update, related notes). Answers are labelled "Not saved", cite their source notes, and change nothing until the person saves, inserts or replaces.
 
 Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips. The editor shows a check while everything is saved, and words only when something needs attention. Counts, save status, errors and streamed AI answers use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet 200–240ms motion; skeleton pulses use 1200ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
+
+## Motion
+
+Motion explains where something came from or went. It is never decoration, it never delays a tap, and with Reduce motion the result simply appears.
+
+- A note card opens into its page and shrinks back into its place (`openNote(context, note, card: card)`, `CardPageRoute`, 320 ms in, 260 ms out). If the card is gone by then, the page fades. Everything else uses the platform's page transition.
+- A task is finished where it stands (`FinishableRow`): the check answers at once, the pen crosses the title out, and in a list of open tasks the row folds away after 0.7 s. A refused change comes back. Undo returns the task to the status it had. Show a check only to people who may finish the task (`OrganizationTask.mayFinish`).
+- `OrganizationTaskRepository.changes` tells every list on screen that a task changed, so nothing stays stale.
 
 ## Photos in notes
 
