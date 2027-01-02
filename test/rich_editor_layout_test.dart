@@ -14,6 +14,7 @@ import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/add_edit_note_page.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/inline_ai_popup.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/markdown_formatter.dart';
@@ -262,17 +263,18 @@ void main() {
               ],
               home: AddEditNotePage(note: note, repository: repo))));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ActionChip, 'Database'));
+      await tester.tap(find.widgetWithText(TextButton, 'Database'));
       await tester.pumpAndSettle();
       for (final label in ['Database', 'Projects']) {
-        final chipFinder = find.widgetWithText(ChoiceChip, label);
-        final chip = tester.widget<ChoiceChip>(chipFinder);
+        final chipFinder = find.widgetWithText(NotedChip, label).last;
         final labelFinder =
             find.descendant(of: chipFinder, matching: find.text(label));
         final foreground =
             DefaultTextStyle.of(tester.element(labelFinder)).style.color!;
-        final background =
-            chip.selected ? chip.selectedColor! : chip.backgroundColor!;
+        final background = tester
+            .widget<Material>(find.descendant(
+                of: chipFinder, matching: find.byType(Material)))
+            .color!;
         final ratio = (foreground.computeLuminance() + .05) /
             (background.computeLuminance() + .05);
         expect(ratio > 1 ? ratio : 1 / ratio, greaterThanOrEqualTo(4.5));
@@ -381,8 +383,6 @@ void main() {
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete note'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
     await tester.pump();
     repo.created.complete('created-note');
     await tester.pumpAndSettle();
@@ -459,9 +459,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
+    // Your own note is deleted right away; Undo is the safety net.
     await tester.tap(find.text('Delete note'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
     await tester.pumpAndSettle();
     expect(repo.deleted, 1);
     expect(find.text('Undo'), findsOneWidget);

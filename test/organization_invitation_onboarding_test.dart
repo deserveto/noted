@@ -245,7 +245,7 @@ void main() {
     expect(find.text('North Studio'), findsOneWidget);
     expect(find.text('Design / Product launch'), findsOneWidget);
     expect(find.text('Invited by Jamie Lee'), findsOneWidget);
-    expect(find.text('Member'), findsOneWidget);
+    expect(find.textContaining('Member'), findsOneWidget);
 
     await tester.tap(find.text('Accept invitation'));
     await tester.pumpAndSettle();

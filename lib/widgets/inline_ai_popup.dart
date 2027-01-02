@@ -149,16 +149,36 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
     // bespoke one; foreground follows OrgRolePill's onSurface-over-note-color
     // convention (organization_ui.dart) rather than inventing new ink colors.
     final actions = <(String, String, Color, Color)>[
-      ('Rewrite', 'refresh', AppColors.noteColorFor(theme.brightness, 2),
-          scheme.onSurface),
-      ('Shorten', 'shorten', AppColors.noteColorFor(theme.brightness, 4),
-          scheme.onSurface),
-      ('Clarify', 'eye', AppColors.noteColorFor(theme.brightness, 5),
-          scheme.onSurface),
-      ('Tone', 'sliders', AppColors.noteColorFor(theme.brightness, 0),
-          scheme.onSurface),
-      ('Checklist', 'checkSquare',
-          AppColors.noteColorFor(theme.brightness, 3), scheme.onSurface),
+      (
+        'Rewrite',
+        'refresh',
+        AppColors.noteColorFor(theme.brightness, 2),
+        scheme.onSurface
+      ),
+      (
+        'Shorten',
+        'shorten',
+        AppColors.noteColorFor(theme.brightness, 4),
+        scheme.onSurface
+      ),
+      (
+        'Clarify',
+        'eye',
+        AppColors.noteColorFor(theme.brightness, 5),
+        scheme.onSurface
+      ),
+      (
+        'Tone',
+        'sliders',
+        AppColors.noteColorFor(theme.brightness, 0),
+        scheme.onSurface
+      ),
+      (
+        'Checklist',
+        'checkSquare',
+        AppColors.noteColorFor(theme.brightness, 3),
+        scheme.onSurface
+      ),
     ];
 
     Widget preview(String label, Widget child, {bool suggested = false}) {
@@ -173,7 +193,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
               color: suggested
                   ? scheme.primary.withValues(alpha: .24)
                   : theme.dividerColor),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadii.iconButton),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label,
@@ -188,61 +208,31 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
       );
     }
 
-    final resultActions = LayoutBuilder(builder: (context, constraints) {
-      final width = (constraints.maxWidth - 8) / 2;
-      return Wrap(spacing: 8, runSpacing: 8, children: [
-        if (widget.onApply != null) ...[
-          SizedBox(
-              width: width,
-              child: FilledButton.icon(
-                  onPressed: () => _apply(true),
-                  style: FilledButton.styleFrom(
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadii.iconButton))),
-                  icon: const ReferenceIcon('check', size: 17),
-                  label: const Text('Replace', textAlign: TextAlign.center))),
-          SizedBox(
-              width: width,
-              child: OutlinedButton.icon(
-                  onPressed: () => _apply(false),
-                  style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  icon: const ReferenceIcon('download', size: 17),
-                  label:
-                      const Text('Insert below', textAlign: TextAlign.center))),
-        ],
-        SizedBox(
-            width: width,
-            child: OutlinedButton.icon(
+    // The same small line as below an answer in Noted AI.
+    final quiet = scheme.onSurfaceVariant;
+    final resultActions = Wrap(
+        spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (widget.onApply != null) ...[
+            NotedPill('Replace', filled: true, onPressed: () => _apply(true)),
+            NotedPill('Insert below', onPressed: () => _apply(false)),
+          ],
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+                tooltip: 'Copy',
                 onPressed: () async {
                   await Clipboard.setData(
                       ClipboardData(text: blocksMarkdown(_blocks!)));
-                  if (context.mounted) {
-                    notedToast(context, 'Copied');
-                  }
+                  if (context.mounted) notedToast(context, 'Copied');
                 },
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8)),
-                icon: const ReferenceIcon('copy', size: 17),
-                label: const Text('Copy'))),
-        SizedBox(
-            width: width,
-            child: OutlinedButton.icon(
+                icon: ReferenceIcon('copy', size: 17, color: quiet)),
+            IconButton(
+                tooltip: 'Try again',
                 onPressed: () => _run(_action!, tone: _tone),
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8)),
-                icon: const ReferenceIcon('refresh', size: 17),
-                label: const Text('Try again', textAlign: TextAlign.center))),
-      ]);
-    });
+                icon: ReferenceIcon('refresh', size: 17, color: quiet)),
+          ]),
+        ]);
 
     return Material(
       color: scheme.surface,
@@ -257,36 +247,12 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(children: [
-                Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                        color:
-                            scheme.primary.withValues(alpha: dark ? .18 : .11),
-                        borderRadius: BorderRadius.circular(11)),
-                    child: ReferenceIcon('spark',
-                        color: scheme.primary, size: 19)),
-                const SizedBox(width: 10),
                 Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                      Text(
-                          hasResult
-                              ? 'Review suggestion'
-                              : (_choosingTone ? 'Choose a tone' : 'Noted AI'),
-                          style: theme.textTheme.titleMedium),
-                      Text(
-                          hasResult
-                              ? (_tone == null
-                                  ? 'Based on your selection'
-                                  : '$_tone tone · Based on your selection')
-                              : (_choosingTone
-                                  ? 'How should it sound?'
-                                  : 'Choose an edit for your selection'),
-                          style: theme.textTheme.bodySmall),
-                    ])),
+                    child: Text(
+                        hasResult
+                            ? 'Review suggestion'
+                            : (_choosingTone ? 'Choose a tone' : 'Noted AI'),
+                        style: theme.textTheme.titleMedium)),
                 if (_choosingTone)
                   IconButton(
                       tooltip: 'Back to edits',
@@ -374,11 +340,13 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                                                         TextAlign
                                                                             .center,
                                                                     maxLines: 2,
-                                                                    style: theme.textTheme.labelSmall?.copyWith(
-                                                                        color: scheme
-                                                                            .onSurface,
-                                                                        height:
-                                                                            1.2)),
+                                                                    style: theme
+                                                                        .textTheme
+                                                                        .labelSmall
+                                                                        ?.copyWith(
+                                                                            color:
+                                                                                scheme.onSurface,
+                                                                            height: 1.2)),
                                                               ])),
                                                     ),
                                                   )),
@@ -390,49 +358,18 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                     !busy &&
                                     _error == null) ...[
                                   for (final tone in _tones)
-                                    Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(
-                                            AppRadii.iconButton),
-                                        onTap: () =>
-                                            _run('Tone', tone: tone.$1),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 8),
-                                          child: Row(children: [
-                                            Expanded(
-                                                child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                  Text(tone.$1,
-                                                      style: theme
-                                                          .textTheme.bodyMedium
-                                                          ?.copyWith(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w500)),
-                                                  Text(tone.$2,
-                                                      style: theme
-                                                          .textTheme.bodySmall),
-                                                ])),
-                                            ReferenceIcon('next',
-                                                size: 16,
-                                                color: scheme.onSurfaceVariant),
-                                          ]),
-                                        ),
-                                      ),
-                                    ),
+                                    NotedRow(
+                                        title: tone,
+                                        chevron: false,
+                                        onTap: () => _run('Tone', tone: tone)),
                                 ],
                                 if (busy) ...[
                                   Container(
                                       padding: const EdgeInsets.all(14),
                                       decoration: BoxDecoration(
                                           color: scheme.surfaceContainerHighest,
-                                          borderRadius:
-                                              BorderRadius.circular(14)),
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadii.iconButton)),
                                       child: Row(children: [
                                         SizedBox(
                                             width: 19,
@@ -452,18 +389,10 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                       ])),
                                 ],
                                 if (_error != null) ...[
-                                  Text(_error!,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(color: scheme.error)),
-                                  if (_action != null)
-                                    Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton.icon(
-                                            onPressed: () =>
-                                                _run(_action!, tone: _tone),
-                                            icon: const ReferenceIcon('refresh',
-                                                size: 16),
-                                            label: const Text('Try again'))),
+                                  NotedStatus.error(_error!,
+                                      onRetry: _action == null
+                                          ? null
+                                          : () => _run(_action!, tone: _tone)),
                                 ],
                                 if (hasResult) ...[
                                   if (_tone != null)
@@ -481,13 +410,7 @@ class _InlineAiPopupState extends State<InlineAiPopup> {
                                       Text(widget.selection,
                                           style: theme.textTheme.bodyMedium
                                               ?.copyWith(height: 1.45))),
-                                  Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 6),
-                                      child: Center(
-                                          child: ReferenceIcon('downArrow',
-                                              color: scheme.primary,
-                                              size: 20))),
+                                  const SizedBox(height: 8),
                                   preview('After', AiBlocks(blocks: _blocks!),
                                       suggested: true),
                                 ],

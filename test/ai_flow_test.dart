@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/models/note_model.dart';
+import 'package:noted/models/workspace_model.dart';
 import 'package:noted/models/settings_model.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/ai_repository.dart';
@@ -96,6 +96,8 @@ class AiNotes extends ChangeNotifier implements NoteViewModel {
   @override
   int workspaceNoteCount(String workspaceId) => 0;
   @override
+  List<PersonalWorkspace> get workspaces => const [];
+  @override
   List<NoteModel> get notes =>
       [NoteModel.empty('user').copyWith(noteId: 'one', title: 'Project ideas')];
   @override
@@ -150,23 +152,61 @@ Widget harness(TestAi repo, {AiSettings? preferences}) => MultiProvider(
 void main() {
   for (final dark in [false, true]) {
     testWidgets(
-        'selected AI scope label has accessible contrast in ${dark ? 'dark' : 'light'} mode',
-        (tester) async {
+        'notes are chosen behind the plus and taken away again in '
+        '${dark ? 'dark' : 'light'} mode', (tester) async {
       final theme = dark ? AppTheme.dark : AppTheme.light;
+      final repo = TestAi();
       await tester.pumpWidget(MultiProvider(
         providers: [
           ChangeNotifierProvider<NoteViewModel>(create: (_) => AiNotes()),
           ChangeNotifierProvider<SettingsViewModel>(
               create: (_) => AiSettings()),
         ],
-        child: MaterialApp(theme: theme, home: AiPage(repository: TestAi())),
+        child: MaterialApp(theme: theme, home: AiPage(repository: repo)),
       ));
-      final label = find.textContaining('All notes').first;
-      final color = tester.widget<Text>(label).style!.color!;
+      // Everything is the default, and the field says so.
+      expect(find.text('Ask all your notes'), findsOneWidget);
+      await tester.tap(find.byTooltip('Choose notes. Now: All notes'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'nothing like it');
+      await tester.pumpAndSettle();
+      expect(find.text('No notes found'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'IDEAS');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Project ideas').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use 1 note'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ask about this'), findsOneWidget);
+
+      final color =
+          tester.widget<Text>(find.text('Project ideas')).style!.color ??
+              theme.colorScheme.onSurface;
       final bg = theme.colorScheme.surfaceContainerHighest;
       final contrast =
           (color.computeLuminance() + .05) / (bg.computeLuminance() + .05);
       expect(contrast > 1 ? contrast : 1 / contrast, greaterThanOrEqualTo(4.5));
+
+      // The question goes out about that note only.
+      await tester.enterText(find.byType(TextField).first, 'What is next?');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+      expect(repo.scope, {
+        'kind': 'notes',
+        'ids': ['one']
+      });
+      repo.answer.complete({
+        'blocks': [
+          {'t': 'p', 'x': 'Answer'}
+        ],
+        'sources': <String>[],
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Remove Project ideas'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Choose notes. Now: All notes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
   testWidgets('older question and answer blocks render as a readable list',
@@ -239,7 +279,10 @@ void main() {
     expect(find.text('Improved text'), findsOneWidget);
     expect(find.text('Replace'), findsOneWidget);
     expect(find.text('Insert below'), findsOneWidget);
-    expect(find.text('Copy'), findsOneWidget);
+    expect(find.byTooltip('Copy'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('More about this answer'));
+    await tester.tap(find.byTooltip('More about this answer'));
+    await tester.pumpAndSettle();
     expect(find.text('Try again'), findsOneWidget);
   });
   testWidgets('AI landing presents business actions without study tools',
@@ -252,7 +295,7 @@ void main() {
       ],
       child: MaterialApp(theme: AppTheme.light, home: AiPage(repository: repo)),
     ));
-    expect(find.text('Noted AI'), findsOneWidget);
+    expect(find.text('Ask your notes'), findsOneWidget);
     expect(find.text('Ask Noted'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'This note'), findsNothing);
     expect(find.text('Summarize'), findsOneWidget);
@@ -264,7 +307,7 @@ void main() {
     expect(find.textContaining('Study', findRichText: true), findsNothing);
     expect(find.byTooltip('Saved decks'), findsNothing);
   });
-  testWidgets('feedback buttons stay together on a narrow phone',
+  testWidgets('an answer is text with one short line of actions',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -280,12 +323,17 @@ void main() {
       'sources': <String>[],
     });
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byTooltip('Not helpful'));
+    final copy = tester.getRect(find.byTooltip('Copy'));
+    final more = tester.getRect(find.byTooltip('More about this answer'));
+    expect(copy.center.dy, closeTo(more.center.dy, 2));
+    expect(copy.size.shortestSide, greaterThanOrEqualTo(44));
+    // Feedback and trying again wait in the menu.
+    expect(find.text('Helpful'), findsNothing);
+    await tester.tap(find.byTooltip('More about this answer'));
     await tester.pumpAndSettle();
-    final up = tester.getRect(find.byTooltip('Helpful'));
-    final down = tester.getRect(find.byTooltip('Not helpful'));
-    expect(up.top, down.top);
-    expect(up.right, lessThanOrEqualTo(down.left));
+    for (final choice in ['Try again', 'Helpful', 'Not helpful']) {
+      expect(find.text(choice), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
   testWidgets('compact AI keeps conversation space above the keyboard',
@@ -306,8 +354,8 @@ void main() {
           home: Builder(
               builder: (context) => Scaffold(
                     body: TextButton(
-                      onPressed: () => notedSheet<void>(context,
-                          label: 'AI',
+                      onPressed: () => showNotedSheet<void>(context,
+                          title: 'AI',
                           tall: true,
                           builder: (_) => AiPage(
                               compact: true,
@@ -323,7 +371,10 @@ void main() {
         of: find.byTooltip('Send'), matching: find.byType(ReferenceIcon)));
     expect(iconBeforeKeyboard.center.dx, greaterThan(340));
     final paintedIcon = tester.getRect(find.descendant(
-        of: find.byTooltip('Send'), matching: find.byType(SvgPicture)));
+        of: find.byTooltip('Send'),
+        matching: find.descendant(
+            of: find.byType(ReferenceIcon),
+            matching: find.byType(CustomPaint))));
     // Test the painted icon, not only the accessible button bounds.
     expect(paintedIcon.center.dx, greaterThan(340));
     await tester.tap(find.text('Summarize this note'));
@@ -400,7 +451,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('A response from the provider.'), findsOneWidget);
     expect(find.text('Project ideas'), findsWidgets);
-    expect(find.text('Based on 1 note'), findsOneWidget);
+    expect(find.bySemanticsLabel('Source: Project ideas'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('Stop aborts the request and discards a late response',
@@ -497,13 +548,14 @@ void main() {
         ChangeNotifierProvider<SettingsViewModel>(
             create: (_) => AiSettings(history: true)),
       ],
-      child:
-          MaterialApp(theme: AppTheme.light, home: AiPage(repository: repo)),
+      child: MaterialApp(theme: AppTheme.light, home: AiPage(repository: repo)),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Chat history'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Rename chat'));
+    await tester.tap(find.byTooltip('Manage chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename chat'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.widgetWithText(TextField, 'Saved chat'), 'Release plan');
@@ -558,7 +610,8 @@ void main() {
 
     expect(repo.stops, 1);
     expect(find.text('Summarize this note'), findsNothing);
-    expect(find.text('What do you need from your notes?'), findsOneWidget);
+    expect(find.textContaining('reads only the notes you choose.'),
+        findsOneWidget);
 
     repo.answer.complete({
       'blocks': [

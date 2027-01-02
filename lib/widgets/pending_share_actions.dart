@@ -51,14 +51,10 @@ class _PendingShareActionsState extends State<PendingShareActions> {
   Widget build(BuildContext context) =>
       Column(mainAxisSize: MainAxisSize.min, children: [
         if (_error != null)
-          Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                      'Couldn’t update this invitation. Please try again.',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error)))),
+          const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: NotedStatus.error(
+                  'Couldn’t update this invitation. Please try again.')),
         Row(children: [
           Expanded(
               child: OutlinedButton(

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'reference_icon.dart';
-
 /// Renders the structured blocks returned by the noted-ai Edge Function.
 class AiBlocks extends StatelessWidget {
   const AiBlocks({super.key, required this.blocks});
@@ -10,12 +8,15 @@ class AiBlocks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final body = theme.textTheme.bodyLarge?.copyWith(height: 1.65);
+    final body =
+        theme.textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.55);
     final accent = theme.colorScheme.primary;
+    final shown = blocks.whereType<Map>().toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final b in blocks.whereType<Map>())
+      for (final (i, b) in shown.indexed)
         Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            // What follows an answer sets its own distance.
+            padding: EdgeInsets.only(bottom: i == shown.length - 1 ? 0 : 12),
             child: switch (b['t']) {
               'h' => Semantics(
                   header: true,
@@ -45,9 +46,7 @@ class AiBlocks extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (b['t'] == 'todo')
-                                const Padding(
-                                    padding: EdgeInsets.only(top: 3, right: 8),
-                                    child: ReferenceIcon('todo', size: 18))
+                                _box(theme, item is Map && item['done'] == true)
                               else
                                 SizedBox(
                                     width: 22,
@@ -68,6 +67,21 @@ class AiBlocks extends StatelessWidget {
             })
     ]);
   }
+}
+
+/// The same small box that a note card shows for an item.
+Widget _box(ThemeData theme, bool done) {
+  final ink = theme.colorScheme.onSurface;
+  return Padding(
+      padding: const EdgeInsets.only(top: 5, right: 11),
+      child: Container(
+          width: 15,
+          height: 15,
+          decoration: BoxDecoration(
+              color: done ? ink.withValues(alpha: .7) : null,
+              borderRadius: BorderRadius.circular(4.5),
+              border:
+                  Border.all(width: 1.6, color: ink.withValues(alpha: .6)))));
 }
 
 class _QuestionAnswerList extends StatelessWidget {

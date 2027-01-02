@@ -12,6 +12,7 @@ import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/views/home_page.dart';
 import 'package:noted/views/notes_page.dart';
 import 'package:noted/widgets/calendar_sheet.dart';
+import 'package:noted/widgets/note_card.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/app_tokens.dart';
 
@@ -223,11 +224,11 @@ void main() {
         textScaler: const TextScaler.linear(2)));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.textContaining('Filters').first);
+    await tester.tap(find.byTooltip(RegExp('^Filters')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favorites'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(vm.filter, LibraryFilter.favorites);
     await tester.pumpWidget(harness(
@@ -297,18 +298,18 @@ void main() {
               matchesGoldenFile(
                   'goldens/library_390_${dark ? 'dark' : 'light'}.png'));
         }
-        await tester.tap(find.textContaining('Filters').first);
+        await tester.tap(find.byTooltip(RegExp('^Filters')).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Favorites'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Done'));
+        await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         expect(vm.filteredNotes.length, 1);
-        await tester.tap(find.textContaining('Filters').first);
+        await tester.tap(find.byTooltip(RegExp('^Filters')).first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('All').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Done'));
+        await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'quiet');
         await tester.pump(const Duration(milliseconds: 221));
@@ -320,7 +321,7 @@ void main() {
             dark));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text('3 notes · 2 active days'), findsOneWidget);
+        expect(find.byType(NoteRow), findsWidgets);
         if (width == 390) {
           await expectLater(
               find.byKey(const ValueKey('screen')),
@@ -329,7 +330,7 @@ void main() {
         }
         await tester.tap(find.byTooltip('Next month'));
         await tester.pumpAndSettle();
-        expect(find.text('0 notes · 0 active days'), findsOneWidget);
+        expect(find.textContaining('November'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -363,9 +364,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final listView = tester.widget<ListView>(find.byType(ListView).first);
-    final padding = listView.padding as EdgeInsets;
-    expect(padding.bottom, greaterThanOrEqualTo(AppSpacing.fabClearance));
+    await tester.drag(
+        find.byType(CustomScrollView), const Offset(0, -5000));
+    await tester.pumpAndSettle();
+    final button = tester.getTopLeft(find.byType(FloatingActionButton)).dy;
+    for (final card in find.byType(NoteCard).evaluate()) {
+      final box = card.renderObject! as RenderBox;
+      expect(box.localToGlobal(Offset(0, box.size.height)).dy,
+          lessThanOrEqualTo(button));
+    }
   });
 
   testWidgets(

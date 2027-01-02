@@ -7,24 +7,21 @@ import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
+import 'note_card.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
 Future<({DateTime date, bool edited})?> showNotedCalendar(
-        BuildContext context, DateTime initial,
-        {bool allowFilter = false}) =>
-    notedSheet<({DateTime date, bool edited})>(context,
-        label: 'Calendar',
+        BuildContext context, DateTime initial, {bool allowFilter = false}) =>
+    showNotedSheet<({DateTime date, bool edited})>(context,
+        title: 'Calendar',
         tall: true,
         builder: (_) =>
             CalendarSheet(initial: initial, allowFilter: allowFilter));
 
 class CalendarSheet extends StatefulWidget {
   const CalendarSheet(
-      {super.key,
-      required this.initial,
-      this.today,
-      this.allowFilter = false});
+      {super.key, required this.initial, this.today, this.allowFilter = false});
   final DateTime? today;
   final DateTime initial;
   final bool allowFilter;
@@ -90,15 +87,7 @@ class _CalendarSheetState extends State<CalendarSheet> {
     final rows = ((offset + count) / 7).ceil().clamp(4, 6);
     final start = DateTime(_month.year, _month.month, 1 - offset);
     final days = List.generate(7, (i) => start.add(Duration(days: i)));
-    final monthNotes = notes
-        .where((n) =>
-            _dateOf(n).year == _month.year &&
-            _dateOf(n).month == _month.month)
-        .toList();
-    final active = monthNotes.map((n) => dayKey(_dateOf(n))).toSet().length;
-    final dayNotes = notes
-        .where((n) => sameDay(_dateOf(n), _selected))
-        .toList()
+    final dayNotes = notes.where((n) => sameDay(_dateOf(n), _selected)).toList()
       ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
     return Focus(
         onKeyEvent: _key,
@@ -110,26 +99,18 @@ class _CalendarSheetState extends State<CalendarSheet> {
                 Expanded(
                     child: Semantics(
                         liveRegion: true,
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text.rich(
+                        child: Text.rich(
+                            TextSpan(
+                                text: '${DateFormat.MMMM().format(_month)} ',
+                                children: [
                                   TextSpan(
-                                      text:
-                                          '${DateFormat.MMMM().format(_month)} ',
-                                      children: [
-                                        TextSpan(
-                                            text: '${_month.year}',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w400,
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant))
-                                      ]),
-                                  style: theme.textTheme.titleLarge),
-                              Text(
-                                  '${pluralize(monthNotes.length, 'note')} · ${pluralize(active, 'active day')}',
-                                  style: theme.textTheme.bodySmall)
-                            ]))),
+                                      text: '${_month.year}',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w400,
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant))
+                                ]),
+                            style: theme.textTheme.titleMedium))),
                 if (!sameDay(_selected, now) ||
                     _month.month != now.month ||
                     _month.year != now.year)
@@ -148,20 +129,19 @@ class _CalendarSheetState extends State<CalendarSheet> {
               ])),
           const SizedBox(height: 8),
           Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
               child: Row(children: [
                 Expanded(
-                    child: Text('Show notes by',
-                        style: theme.textTheme.labelLarge)),
-                SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Created')),
-                      ButtonSegment(value: true, label: Text('Edited'))
-                    ],
-                    selected: {_edited},
-                    onSelectionChanged: (value) =>
-                        setState(() => _edited = value.first))
+                    child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Created')),
+                          ButtonSegment(value: true, label: Text('Edited'))
+                        ],
+                        selected: {_edited},
+                        onSelectionChanged: (value) =>
+                            setState(() => _edited = value.first)))
               ])),
           const SizedBox(height: 8),
           Padding(
@@ -212,76 +192,67 @@ class _CalendarSheetState extends State<CalendarSheet> {
                                         style: TextButton.styleFrom(
                                             padding: EdgeInsets.zero,
                                             minimumSize: const Size(44, 48),
-                                            textStyle: theme.textTheme.bodyLarge
-                                                ?.copyWith(
-                                                    fontWeight: selected || today
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400),
-                                            shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                        AppRadii.iconButton),
-                                                side: today && !selected
-                                                    ? BorderSide(
-                                                        color: theme.colorScheme
-                                                            .primary)
-                                                    : BorderSide.none),
-                                            backgroundColor: selected
-                                                ? theme.colorScheme.onSurface
-                                                : null,
-                                            foregroundColor: selected
-                                                ? theme.scaffoldBackgroundColor
-                                                : today
-                                                    ? theme.colorScheme.primary
-                                                    : theme.colorScheme.onSurface
-                                                        .withValues(
-                                                            alpha: d.month ==
-                                                                    _month.month
-                                                                ? 1
-                                                                : .79)),
+                                            shape: const CircleBorder()),
                                         onPressed: () => _pick(d),
                                         child: Column(
                                             mainAxisAlignment:
                                                 MainAxisAlignment.center,
                                             children: [
-                                              Text('${d.day}'),
-                                              const SizedBox(height: 4),
-                                              ActivityDots(n,
-                                                  selected: selected)
+                                              // As on Home: the number is
+                                              // filled, the dots stay below.
+                                              Container(
+                                                  width: 34,
+                                                  height: 34,
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: selected
+                                                          ? theme.colorScheme
+                                                              .onSurface
+                                                          : null,
+                                                      border: today && !selected
+                                                          ? Border.all(
+                                                              width: 1.5,
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .primary)
+                                                          : null),
+                                                  child: Text('${d.day}',
+                                                      textScaler:
+                                                          MediaQuery.textScalerOf(context)
+                                                              .clamp(
+                                                                  maxScaleFactor:
+                                                                      1.4),
+                                                      style: theme
+                                                          .textTheme.bodyLarge
+                                                          ?.copyWith(
+                                                              height: 1.1,
+                                                              fontWeight:
+                                                                  selected || today
+                                                                      ? FontWeight
+                                                                          .w600
+                                                                      : null,
+                                                              color: selected
+                                                                  ? theme.scaffoldBackgroundColor
+                                                                  : today
+                                                                      ? theme.colorScheme.primary
+                                                                      : theme.colorScheme.onSurface.withValues(alpha: d.month == _month.month ? 1 : .79)))),
+                                              const SizedBox(height: 3),
+                                              ActivityDots(n),
                                             ])))));
                       })
                   ])
               ])),
-          Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.gutter, 10, AppSpacing.gutter, 16),
-              child: Row(children: [
-                const ActivityDots(1),
-                const SizedBox(width: 6),
-                Text('1 note', style: theme.textTheme.bodySmall),
-                const SizedBox(width: 16),
-                const ActivityDots(3),
-                const SizedBox(width: 6),
-                Text('3+ notes', style: theme.textTheme.bodySmall)
-              ])),
+          const SizedBox(height: 8),
           const Divider(),
           Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpacing.gutter, 16, AppSpacing.gutter, 8),
               child: Row(children: [
                 Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text(
-                          '${sameDay(_selected, now) ? 'Today' : DateFormat.EEEE().format(_selected)}, ${DateFormat.MMMd().format(_selected)}',
-                          style: theme.textTheme.titleSmall),
-                      Text(
-                          dayNotes.isEmpty
-                              ? 'Nothing written'
-                              : '${pluralize(dayNotes.length, 'note')} ${_edited ? 'edited' : 'created'}',
-                          style: theme.textTheme.bodySmall)
-                    ])),
+                    child: Text(
+                        '${sameDay(_selected, now) ? 'Today' : DateFormat.EEEE().format(_selected)}, ${DateFormat.MMMd().format(_selected)}',
+                        style: theme.textTheme.titleSmall)),
                 if (widget.allowFilter)
                   TextButton(
                       onPressed: () => Navigator.pop(
@@ -295,54 +266,23 @@ class _CalendarSheetState extends State<CalendarSheet> {
                       createNote(context, date: target);
                     },
                     style: IconButton.styleFrom(
-                        backgroundColor: theme.colorScheme.primary,
-                        foregroundColor: theme.colorScheme.onPrimary),
+                        shape: const CircleBorder(),
+                        backgroundColor: theme.colorScheme.onSurface,
+                        foregroundColor: theme.scaffoldBackgroundColor),
                     icon: const ReferenceIcon('plus', size: 18))
               ])),
-          SizedBox(
-              height: 280,
-              child: dayNotes.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(AppSpacing.gutter),
-                      child: Align(
-                          alignment: Alignment.topLeft,
-                          child: Text(
-                              'A quiet day. Tap + to write something for it.',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant))))
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: dayNotes.length,
-                      itemBuilder: (context, i) {
-                        final n = dayNotes[i];
-                        return ListTile(
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 8),
-                            leading: Container(
-                                width: 6,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary
-                                        .withValues(alpha: .3),
-                                    borderRadius: BorderRadius.circular(4))),
-                            title: Text(n.title.isEmpty ? 'Untitled' : n.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelLarge),
-                            subtitle: Text(
-                                '${n.category} · ${DateFormat.jm().format(_dateOf(n))}',
-                                style: theme.textTheme.bodySmall),
-                            trailing: n.isLive
-                                ? const LiveBadge()
-                                : n.isFavorite
-                                    ? const ReferenceIcon('star',
-                                        filled: true, size: 16)
-                                    : null,
-                            onTap: () {
-                              Navigator.pop(context);
-                              openNote(context, n);
-                            });
-                      })),
+          if (dayNotes.isEmpty)
+            const NotedStatus.empty('No notes')
+          else
+            Padding(
+                padding: AppSpacing.page,
+                child: NotedSection(children: [
+                  for (final note in dayNotes)
+                    NoteRow(note, onTap: () {
+                      Navigator.pop(context);
+                      openNote(context, note);
+                    }),
+                ])),
         ])));
   }
 }

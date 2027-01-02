@@ -1,3 +1,5 @@
+import 'organization_scope.dart';
+
 enum OrganizationTaskStatus {
   todo('todo', 'To Do'),
   inProgress('in_progress', 'In Progress'),
@@ -45,6 +47,13 @@ class OrganizationTask {
   /// Zero unless the query embedded the checklist, as the room list does.
   final int checklistTotal;
   final int checklistDone;
+
+  bool get completed => status == OrganizationTaskStatus.completed;
+
+  /// The server's rule: a room manager, or the member it is assigned to.
+  bool mayFinish(ScopeRole? role, String? userId) =>
+      role == ScopeRole.manager ||
+      (role == ScopeRole.member && userId != null && assigneeId == userId);
 }
 
 class OrganizationTaskDraft {

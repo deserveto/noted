@@ -95,7 +95,7 @@ An interrupted upload/insert may leave an orphaned object. Leave it for operator
 
 ## Optional GitHub manual release dispatch
 
-`.github/workflows/beta-release.yml` is separate from ordinary CI and runs only by explicit manual dispatch on `main`. It runs backend and Flutter checks, creates an ephemeral signing configuration, builds a universal APK with explicit beta/version/build, verifies/readbacks the artifact, then publishes. It does not deploy migrations or functions. The workflow has not been executed against a live backend as part of local implementation.
+`.github/workflows/beta-release.yml` is separate from ordinary CI and runs only by explicit manual dispatch on `main`. It runs backend and Flutter checks, creates an ephemeral signing configuration, builds a universal APK with explicit beta/version/build, verifies/readbacks the artifact, then publishes. It does not deploy migrations or functions. It has published every beta since 2.0.2 (build 5).
 
 The `beta-release` GitHub Environment uses required owner review and main-only deployment restrictions. This repository currently has one maintainer, so self-approval is allowed; a different reviewer with self-approval disabled is preferable when another maintainer joins. Reviewers must verify the selected source commit, changelog and build identity before granting secrets. Repository write access and workflow edits are privileged; a protected environment alone is not a substitute for reviewed source.
 

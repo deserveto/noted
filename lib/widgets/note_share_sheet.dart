@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import 'package:provider/provider.dart';
 
@@ -9,9 +8,14 @@ import '../repositories/note_repository.dart';
 import '../services/collaboration_service.dart';
 import '../viewmodels/connection_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
-import '../views/connections_page.dart';
+import 'invite_by_email.dart';
 import 'reference_icon.dart';
-import 'noted_ui.dart' show InlineError, NotedAvatar, notedConfirm, notedToast;
+import 'noted_ui.dart';
+
+/// Returns what was done, or null.
+Future<String?> showNoteShare(BuildContext context, NoteModel note) =>
+    showNotedSheet<String>(context,
+        title: 'Share note', builder: (_) => NoteShareSheet(note: note));
 
 class NoteShareSheet extends StatefulWidget {
   const NoteShareSheet(
@@ -27,7 +31,7 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
   late bool _live;
   late Map<String, String> _roles;
   final _copies = <String>{};
-  bool _busy = false;
+  bool _busy = false, _copied = false, _inviting = false;
   String? _error;
   @override
   void initState() {
@@ -84,223 +88,182 @@ class _NoteShareSheetState extends State<NoteShareSheet> {
     }
   }
 
-  void _openTeams(BuildContext context) {
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-              appBar: AppBar(),
-              body: const ConnectionsPage(),
-            )));
-  }
-
   @override
   Widget build(BuildContext context) {
     final connections = context.watch<ConnectionViewModel>();
     final uid = connections.user?.uid ?? '';
     final accepted = connections.acceptedConnections;
-    return SafeArea(
-        child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                      'Share “${widget.note.title.isEmpty ? 'Untitled' : widget.note.title}”',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 6),
-                  Text(
-                      _live
-                          ? 'Invite people to this exact note. Edits sync in real time.'
-                          : 'Each person receives their own independent copy. Their edits won’t change yours.',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  Align(
-                      alignment: AlignmentDirectional.centerStart,
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Edit together')),
+                    ButtonSegment(value: false, label: Text('Send a copy')),
+                  ],
+                  selected: {_live},
+                  onSelectionChanged: _busy
+                      ? null
+                      : (value) => setState(() => _live = value.single))),
+          const SizedBox(height: 12),
+          if (!_live)
+            Text('They get their own copy. Their edits won’t change yours.',
+                style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          if (accepted.isEmpty)
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'Invite someone first. You can share once they accept.'),
+                      SizedBox(height: 16),
+                      InviteByEmail(),
+                    ])),
+          for (final c in accepted)
+            Builder(builder: (_) {
+              final id = c.otherUserId(uid);
+              final selected =
+                  _live ? _roles.containsKey(id) : _copies.contains(id);
+              final name = c.otherName(uid);
+              return Row(children: [
+                Expanded(
+                    child: CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: selected,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() {
+                                  if (_live) {
+                                    if (v == true) {
+                                      _roles[id] = context
+                                          .read<SettingsViewModel>()
+                                          .settings
+                                          .livePerm;
+                                    } else {
+                                      _roles.remove(id);
+                                    }
+                                  } else {
+                                    if (v == true) {
+                                      _copies.add(id);
+                                    } else {
+                                      _copies.remove(id);
+                                    }
+                                  }
+                                }),
+                        title: Row(children: [
+                          NotedAvatar(name: name, uid: id, size: 32),
+                          const SizedBox(width: 10),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                Text(name),
+                                Text(c.otherEmail(uid),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall)
+                              ]))
+                        ]))),
+                if (_live && selected)
+                  Tooltip(
+                      message: 'Change access for $name',
                       child: TextButton(
                           onPressed: _busy
                               ? null
-                              : () => setState(() => _live = !_live),
-                          child: Text(_live
-                              ? 'Send a copy instead'
-                              : 'Invite people to edit instead'))),
-                  const SizedBox(height: 4),
-                  if (accepted.isEmpty)
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                  'Add and accept a connection before sharing notes.'),
-                              const SizedBox(height: 12),
-                              OutlinedButton(
-                                  onPressed: () => _openTeams(context),
-                                  child: const Text('Go to Teams')),
-                            ])),
-                  for (final c in accepted)
-                    Builder(builder: (_) {
-                      final id = c.otherUserId(uid);
-                      final selected =
-                          _live ? _roles.containsKey(id) : _copies.contains(id);
-                      final name = c.otherName(uid);
-                      return Row(children: [
-                        Expanded(
-                            child: CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                value: selected,
-                                onChanged: _busy
-                                    ? null
-                                    : (v) => setState(() {
-                                          if (_live) {
-                                            if (v == true) {
-                                              _roles[id] = context
-                                                  .read<SettingsViewModel>()
-                                                  .settings
-                                                  .livePerm;
-                                            } else {
-                                              _roles.remove(id);
-                                            }
-                                          } else {
-                                            if (v == true) {
-                                              _copies.add(id);
-                                            } else {
-                                              _copies.remove(id);
-                                            }
-                                          }
-                                        }),
-                                title: Row(children: [
-                                  NotedAvatar(name: name, uid: id, size: 32),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: Text(name))
-                                ]),
-                                subtitle: Text(c.otherEmail(uid)))),
-                        if (_live && selected)
-                          Tooltip(
-                              message: 'Change access for $name',
-                              child: TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => setState(() => _roles[id] =
-                                          _roles[id] == 'edit'
-                                              ? 'view'
-                                              : 'edit'),
-                                  child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(_roles[id] == 'edit'
-                                            ? 'Can edit'
-                                            : 'Can view'),
-                                        const SizedBox(width: 2),
-                                        const ReferenceIcon('chevronDown',
-                                            size: 14)
-                                      ]))),
-                      ]);
-                    }),
-                  if (_live)
-                    for (final id in _roles.keys
-                        .where((id) =>
-                            !accepted.any((c) => c.otherUserId(uid) == id))
-                        .toList())
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Former connection'),
-                          subtitle: const Text(
-                              'Access retained from an earlier connection'),
-                          trailing: TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () async {
-                                      final confirmed = await notedConfirm(
-                                        context,
-                                        title: 'Remove access?',
-                                        message:
-                                            'This person loses access to the note immediately.',
-                                        confirmLabel: 'Remove access',
-                                        destructive: true,
-                                      );
-                                      if (confirmed) {
-                                        setState(() => _roles.remove(id));
-                                      }
-                                    },
-                              child: const Text('Remove'))),
-                  if (_error != null)
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: InlineError(_error!)),
-                  if (_live) ...[
-                    OutlinedButton.icon(
+                              : () => setState(() => _roles[id] =
+                                  _roles[id] == 'edit' ? 'view' : 'edit'),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(
+                                _roles[id] == 'edit' ? 'Can edit' : 'Can view'),
+                            const SizedBox(width: 2),
+                            const ReferenceIcon('chevronDown', size: 14)
+                          ]))),
+              ]);
+            }),
+          if (_live)
+            for (final id in _roles.keys
+                .where((id) => !accepted.any((c) => c.otherUserId(uid) == id))
+                .toList())
+              NotedRow(
+                  title: 'Former connection',
+                  subtitle: 'Still has access',
+                  trailing: TextButton(
                       onPressed: _busy
                           ? null
-                          : () async {
-                              await Clipboard.setData(ClipboardData(
-                                  text: noteInviteLink(widget.note.noteId)));
-                              if (context.mounted) {
-                                notedToast(context, 'Member link copied');
-                              }
-                            },
-                      icon: const ReferenceIcon('link', size: 18),
-                      label: const Text('Copy member link'),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                        'Member links only work for people who already have access. Invite a connection to add someone new.',
-                        style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                            onPressed:
-                                _busy ? null : () => _openTeams(context),
-                            icon: const ReferenceIcon('mail', size: 18),
-                            label: const Text('Invite a connection'))),
-                  ],
-                  const SizedBox(height: 12),
-                  SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                          onPressed: _busy ||
-                                  (_live
-                                      ? _roles.isEmpty && !_rolesChanged
-                                      : _copies.isEmpty)
-                              ? null
-                              : _save,
-                          child: Text(_busy
-                              ? 'Sharing…'
-                              : _live
-                                  ? _roles.isEmpty
-                                      ? (_rolesChanged
-                                          ? 'Remove access'
-                                          : 'Choose people')
-                                      : 'Invite ${_roles.length} ${_roles.length == 1 ? 'person' : 'people'}'
-                                  : _copies.isEmpty
-                                      ? 'Choose people'
-                                      : 'Send copy to ${_copies.length}'))),
-                  if (_live && widget.note.isLive)
-                    Center(
-                        child: TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () async {
-                                    final confirmed = await notedConfirm(
-                                        context,
-                                        title: 'Stop live sharing?',
-                                        message:
-                                            'Everyone collaborating on this note loses access right away. You can invite people again later.',
-                                        confirmLabel: 'Stop sharing',
-                                        destructive: true);
-                                    if (confirmed) {
-                                      setState(_roles.clear);
-                                      _save();
-                                    }
-                                  },
-                            child: Text('Stop live sharing',
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.error)))),
-                ])));
+                          : () => setState(() => _roles.remove(id)),
+                      child: const Text('Remove'))),
+          if (_error != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: NotedStatus.error(_error!)),
+          const SizedBox(height: 12),
+          NotedButton(
+              _live
+                  ? _roles.isEmpty
+                      ? (_rolesChanged ? 'Remove access' : 'Choose people')
+                      : 'Invite ${_roles.length == 1 ? '1 person' : '${_roles.length} people'}'
+                  : _copies.isEmpty
+                      ? 'Choose people'
+                      : 'Send copy to ${_copies.length}',
+              busy: _busy,
+              onPressed:
+                  (_live ? _roles.isEmpty && !_rolesChanged : _copies.isEmpty)
+                      ? null
+                      : _save),
+          if (_live) ...[
+            const SizedBox(height: 8),
+            NotedButton(_copied ? 'Link copied' : 'Copy member link',
+                kind: NotedButtonKind.secondary,
+                icon: _copied ? 'check' : 'link',
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Clipboard.setData(ClipboardData(
+                            text: noteInviteLink(widget.note.noteId)));
+                        if (mounted) setState(() => _copied = true);
+                      }),
+            const SizedBox(height: 4),
+            Text('Only people with access can open this link.',
+                style: Theme.of(context).textTheme.bodySmall),
+            if (accepted.isNotEmpty)
+              if (_inviting)
+                const Padding(
+                    padding: EdgeInsets.only(top: 16), child: InviteByEmail())
+              else
+                TextButton(
+                    onPressed:
+                        _busy ? null : () => setState(() => _inviting = true),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Invite someone new')),
+          ],
+          if (_live && widget.note.isLive)
+            Center(
+                child: TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final confirmed = await notedConfirm(context,
+                                title: 'Stop live sharing?',
+                                message:
+                                    'Everyone collaborating on this note loses access right away. You can invite people again later.',
+                                confirmLabel: 'Stop sharing',
+                                destructive: true);
+                            if (confirmed) {
+                              setState(_roles.clear);
+                              _save();
+                            }
+                          },
+                    child: Text('Stop live sharing',
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)))),
+        ]);
   }
 }

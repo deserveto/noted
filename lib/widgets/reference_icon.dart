@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:path_parsing/path_parsing.dart';
 
 /// The exact 24px paths used by the approved reference.
 class ReferenceIcon extends StatelessWidget {
@@ -58,6 +58,8 @@ class ReferenceIcon extends StatelessWidget {
     'focus':
         '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
     'arrow': '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    'arrow-up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
     'doc':
         '<path d="M6.5 3.5h7l4 4v12a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5v4h4"/>',
     'cal':
@@ -121,22 +123,107 @@ class ReferenceIcon extends StatelessWidget {
     'undo':
         '<path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12"/>',
   };
+
+  /// How far along its tangent a quarter circle's control point lies.
+  static const _arc = 0.5522847498307936;
+
+  static final _shapes = <String, Path>{};
+
+  /// The icon as one path, so that see-through colours do not double where
+  /// its lines cross.
+  static Path _shape(String name) => _shapes[name] ??= () {
+        final shape = Path();
+        for (final tag in RegExp(r'<(\w+) ([^>]*)/>')
+            .allMatches(paths[name] ?? paths['notes']!)) {
+          final values = {
+            for (final v in RegExp(r'(\w+)="([^"]*)"').allMatches(tag[2]!))
+              v[1]!: v[2]!
+          };
+          double n(String key) => double.parse(values[key]!);
+          switch (tag[1]) {
+            case 'path':
+              writeSvgPathDataToPath(values['d'], _PathWriter(shape));
+            case 'circle':
+              final x = n('cx'), y = n('cy'), r = n('r'), m = r * _arc;
+              shape
+                ..moveTo(x, y - r)
+                ..cubicTo(x + m, y - r, x + r, y - m, x + r, y)
+                ..cubicTo(x + r, y + m, x + m, y + r, x, y + r)
+                ..cubicTo(x - m, y + r, x - r, y + m, x - r, y)
+                ..cubicTo(x - r, y - m, x - m, y - r, x, y - r)
+                ..close();
+            case 'rect':
+              final l = n('x'), t = n('y'), r = n('rx'), k = r - r * _arc;
+              final e = l + n('width'), b = t + n('height');
+              shape
+                ..moveTo(l + r, t)
+                ..lineTo(e - r, t)
+                ..cubicTo(e - k, t, e, t + k, e, t + r)
+                ..lineTo(e, b - r)
+                ..cubicTo(e, b - k, e - k, b, e - r, b)
+                ..lineTo(l + r, b)
+                ..cubicTo(l + k, b, l, b - k, l, b - r)
+                ..lineTo(l, t + r)
+                ..cubicTo(l, t + k, l + k, t, l + r, t)
+                ..close();
+          }
+        }
+        return shape;
+      }();
+
   @override
   Widget build(BuildContext context) {
     final ink = color ??
         IconTheme.of(context).color ??
         Theme.of(context).colorScheme.onSurface;
-    final data =
-        '<svg width="24" height="24" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] ?? paths['notes']}</svg>';
     return ExcludeSemantics(
         child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: SizedBox.square(
-                dimension: size,
-                child: SvgPicture.string(data,
-                    width: size,
-                    height: size,
-                    colorFilter: ColorFilter.mode(ink, BlendMode.srcIn)))));
+            child: CustomPaint(
+                size: Size.square(size),
+                painter: _IconPainter(_shape(name), ink, filled))));
   }
+}
+
+class _PathWriter extends PathProxy {
+  _PathWriter(this.path);
+  final Path path;
+  @override
+  void moveTo(double x, double y) => path.moveTo(x, y);
+  @override
+  void lineTo(double x, double y) => path.lineTo(x, y);
+  @override
+  void cubicTo(
+          double x1, double y1, double x2, double y2, double x3, double y3) =>
+      path.cubicTo(x1, y1, x2, y2, x3, y3);
+  @override
+  void close() => path.close();
+}
+
+/// Paints the icon directly in its colour. An SVG picture with a colour filter
+/// needs an offscreen layer for every icon on screen.
+class _IconPainter extends CustomPainter {
+  const _IconPainter(this.shape, this.ink, this.filled);
+  final Path shape;
+  final Color ink;
+  final bool filled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final paint = Paint()..color = ink;
+    if (filled) canvas.drawPath(shape, paint);
+    canvas.drawPath(
+        shape,
+        paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.7
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(_IconPainter old) =>
+      old.shape != shape || old.ink != ink || old.filled != filled;
 }

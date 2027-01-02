@@ -308,8 +308,11 @@ void main() {
         size: const Size(320, 640),
         textScale: 2);
     await _invite(tester, byEmail: false);
-    expect(find.text('Copy message').hitTestable(), findsOneWidget);
-    expect(find.text('Share message').hitTestable(), findsOneWidget);
+    for (final action in ['Copy message', 'Share message']) {
+      await tester.ensureVisible(find.text(action));
+      await tester.pumpAndSettle();
+      expect(find.text(action).hitTestable(), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -391,8 +394,8 @@ void main() {
     await tester.ensureVisible(find.text('Revoke'));
     await tester.pumpAndSettle();
     expect(find.text('Channel and room invitations'), findsOneWidget);
-    expect(find.text('Design / Print (archived)'), findsOneWidget);
-    expect(find.text('Manager'), findsOneWidget);
+    expect(find.text('Manager · Pending · Design / Print (archived)'),
+        findsOneWidget);
     await tester.tap(find.text('Revoke'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Revoke').last);
@@ -441,8 +444,8 @@ void main() {
             _area(_org, 'Sales'),
           ],
         }));
-    expect(find.text('Member · Inherited from channel'), findsOneWidget);
-    expect(find.text('No direct grant'), findsNothing);
+    expect(find.text('Member · From the channel'), findsOneWidget);
+    expect(find.text('No access'), findsNothing);
   });
 
   testWidgets('an archived area with content explains why it stays',

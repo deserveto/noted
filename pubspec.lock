@@ -726,7 +726,7 @@ packages:
     source: hosted
     version: "1.9.1"
   path_parsing:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path_parsing
       sha256: "883402936929eac138ee0a45da5b0f2c80f89913e6dc3bf77eb65b84b409c6ca"
@@ -1323,7 +1323,7 @@ packages:
     source: hosted
     version: "3.1.4"
   yet_another_json_isolate:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: yet_another_json_isolate
       sha256: eaa26beb5990b25a49d942374fd5a0c5aa67a837e03b14b4c26134aaa1ed01a9

@@ -25,6 +25,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
 
 import 'support/fonts.dart';
+import 'support/progress.dart';
 
 const _actor = '11111111-1111-4111-8111-111111111111';
 const _org = '22222222-2222-4222-8222-222222222222';
@@ -293,7 +294,7 @@ void main() {
       expect(find.byTooltip('New room note'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.byTooltip('New room note'), findsOneWidget);
-      expect(find.byTooltip('Room note actions'), findsOneWidget);
+      expect(find.text('Archived notes'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -302,7 +303,7 @@ void main() {
       await _show(tester, const RoomNotesPage(roomId: _room));
       await tester.pumpAndSettle();
       expect(find.byTooltip('New room note'), findsNothing);
-      expect(find.byTooltip('Room note actions'), findsNothing);
+      expect(find.text('Archived notes'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -370,8 +371,8 @@ void main() {
           tester, const RoomTasksPage(roomId: _room, organizationId: _org));
       await tester.pumpAndSettle();
       expect(find.text('Without steps'), findsOneWidget);
-      expect(find.text('Checklist 2/3'), findsOneWidget);
-      expect(find.textContaining('Checklist '), findsOneWidget);
+      expect(find.textContaining('2 of 3 steps'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d+ of \d+ steps')), findsOneWidget);
       expect(requests, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -425,7 +426,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Completed'));
       await tester.pumpAndSettle();
-      expect(find.text('50% complete'), findsOneWidget);
+      expect(tasksDone(50), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -2000));
       await tester.pumpAndSettle();
       expect(find.text('Only match'), findsOneWidget);
@@ -514,21 +515,19 @@ void main() {
       await _show(tester, organization(client));
       await tester.pumpAndSettle();
       expect(find.text('Task progress'), findsOneWidget);
-      expect(find.text('25% complete'), findsOneWidget);
-      expect(find.text('1 of 4 active tasks completed'), findsOneWidget);
-      expect(find.text('Counts tasks in the 5 rooms you can access.'),
-          findsOneWidget);
+      expect(tasksDone(25), findsOneWidget);
+      expect(find.text('1 of 4 done'), findsOneWidget);
       expect(find.text('Support'), findsNothing);
       await tester.tap(find.text('Show progress by room'));
       await tester.pumpAndSettle();
-      expect(find.text('0/1 completed · 1 overdue'), findsOneWidget);
+      expect(find.text('0 of 1 done · 1 overdue'), findsOneWidget);
       expect(find.text('Sales'), findsOneWidget);
       expect(find.text('Rooms'), findsOneWidget);
 
       completed = 2;
       await tester.pump(const Duration(seconds: 21));
       await tester.pumpAndSettle();
-      expect(find.text('50% complete'), findsOneWidget);
+      expect(tasksDone(50), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -572,7 +571,7 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('No active tasks in these rooms yet.'), findsOneWidget);
-      expect(find.textContaining('% complete'), findsNothing);
+      expect(find.bySemanticsLabel('Tasks done'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -592,7 +591,7 @@ void main() {
       }));
       await _show(tester, room(client));
       await tester.pumpAndSettle();
-      expect(find.text('50% complete'), findsOneWidget);
+      expect(tasksDone(50), findsOneWidget);
       expect(find.textContaining('you can access'), findsNothing);
       await tester.scrollUntilVisible(find.text('All tasks'), 200,
           scrollable: find.byType(Scrollable).first);
@@ -603,7 +602,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView), const Offset(0, 2000));
       await tester.pumpAndSettle();
-      expect(find.text('100% complete'), findsOneWidget);
+      expect(tasksDone(100), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -637,12 +636,8 @@ void main() {
           for (final page in [organization(client), room(client)]) {
             await _show(tester, page, dark: dark, textScale: scale);
             await tester.pumpAndSettle();
-            expect(find.text('33.3% complete'), findsOneWidget);
+            expect(tasksDone(33), findsOneWidget);
             expect(find.text('128 overdue'), findsOneWidget);
-            // At most two lines: a third means "complete" was split.
-            expect(
-                tester.getSize(find.text('33.3% complete')).height,
-                lessThan(60 * scale));
             final byRoom = find.text('Show progress by room');
             if (byRoom.evaluate().isNotEmpty) {
               await tester.tap(byRoom);

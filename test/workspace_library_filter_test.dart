@@ -12,6 +12,7 @@ import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/notes_page.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -145,7 +146,7 @@ void main() {
 
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Manage workspaces'), findsOneWidget);
@@ -410,26 +411,27 @@ void main() {
     workspaces.emit(_workspaceSnapshot());
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Default'), findsOneWidget);
-    await tester.ensureVisible(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.ensureVisible(find.widgetWithText(NotedChip, 'Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(find.widgetWithText(NotedChip, 'Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsNothing);
-    expect(find.text('1 note matches'), findsOneWidget);
+    expect(find.text('1 note'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Filters'));
+    await tester.tap(find.byTooltip(RegExp('^Filters')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('All workspaces'));
     await tester.tap(find.text('All workspaces'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);
@@ -507,7 +509,7 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.text('Workspace assignments could not be loaded.'),
         findsOneWidget);
@@ -541,7 +543,7 @@ void main() {
     expect(vm.workspaceStatus, WorkspaceLibraryStatus.cached);
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Showing saved workspace data'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(TextButton, 'Retry'));
@@ -589,9 +591,9 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         final button = tester
-            .getSize(find.widgetWithText(OutlinedButton, 'Filters'));
+            .getSize(find.byTooltip('Filters'));
         expect(button.height, greaterThanOrEqualTo(44));
-        await tester.tap(find.text('Filters'));
+        await tester.tap(find.byTooltip('Filters'));
         await tester.pumpAndSettle();
         expect(find.text('All workspaces'), findsOneWidget);
         expect(find.text('Manage workspaces'), findsOneWidget);

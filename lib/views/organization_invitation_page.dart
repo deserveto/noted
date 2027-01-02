@@ -8,7 +8,6 @@ import '../utils/app_routes.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
-import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
 import 'organization_hierarchy_page.dart';
 import 'organization_workspaces_page.dart';
@@ -186,68 +185,23 @@ class _OrganizationInvitationPageState
     final auth = context.watch<AuthViewModel>();
     if (auth.isInitializing) {
       return const Scaffold(
-        body: Center(
-          child:
-              CircularProgressIndicator(semanticsLabel: 'Opening invitation'),
-        ),
+        body: NotedStatus.loading('Opening invitation'),
       );
     }
 
     if (!auth.isAuthenticated) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Invitation')),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 700),
-              child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.gutter),
-                children: [
-                  const PageHeading(
-                    title: 'Organization invitation',
-                    metadata: 'Verification required',
-                  ),
-                  const SizedBox(height: 16),
-                  SurfacePanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sign in with the invited email address to review this invitation.',
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Organization details stay hidden until your verified account is signed in.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: () =>
-                                _openWithAccount(createAccount: false),
-                            child: const Text('Sign in'),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () =>
-                                _openWithAccount(createAccount: true),
-                            child: const Text('Create account'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+      return NotedPage(title: 'Organization invitation', children: [
+        Text(
+            'Sign in with the invited email address to review this invitation.',
+            style: Theme.of(context).textTheme.bodyLarge),
+        const SizedBox(height: 24),
+        NotedButton('Sign in',
+            onPressed: () => _openWithAccount(createAccount: false)),
+        const SizedBox(height: 8),
+        NotedButton('Create account',
+            kind: NotedButtonKind.secondary,
+            onPressed: () => _openWithAccount(createAccount: true)),
+      ]);
     }
 
     final uid = auth.user?.uid ?? _repository.userId ?? '';
@@ -255,32 +209,21 @@ class _OrganizationInvitationPageState
       _reload(uid);
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Invitation')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: FutureBuilder<OrganizationInvitationPreview>(
-              future: _preview,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(
-                      semanticsLabel: 'Checking invitation',
-                    ),
-                  );
-                }
-                if (snapshot.hasError || !snapshot.hasData) {
-                  return _buildUnavailable(context, snapshot.error, uid);
-                }
-                return _buildPreview(context, snapshot.data!, auth.user?.email);
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+    return NotedPage(
+        title: 'Organization invitation',
+        smallTitle: true,
+        body: FutureBuilder<OrganizationInvitationPreview>(
+          future: _preview,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const NotedStatus.loading('Checking invitation');
+            }
+            if (snapshot.hasError || !snapshot.hasData) {
+              return _buildUnavailable(context, snapshot.error, uid);
+            }
+            return _buildPreview(context, snapshot.data!, auth.user?.email);
+          },
+        ));
   }
 
   Widget _buildUnavailable(BuildContext context, Object? error, String uid) {
@@ -288,58 +231,39 @@ class _OrganizationInvitationPageState
     final isPermission = code == '42501';
     final needsCode = code == missingFunctionCode;
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.gutter),
-      children: [
-        const PageHeading(title: 'Invitation unavailable'),
-        const SizedBox(height: 16),
-        SurfacePanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              OrgNoticeBanner(
-                icon: 'lock',
-                message: isPermission
-                    ? 'This invitation is unavailable. It may have expired, been revoked, already been used, or been sent to a different verified email address.'
-                    : needsCode
-                        ? 'Invitations can’t be opened from Activity yet. Go to Teams > Organizations > Enter invitation code and paste your code there.'
-                        : 'Could not verify this invitation right now. Check your connection and try again.',
-              ),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  // An Activity entry belongs to this account, so switching
-                  // accounts cannot help there.
-                  if (isPermission && widget.token != null)
-                    FilledButton(
-                      onPressed: _useAnotherAccount,
-                      child: const Text('Use another account'),
-                    )
-                  else if (!isPermission && !needsCode)
-                    FilledButton(
-                      onPressed: () => setState(() => _reload(uid)),
-                      child: const Text('Retry'),
-                    ),
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    onPressed: () {
-                      final navigator = Navigator.of(context);
-                      if (navigator.canPop()) {
-                        navigator.pop();
-                      } else {
-                        navigator.pushReplacementNamed(AppRoutes.main);
-                      }
-                    },
-                    child: const Text('Back to Noted'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+        children: [
+          Text('Invitation unavailable',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+              isPermission
+                  ? 'This invitation is unavailable. It may have expired, been revoked, already been used, or been sent to a different verified email address.'
+                  : needsCode
+                      ? 'Invitations can’t be opened from Activity yet. Go to Teams > Organizations > Enter invitation code and paste your code there.'
+                      : 'Could not verify this invitation right now. Check your connection and try again.',
+              style: Theme.of(context).textTheme.bodyLarge),
+          const SizedBox(height: 24),
+          // An Activity entry belongs to this account, so switching accounts
+          // cannot help there.
+          if (isPermission && widget.token != null) ...[
+            NotedButton('Use another account', onPressed: _useAnotherAccount),
+            const SizedBox(height: 8),
+          ] else if (!isPermission && !needsCode) ...[
+            NotedButton('Retry', onPressed: () => setState(() => _reload(uid))),
+            const SizedBox(height: 8),
+          ],
+          NotedButton('Back to Noted', kind: NotedButtonKind.secondary,
+              onPressed: () {
+            final navigator = Navigator.of(context);
+            if (navigator.canPop()) {
+              navigator.pop();
+            } else {
+              navigator.pushReplacementNamed(AppRoutes.main);
+            }
+          }),
+        ]);
   }
 
   Widget _buildPreview(
@@ -357,10 +281,11 @@ class _OrganizationInvitationPageState
       'room' => 'Room access',
       'channel' =>
         preview.showsChannels ? 'Channel access' : 'Access to all rooms',
-      _ => 'Organization access',
+      _ => null,
     };
-    final expiresText = preview.expiresAt == null
-        ? 'Expires in 7 days'
+    // An older backend does not say when it expires, so say nothing.
+    final expires = preview.expiresAt == null
+        ? null
         : 'Expires ${MaterialLocalizations.of(context).formatMediumDate(preview.expiresAt!)}';
 
     return SingleChildScrollView(
@@ -368,122 +293,51 @@ class _OrganizationInvitationPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PageHeading(
-            title: preview.organizationName,
-            metadata: 'Organization invitation',
-          ),
+          Text(preview.organizationName, style: theme.textTheme.headlineSmall),
+          if (scopeBreadcrumb.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(scopeBreadcrumb.join(' / '),
+                style: theme.textTheme.titleMedium),
+          ],
           const SizedBox(height: 16),
-          SurfacePanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    OrgRolePill(_roleLabel(preview.role), accent: true),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        scopeLabel,
-                        style:
-                            theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-                if (scopeBreadcrumb.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    scopeBreadcrumb.join(' / '),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Text(
-                  _roleSummary(preview.role, preview.scopeKind,
-                        showsChannels: preview.showsChannels),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const Divider(height: 24),
-                Row(
-                  children: [
-                    const ReferenceIcon('people', size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Invited by ${preview.inviterName}',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const ReferenceIcon('clock', size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        expiresText,
-                        style:
-                            theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-                if (accountEmail != null && accountEmail.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const ReferenceIcon('mail', size: 16),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Signed in as $accountEmail',
-                          style:
-                              theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Text(
+              [_roleLabel(preview.role), if (scopeLabel != null) scopeLabel]
+                  .join(' · '),
+              style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+              _roleSummary(preview.role, preview.scopeKind,
+                  showsChannels: preview.showsChannels),
+              style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          for (final line in [
+            'Invited by ${preview.inviterName}',
+            if (expires != null) expires,
+            if (accountEmail != null && accountEmail.isNotEmpty)
+              'Signed in as $accountEmail',
+          ])
+            Text(line, style: theme.textTheme.bodySmall),
           if (preview.roleConflict) ...[
             const SizedBox(height: 14),
-            OrgNoticeBanner(
-              icon: 'lock',
-              danger: true,
-              message:
-                  'You already have ${_roleLabel(preview.currentRole ?? '')} access here, which conflicts with ${_roleLabel(preview.role)}. Ask a manager to update your role, or decline this invitation.',
-            ),
+            NotedStatus.notice(
+                'You already have ${_roleLabel(preview.currentRole ?? '')} access here, which conflicts with ${_roleLabel(preview.role)}. Ask a manager to update your role, or decline this invitation.',
+                danger: true),
           ] else if (preview.alreadyGranted) ...[
             const SizedBox(height: 14),
-            OrgNoticeBanner(
-              icon: 'check',
-              message:
-                  'You already have ${_roleLabel(preview.role)} access here. Accepting closes this invitation while keeping your existing access.',
-            ),
+            NotedStatus.notice(
+                'You already have ${_roleLabel(preview.role)} access here. Accepting closes this invitation while keeping your existing access.'),
           ],
           const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _submitting || preview.roleConflict
+          NotedButton('Accept invitation',
+              busy: _submitting,
+              onPressed: preview.roleConflict
                   ? null
-                  : () => _respond(preview, accept: true),
-              child: Text(_submitting ? 'Responding…' : 'Accept invitation'),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
+                  : () => _respond(preview, accept: true)),
+          const SizedBox(height: 8),
+          NotedButton('Decline',
+              kind: NotedButtonKind.secondary,
               onPressed:
-                  _submitting ? null : () => _respond(preview, accept: false),
-              child: const Text('Decline'),
-            ),
-          ),
+                  _submitting ? null : () => _respond(preview, accept: false)),
         ],
       ),
     );

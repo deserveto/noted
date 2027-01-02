@@ -11,7 +11,6 @@ import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/viewmodels/connection_viewmodel.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
-import 'package:noted/views/profile_page.dart';
 import 'package:noted/views/settings_page.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'support/fonts.dart';
@@ -132,7 +131,7 @@ void main() {
   });
   for (final width in [360.0, 390.0, 430.0]) {
     for (final dark in [false, true]) {
-      for (final screen in ['profile', 'settings']) {
+      for (final screen in ['settings']) {
         testWidgets(
             '$screen preview ${width.toInt()} ${dark ? 'dark' : 'light'}',
             (tester) async {
@@ -140,8 +139,6 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
-          final page =
-              screen == 'profile' ? const ProfilePage() : const SettingsPage();
           await tester.pumpWidget(MultiProvider(
               providers: [
                 ChangeNotifierProvider<AuthViewModel>(
@@ -159,8 +156,9 @@ void main() {
                       data: MediaQuery.of(context)
                           .copyWith(disableAnimations: true),
                       child: child!),
-                  home: RepaintBoundary(
-                      key: const ValueKey('preview'), child: page))));
+                  home: const RepaintBoundary(
+                      key: ValueKey('preview'),
+                      child: SettingsPage()))));
           await tester.pumpAndSettle();
           final initialError = tester.takeException();
           await expectLater(

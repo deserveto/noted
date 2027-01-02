@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/reference_icon.dart';
 import 'package:provider/provider.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
@@ -156,9 +155,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       if (obscured)
         Scaffold(
             body: loading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        semanticsLabel: 'Checking app lock'))
+                ? const NotedStatus.loading('Checking app lock')
                 : SafeArea(
                     child: Center(
                         child: SingleChildScrollView(
@@ -166,30 +163,23 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Image.asset('docs/Logo.png',
-                                      height: 64, excludeFromSemantics: true),
+                                  const NotedMark(height: 44),
                                   const SizedBox(height: 24),
-                                  const ReferenceIcon('lock', size: 36),
-                                  const SizedBox(height: 16),
-                                  const Text('Your notes are locked',
-                                      style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w600)),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                      'Use your fingerprint, face or device PIN to continue.',
-                                      textAlign: TextAlign.center),
+                                  Semantics(
+                                      header: true,
+                                      child: Text('Your notes are locked',
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineMedium)),
                                   if (_error != null)
                                     Padding(
                                         padding: const EdgeInsets.only(top: 12),
-                                        child: InlineError(_error!)),
+                                        child: NotedStatus.error(_error!)),
                                   const SizedBox(height: 24),
-                                  FilledButton(
-                                      onPressed:
-                                          _authenticating ? null : _unlock,
-                                      child: Text(_authenticating
-                                          ? 'Unlocking…'
-                                          : 'Unlock Noted')),
+                                  NotedButton('Unlock',
+                                      busy: _authenticating,
+                                      onPressed: _unlock),
                                   if (_confirmSignOut) ...[
                                     const SizedBox(height: 12),
                                     Text(
@@ -202,19 +192,19 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                     Row(children: [
                                       Expanded(
                                           child: OutlinedButton(
-                                              onPressed: () => setState(
-                                                  () => _confirmSignOut = false),
+                                              onPressed: () => setState(() =>
+                                                  _confirmSignOut = false),
                                               child: const Text('Cancel'))),
                                       const SizedBox(width: 8),
                                       Expanded(
                                           child: FilledButton(
                                               onPressed: _signOut,
-                                              child:
-                                                  const Text('Sign out')))
+                                              child: const Text('Sign out')))
                                     ])
                                   ] else
                                     TextButton(
-                                        onPressed: _authenticating || EditorSession.active > 0
+                                        onPressed: _authenticating ||
+                                                EditorSession.active > 0
                                             ? null
                                             : _startSignOut,
                                         child: Text(EditorSession.active > 0

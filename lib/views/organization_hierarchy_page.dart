@@ -7,7 +7,6 @@ import '../models/organization_scope.dart';
 import '../models/organization_task.dart';
 import '../repositories/organization_repository.dart';
 import '../services/supabase_service.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_invite_dialog.dart';
 import '../widgets/organization_progress.dart';
@@ -16,6 +15,7 @@ import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
 import 'organization_channel_progress_page.dart';
+import 'organization_task_editor.dart';
 import 'organization_task_page.dart';
 import 'organization_workspaces_page.dart';
 import 'room_notes_page.dart';
@@ -211,7 +211,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     if (mounted) setState(_refresh);
   }
 
+  /// Opening reads from the server first, so a second quick tap would open a
+  /// second page.
+  bool _opening = false;
+
   Future<void> _openNote(NoteModel note, String roomLabel) async {
+    if (_opening) return;
+    _opening = true;
     try {
       await openRoomNote(
         context,
@@ -222,6 +228,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       );
     } catch (_) {
       if (mounted) notedToast(context, 'This room note is unavailable.');
+    } finally {
+      _opening = false;
     }
   }
 
@@ -236,19 +244,51 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         ),
       );
 
+  Future<void> _newTask(ScopeRole role) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await editOrganizationTask(context,
+          repository: _tasks,
+          roomId: _roomId!,
+          mayAssign: role == ScopeRole.manager);
+    } catch (_) {
+      if (mounted) {
+        notedToast(context,
+            'Couldn’t create the task. Check your access and try again.');
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _newNote(String roomLabel) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await createRoomNote(context,
+          roomId: _roomId!,
+          roomLabel: roomLabel,
+          organizationId: _organizationId);
+    } catch (_) {
+      if (mounted) {
+        notedToast(
+            context, 'Couldn’t start a note. Check your access and try again.');
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
   Future<void> _renameOrCreate([OrganizationScope? scope]) async {
     final isRoom = scope == null ? !_isRoot : _roomId != null;
     final kind = isRoom ? 'room' : 'channel';
     final creating = scope == null;
-    final value = (await showDialog<OrgNameRequest>(
-      context: context,
-      builder: (_) => OrgNameDialog(
-        title: creating ? 'New $kind' : 'Rename $kind',
-        label: isRoom ? 'Room name' : 'Channel name',
-        confirmLabel: creating ? 'Create' : 'Save',
-        initialName: scope?.name ?? '',
-      ),
-    ))
+    final value = (await askOrgName(context,
+            title: creating ? 'New $kind' : 'Rename $kind',
+            label: isRoom ? 'Room name' : 'Channel name',
+            confirmLabel: creating ? 'Create' : 'Save',
+            initialName: scope?.name ?? ''))
         ?.name;
     if (!mounted || value == null) return;
     await _run(
@@ -386,17 +426,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
         .where((member) => !member.role.managesMembers && member.userId != _uid)
         .toList();
     return [
-      SectionHeader(_roomId == null ? 'Channel access' : 'Room access'),
+      NotedSection(title: _roomId == null ? 'Channel access' : 'Room access'),
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Text(
           _roomId == null
-              ? 'Organization owners and admins automatically manage every channel. Channel grants apply to all rooms inside it.'
-              : data.showChannel
-                  ? 'Channel grants are inherited automatically here unless you set a direct room grant.'
-                  : _seesEveryRoom(data)
-                      ? 'People with access to all rooms can open this one too. You can also give someone access to just this room.'
-                      : 'Some people can open this room because they have access to a group of rooms. You can also give someone access to just this room.',
+              ? 'Applies to every room in this channel.'
+              : 'Some people also have access from outside this room.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
@@ -406,24 +442,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           child: Text('No other members in this organization yet.'),
         )
       else
-        OrgSectionCard(
+        NotedSection(
           children: [
             for (final member in eligible) _memberGrant(member, data),
           ],
         ),
     ];
   }
-
-  /// Owners and admins manage every channel and room automatically, so the
-  /// backend always reports their scope role as manager. Showing that raw
-  /// label next to the "Owner" pill they see at the organization level would
-  /// read as a contradiction, so an owner or admin sees their organization
-  /// role with "access inherited" instead of a bare "Manager".
-  String _effectiveRoleLabel(_Hierarchy data) => switch (data.organizationRole) {
-        OrganizationRole.owner => 'Owner · access inherited',
-        OrganizationRole.admin => 'Admin · access inherited',
-        _ => data.scopeRole?.label ?? '',
-      };
 
   /// Only owners and admins see every channel. For anyone else, a single
   /// visible channel does not mean there are no others.
@@ -435,14 +460,10 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
     final inherited =
         _roomId == null ? null : data.channelGrants[member.userId];
     final statusText = direct != null
-        ? _roomId == null
-            ? '${direct.label} · Direct channel grant'
-            : '${direct.label} · Direct room grant'
+        ? direct.label
         : inherited != null
-            ? '${inherited.label} · ${data.showChannel ? 'Inherited from channel' : _seesEveryRoom(data) ? 'Access to all rooms' : 'Inherited access'}'
-            : member.role == OrganizationRole.viewer
-                ? 'Organization Viewer · No direct grant'
-                : 'No direct grant';
+            ? '${inherited.label} · ${data.showChannel ? 'From the channel' : _seesEveryRoom(data) ? 'Access to all rooms' : 'Inherited access'}'
+            : 'No access';
     final choices = <_GrantAction>[
       if (data.grantManager && member.role != OrganizationRole.viewer)
         _GrantAction.manager,
@@ -450,24 +471,27 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       _GrantAction.viewer,
       if (direct != null) _GrantAction.remove,
     ];
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    return NotedRow(
       leading: NotedAvatar(name: member.name, uid: member.userId, size: 36),
-      title: Text(member.name),
-      subtitle: Text(statusText),
+      title: member.name,
+      subtitle: statusText,
       trailing: !data.grantManager && direct == ScopeRole.manager
-          ? const OrgRolePill('Manager')
-          : PopupMenuButton<_GrantAction>(
+          ? null
+          : NotedMenuButton<_GrantAction>(
               enabled: !_busy,
               tooltip: 'Change access for ${member.name}',
-              itemBuilder: (_) => [
+              options: [
                 for (final choice in choices)
-                  PopupMenuItem(
-                    value: choice,
-                    child: Text(choice == _GrantAction.remove
-                        ? 'Remove direct grant'
-                        : ScopeRole.values.byName(choice.name).label),
-                  ),
+                  choice == _GrantAction.remove
+                      ? NotedOption(
+                          choice,
+                          inherited == null
+                              ? 'Remove access'
+                              : 'Use inherited access',
+                          danger: inherited == null)
+                      : NotedOption(
+                          choice, ScopeRole.values.byName(choice.name).label,
+                          selected: choice.name == direct?.name),
               ],
               onSelected: (choice) => _run(
                   () => _repo.setScopeMember(
@@ -491,98 +515,73 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
           final data = snapshot.data;
           final scope = data?.scope;
           final manage = data?.manage == true && scope != null;
-          return Scaffold(
-            appBar: AppBar(
-              // Root shows the organization name here since the page body's
-              // own heading already says "Channels"; repeating "Channels"
-              // in both places would print the same title twice.
-              title: Text(_isRoot
-                  ? (data?.organizationName.trim().isNotEmpty == true
-                      ? data!.organizationName
-                      : 'Channels')
-                  : (_roomId == null ? 'Channel' : 'Room')),
-              actions: [
-                if (manage)
-                  PopupMenuButton<_ScopeMenuAction>(
+          return NotedPage(
+            title: _isRoot
+                ? 'Channels'
+                : scope?.name ?? (_roomId == null ? 'Channel' : 'Room'),
+            actions: [
+              if (_isRoot && data?.createChild == true)
+                IconButton(
+                    tooltip: 'New channel',
+                    onPressed: _busy ? null : _renameOrCreate,
+                    icon: const ReferenceIcon('plus')),
+              if (manage)
+                NotedMenuButton<_ScopeMenuAction>(
                     tooltip: _roomId == null ? 'Manage channel' : 'Manage room',
                     enabled: !_busy,
-                    icon: const ReferenceIcon('more'),
-                    onSelected: (action) {
-                      switch (action) {
-                        case _ScopeMenuAction.rename:
-                          _renameOrCreate(scope);
-                        case _ScopeMenuAction.archive:
-                          _changeArchive(scope, ScopeAction.archive);
-                        case _ScopeMenuAction.restore:
-                          _changeArchive(scope, ScopeAction.restore);
-                        case _ScopeMenuAction.delete:
-                          _changeArchive(scope, ScopeAction.delete);
-                      }
-                    },
-                    itemBuilder: (_) => [
+                    options: [
                       if (!scope.archived)
-                        const PopupMenuItem(
-                          value: _ScopeMenuAction.rename,
-                          child: Text('Rename'),
-                        ),
-                      PopupMenuItem(
-                        value: scope.archived
-                            ? _ScopeMenuAction.restore
-                            : _ScopeMenuAction.archive,
-                        child: Text(scope.archived ? 'Restore' : 'Archive'),
-                      ),
+                        const NotedOption(_ScopeMenuAction.rename, 'Rename'),
+                      scope.archived
+                          ? const NotedOption(
+                              _ScopeMenuAction.restore, 'Restore')
+                          : const NotedOption(
+                              _ScopeMenuAction.archive, 'Archive'),
                       if (scope.archived && data?.hasContent != true)
-                        PopupMenuItem(
-                          value: _ScopeMenuAction.delete,
-                          child: Text(
-                            'Delete',
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
+                        const NotedOption(_ScopeMenuAction.delete, 'Delete',
+                            danger: true),
                     ],
-                  ),
-              ],
-            ),
+                    onSelected: (action) => switch (action) {
+                          _ScopeMenuAction.rename => _renameOrCreate(scope),
+                          _ScopeMenuAction.archive =>
+                            _changeArchive(scope, ScopeAction.archive),
+                          _ScopeMenuAction.restore =>
+                            _changeArchive(scope, ScopeAction.restore),
+                          _ScopeMenuAction.delete =>
+                            _changeArchive(scope, ScopeAction.delete),
+                        }),
+            ],
+            titleInBody:
+                _sameAccount && !snapshot.hasError && data?.available == true,
             body: StreamBuilder<AuthState>(
               stream: _repo.authChanges,
-              builder: (context, _) => Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 700),
-                  child: !_sameAccount
-                      ? const Padding(
-                          padding: EdgeInsets.all(AppSpacing.gutter),
-                          child: Text('Sign in to open this organization.'),
-                        )
-                      : snapshot.connectionState != ConnectionState.done
-                          ? Center(
-                              child: CircularProgressIndicator(
-                              semanticsLabel: _roomId != null
-                                  ? 'Loading room'
-                                  : _isRoot
-                                      ? 'Loading channels'
-                                      : 'Loading channel',
-                            ))
-                          : snapshot.hasError
-                              ? Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.gutter),
-                                  child: InlineError(
-                                      'Couldn’t load this area.',
-                                      onRetry: () => setState(_refresh)),
+              builder: (context, _) => !_sameAccount
+                  ? const Padding(
+                      padding: EdgeInsets.all(AppSpacing.gutter),
+                      child: Text('Sign in to open this organization.'),
+                    )
+                  : snapshot.connectionState != ConnectionState.done &&
+                          !snapshot.hasData
+                      ? NotedStatus.loading(_roomId != null
+                          ? 'Loading room'
+                          : _isRoot
+                              ? 'Loading channels'
+                              : 'Loading channel')
+                      : snapshot.hasError
+                          ? Padding(
+                              padding: const EdgeInsets.all(AppSpacing.gutter),
+                              child: NotedStatus.error(
+                                  'Couldn’t load this area.',
+                                  onRetry: () => setState(_refresh)),
+                            )
+                          : !(data?.available ?? false)
+                              ? const Padding(
+                                  padding: EdgeInsets.all(AppSpacing.gutter),
+                                  child: NotedStatus.empty('Area unavailable',
+                                      message:
+                                          'This area is no longer available to your account.'),
                                 )
-                              : !(data?.available ?? false)
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(AppSpacing.gutter),
-                                      child: EmptyState(
-                                        title: 'Area unavailable',
-                                        message:
-                                            'This area is no longer available to your account.',
-                                      ),
-                                    )
-                                  : _buildContent(data!),
-                ),
-              ),
+                              : _buildContent(data!),
             ),
           );
         },
@@ -595,13 +594,13 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
   OrgBreadcrumbSegment _organizationSegment(_Hierarchy data) => (
         label: data.organizationName,
         onTap: () => navigateToOrgLevel(
-          context,
-          routeName: orgOrganizationRouteName(_organizationId),
-          fallback: (_) => OrganizationWorkspacesPage(
-            repository: _repo,
-            organizationId: _organizationId,
-          ),
-        ),
+              context,
+              routeName: orgOrganizationRouteName(_organizationId),
+              fallback: (_) => OrganizationWorkspacesPage(
+                repository: _repo,
+                organizationId: _organizationId,
+              ),
+            ),
       );
 
   /// The channel breadcrumb segment, shown only while viewing a room. See
@@ -656,61 +655,24 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.gutter),
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.gutter, 0, AppSpacing.gutter, 40),
         children: [
-          if (_isRoot) ...[
-            OrgBreadcrumb([_organizationSegment(data)]),
-            const PageHeading(title: 'Channels'),
-            const SizedBox(height: 8),
-            Text(
-              'Channels group rooms, for example by department. People see channel names only when there are two or more.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-          ] else if (scope != null) ...[
+          NotedTitle(_isRoot ? 'Channels' : scope?.name ?? 'Room'),
+          if (_isRoot)
+            Text('Channels group rooms. Names show once there are two.',
+                style: Theme.of(context).textTheme.bodySmall)
+          else if (scope != null) ...[
             OrgBreadcrumb([
               if (_roomId == null) _organizationSegment(data),
               if (_roomId != null) ...roomBreadcrumb,
             ]),
-            PageHeading(title: scope.name),
-            if (data.scopeRole != null) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OrgRolePill(_effectiveRoleLabel(data), accent: true),
-                  if (data.scopeRole == ScopeRole.viewer)
-                    Text(
-                      'View-only access',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall,
-                    ),
-                ],
-              ),
-              if (!data.manage && !scope.archived) ...[
-                const SizedBox(height: 6),
-                Text(
-                  _roomId == null
-                      ? 'Channel managers, and organization owners or admins, can invite members and set channel access.'
-                      : 'Room managers can invite members and set room access.',
-                  style:
-                      Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ],
-            if (scope.archived) ...[
-              const SizedBox(height: 14),
-              OrgNoticeBanner(
-                icon: 'lock',
-                message: data.hasContent == true
-                    ? _undeletableReason
-                    : 'This ${_roomId == null ? 'channel' : 'room'} is archived. Use the top-right menu to restore or delete it.',
-              ),
-            ],
-            const SizedBox(height: 18),
+            if (scope.archived)
+              NotedStatus.notice(data.hasContent == true
+                  ? _undeletableReason
+                  : 'This ${_roomId == null ? 'channel' : 'room'} is archived. Use the top-right menu to restore or delete it.')
+            else if (data.scopeRole == ScopeRole.viewer)
+              const NotedStatus.notice('View only'),
           ],
           if (_roomId != null && scope?.archived != true) ...[
             OrgTaskProgressSection(
@@ -728,14 +690,18 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                   ),
               ],
               load: () => _tasks.roomProgress(_channelId!, _roomId!),
+              title: null,
               emptyMessage: 'No active tasks in this room yet.',
             ),
             OrgRoomOverview(
               roomId: _roomId!,
+              organizationId: _organizationId,
               tasks: _tasks,
               notes: _notes,
               onOpenTask: _openTask,
               onOpenNote: (note) => _openNote(note, roomLabel),
+              onNewTask: _newTask,
+              onNewNote: () => _newNote(roomLabel),
               onAllTasks: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                     builder: (_) => RoomTasksPage(
@@ -759,104 +725,82 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
             ),
           ],
           if (_channelId != null && _roomId == null && scope?.archived != true)
-            OrgSectionCard(
+            NotedSection(
               children: [
-                OrgNavTile(
-                  leading: const ReferenceIcon('target'),
-                  title: 'Task progress',
-                  subtitle: 'Active counts, overdue tasks and room filters',
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                        builder: (_) => OrganizationChannelProgressPage(
-                              organizationId: _organizationId,
-                              channelId: _channelId!,
-                              channelName: scope?.name,
-                              organizationName: data.organizationName,
-                            )),
-                  ),
-                ),
+                NotedRow(
+                    title: 'Task progress',
+                    onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                              builder: (_) => OrganizationChannelProgressPage(
+                                    organizationId: _organizationId,
+                                    channelId: _channelId!,
+                                    channelName: scope?.name,
+                                    organizationName: data.organizationName,
+                                  )),
+                        )),
               ],
             ),
           if (_roomId == null && scope?.archived != true) ...[
-            if (!_isRoot || data.createChild)
-              SectionHeader(
-                _isRoot ? 'Available channels' : 'Rooms',
-                action: data.createChild
-                    ? (_isRoot ? 'New channel' : 'New room')
-                    : null,
-                onAction: _busy ? null : _renameOrCreate,
-              ),
+            if (_isRoot)
+              const SizedBox(height: 16)
+            else
+              NotedSection(
+                  title: 'Rooms',
+                  action: data.createChild ? 'New room' : null,
+                  onAction: _busy ? null : _renameOrCreate),
             if (activeChildren.isEmpty && archivedChildren.isEmpty)
-              EmptyState(
-                title: _isRoot ? 'No channels available' : 'No rooms yet',
-                message: data.createChild
-                    ? (_isRoot
-                        ? 'Create a channel to organize rooms and tasks.'
-                        : 'Create a room for shared notes and tasks.')
-                    : (_isRoot
-                        ? 'Channels you have access to will appear here.'
-                        : 'Rooms you have access to will appear here.'),
-                actionLabel: data.createChild
-                    ? (_isRoot ? 'New channel' : 'New room')
-                    : null,
-                onAction: _busy ? null : _renameOrCreate,
-              )
+              NotedStatus.empty(
+                  _isRoot ? 'No channels available' : 'No rooms yet',
+                  message: data.createChild
+                      ? null
+                      : '${_isRoot ? 'Channels' : 'Rooms'} you have access to will appear here.',
+                  actionLabel: data.createChild
+                      ? (_isRoot ? 'New channel' : 'New room')
+                      : null,
+                  onAction: _busy ? null : _renameOrCreate)
             else ...[
               if (activeChildren.isNotEmpty)
-                OrgSectionCard(
+                NotedSection(
                   children: [
                     for (final child in activeChildren)
-                      OrgNavTile(
-                        leading: ReferenceIcon(_isRoot ? 'layers' : 'notes'),
-                        title: child.name,
-                        onTap: () => _open(child, data),
-                      ),
+                      NotedRow(
+                          title: child.name, onTap: () => _open(child, data)),
                   ],
                 ),
               if (archivedChildren.isNotEmpty) ...[
-                const SectionHeader('Archived'),
-                OrgSectionCard(
-                  children: [
-                    for (final child in archivedChildren)
-                      OrgNavTile(
-                        leading: ReferenceIcon(_isRoot ? 'layers' : 'notes'),
-                        title: child.name,
-                        subtitle: 'Archived',
-                        onTap: () => _open(child, data),
-                      ),
-                  ],
-                ),
+                NotedSection(title: 'Archived', children: [
+                  for (final child in archivedChildren)
+                    NotedRow(
+                        title: child.name, onTap: () => _open(child, data)),
+                ]),
               ],
             ],
           ],
           if (data.manageGrants) ..._permissions(data),
           if (data.canInvite) ...[
-            SectionHeader(
-              'Invitations',
-              action: 'Invite member',
-              onAction: _busy
-                  ? null
-                  : () => _inviteScope(
-                      data.grantManager,
-                      scope == null
-                          ? data.organizationName
-                          : '${scope.name} in ${data.organizationName}'),
-            ),
+            NotedSection(
+                title: 'Invitations',
+                action: 'Invite member',
+                onAction: _busy
+                    ? null
+                    : () => _inviteScope(
+                        data.grantManager,
+                        scope == null
+                            ? data.organizationName
+                            : '${scope.name} in ${data.organizationName}')),
             if (data.invitations.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
-                child: Text('No scoped invitations yet.'),
+                child: Text('No invitations yet.'),
               )
             else
-              OrgSectionCard(
+              NotedSection(
                 children: [
                   for (final invitation in data.invitations)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
-                      title: Text(invitation.email),
-                      subtitle: Text(
-                          '${invitation.role.label} · ${invitationStatusLabel(invitation.status)}'),
+                    NotedRow(
+                      title: invitation.email,
+                      subtitle:
+                          '${invitation.role.label} · ${invitationStatusLabel(invitation.status)}',
                       trailing: invitation.status == 'pending'
                           ? TextButton(
                               onPressed: _busy

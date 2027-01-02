@@ -9,6 +9,7 @@ import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/services/supabase_service.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/views/organizations_section.dart';
 import 'package:noted/widgets/organization_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -109,9 +110,8 @@ Future<void> _openRoomTasks(WidgetTester tester, SupabaseClient client) async {
     create: (_) => AuthViewModel(AuthRepository()),
     child: MaterialApp(
       navigatorObservers: [OrgRouteTracker.instance],
-      home: OrganizationWorkspacesPage(
-        repository: OrganizationRepository(client: client),
-      ),
+      home: Scaffold(
+ body: ListView(children: [OrganizationsSection(repository: OrganizationRepository(client: client))])),
     ),
   ));
   await tester.pumpAndSettle();

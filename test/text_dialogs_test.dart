@@ -119,7 +119,10 @@ void main() {
   testWidgets('renaming a category and closing its sheet both close cleanly',
       (tester) async {
     final notes = await _pump(tester, AddEditNotePage(note: _note, repository: _Notes(_note)));
-    await tester.tap(find.widgetWithText(ActionChip, 'Work'));
+    await tester.tap(find.widgetWithText(TextButton, 'Work'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Edit categories'));
+    await tester.tap(find.text('Edit categories'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('Manage Work'));
     await tester.tap(find.byTooltip('Manage Work'));
@@ -133,9 +136,9 @@ void main() {
     await pumpWhileClosing(tester);
     expect(notes.renamed, [('Work', 'Projects')]);
 
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await pumpWhileClosing(tester);
-    expect(find.text('Manage categories'), findsNothing);
+    expect(find.text('Done editing'), findsNothing);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
   });

@@ -18,11 +18,13 @@ import 'package:noted/views/organization_channel_progress_page.dart';
 import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
-import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/views/organizations_section.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/organization_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
+import 'support/progress.dart';
 
 const _actor = '11111111-1111-4111-8111-111111111111';
 const _owner = '22222222-2222-4222-8222-222222222222';
@@ -114,8 +116,12 @@ void main() {
     addTearDown(client.dispose);
     await _signIn(client, _actor);
     await tester.pumpWidget(MaterialApp(
-        home: OrganizationWorkspacesPage(
-            repository: OrganizationRepository(client: client))));
+        home: Scaffold(
+ body: ListView(children: [OrganizationsSection(repository: OrganizationRepository(client: client))]))));
+    await tester.pumpAndSettle();
+    // Archived ones stay out of the way until asked for.
+    expect(find.text('Studio'), findsNothing);
+    await tester.tap(find.text('Show archived'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Studio'));
     await tester.pumpAndSettle();
@@ -261,7 +267,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Publish'), findsOneWidget);
     expect(find.text('New task'), findsNothing);
-    await tester.tap(find.widgetWithText(OrgFilterChip, 'Completed'));
+    await tester.tap(find.widgetWithText(NotedChip, 'Completed'));
     await tester.pumpAndSettle();
     expect(filter, 'eq.completed');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -308,11 +314,11 @@ void main() {
               organizationId: _workspace, channelId: _owner)),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('50% complete'), findsOneWidget);
+    expect(tasksDone(50), findsOneWidget);
     completed = 2;
     await tester.pump(const Duration(seconds: 21));
     await tester.pumpAndSettle();
-    expect(find.text('100% complete'), findsOneWidget);
+    expect(tasksDone(100), findsOneWidget);
     expect(requests, greaterThanOrEqualTo(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -365,9 +371,8 @@ void main() {
     addTearDown(client.dispose);
     await _signIn(client, _actor);
     await tester.pumpWidget(MaterialApp(
-      home: OrganizationWorkspacesPage(
-        repository: OrganizationRepository(client: client),
-      ),
+      home: Scaffold(
+ body: ListView(children: [OrganizationsSection(repository: OrganizationRepository(client: client))])),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Studio'));
@@ -393,9 +398,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // Back on the organization list: the app bar and the page heading both
-    // use the one canonical name, "Organizations".
-    expect(find.text('Organizations'), findsNWidgets(2));
+    // Back on the organization list, which says its name once.
+    expect(find.text('Organizations'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:flutter_quill_delta_from_html/flutter_quill_delta_from_html.dart';
 import 'package:markdown/markdown.dart' as markdown;
@@ -12,10 +13,26 @@ class DocumentCodec {
       quill.Document.fromJson(operations);
   static bool isRich(String value) => value.startsWith('{"notedDocument":1,');
 
-  static String encode(quill.Document document) => jsonEncode({
-        'notedDocument': 1,
-        'ops': document.toDelta().toJson(),
-      });
+  /// Marks a photo that is still uploading. It exists only in the open editor:
+  /// [encode] leaves it out, so it is never saved or sent to anyone.
+  static const localPhoto = 'noted-local-photo';
+
+  static bool isLocalPhoto(Operation operation) {
+    final data = operation.data;
+    return data is Map && data.containsKey(localPhoto);
+  }
+
+  static String encode(quill.Document document) {
+    var delta = document.toDelta();
+    if (delta.operations.any(isLocalPhoto)) {
+      final shared = Delta();
+      for (final operation in delta.operations) {
+        if (!isLocalPhoto(operation)) shared.push(operation);
+      }
+      delta = shared;
+    }
+    return jsonEncode({'notedDocument': 1, 'ops': delta.toJson()});
+  }
 
   static quill.Document decode(String value) {
     if (isRich(value)) {
@@ -38,6 +55,13 @@ class DocumentCodec {
     final delta = HtmlToDelta().convert(html);
     return quill.Document.fromJson(delta.toJson());
   }
+
+  /// A note's content with [value] added below it.
+  static String append(String content, String value) =>
+      encode(quill.Document.fromJson([
+        ...decode(content).toDelta().toJson(),
+        ...fromMarkdown(value).toDelta().toJson(),
+      ]));
 
   static String toPlainText(String value) {
     if (!isRich(value)) return fromMarkdown(value).toPlainText().trimRight();
@@ -94,6 +118,11 @@ class DocumentCodec {
           if (size != null && RegExp(r'^\d+(\.\d+)?$').hasMatch('$size')) {
             text =
                 '<span style="font-size:${escape.convert('$size')}px">$text</span>';
+          }
+          final link = Uri.tryParse('${attributes['link'] ?? ''}'.trim());
+          if (link != null &&
+              const ['http', 'https', 'mailto', 'tel'].contains(link.scheme)) {
+            text = '<a href="${attributeEscape.convert('$link')}">$text</a>';
           }
           line.write(text);
         }

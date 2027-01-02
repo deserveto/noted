@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -36,8 +38,8 @@ class MyTask {
   bool get isOverdue =>
       dueOn != null &&
       status != 'completed' &&
-      dueOn!.isBefore(DateTime(DateTime.now().year, DateTime.now().month,
-          DateTime.now().day));
+      dueOn!.isBefore(DateTime(
+          DateTime.now().year, DateTime.now().month, DateTime.now().day));
 
   factory MyTask.fromMap(Map<String, dynamic> row) => MyTask(
         id: row['id'].toString(),
@@ -61,6 +63,12 @@ class OrganizationTaskRepository {
   OrganizationTaskRepository({SupabaseClient? client})
       : _override = client,
         userId = (client ?? SupabaseService.maybeClient)?.auth.currentUser?.id;
+
+  static final _changes = StreamController<bool>.broadcast();
+
+  /// Fires when this device has changed a task, so every list that shows it
+  /// can follow. True while a finished row is still folding away.
+  static Stream<bool> get changes => _changes.stream;
 
   final SupabaseClient? _override;
   SupabaseClient get _client => _override ?? SupabaseService.client;
@@ -166,31 +174,49 @@ class OrganizationTaskRepository {
     OrganizationTaskDraft draft, {
     OrganizationTask? existing,
     required bool assign,
-  }) async =>
-      (await _rpc('save_organization_task', {
-        'p_room_id': roomId,
-        'p_task_id': existing?.id,
-        'p_fields': {
-          'title': draft.title.trim(),
-          'description': draft.description.trim(),
-          'note_id': draft.noteId,
-          'due_on': draft.dueOn == null
-              ? null
-              : DateFormat('yyyy-MM-dd').format(draft.dueOn!),
-          if (assign) 'assignee_id': draft.assigneeId,
-          if (!assign && existing == null && userId != null)
-            'assignee_id': userId,
-          if (existing != null) 'expected_revision': existing.revision,
-        },
-      })) as String;
+  }) async {
+    final id = (await _rpc('save_organization_task', {
+      'p_room_id': roomId,
+      'p_task_id': existing?.id,
+      'p_fields': {
+        'title': draft.title.trim(),
+        'description': draft.description.trim(),
+        'note_id': draft.noteId,
+        'due_on': draft.dueOn == null
+            ? null
+            : DateFormat('yyyy-MM-dd').format(draft.dueOn!),
+        if (assign) 'assignee_id': draft.assigneeId,
+        if (!assign && existing == null && userId != null)
+          'assignee_id': userId,
+        if (existing != null) 'expected_revision': existing.revision,
+      },
+    })) as String;
+    _changes.add(false);
+    return id;
+  }
 
-  Future<void> setStatus(String id, OrganizationTaskStatus status) async {
+  Future<void> setStatus(String id, OrganizationTaskStatus status,
+      {bool leaving = false}) async {
     await _rpc('set_organization_task_status',
         {'p_task_id': id, 'p_status': status.key});
+    _changes.add(leaving);
   }
+
+  /// Finishes a task, or puts it back to what it was [before].
+  Future<void> setDone(String id, bool done,
+          {required OrganizationTaskStatus before, required bool leaving}) =>
+      setStatus(
+          id,
+          done
+              ? OrganizationTaskStatus.completed
+              : before == OrganizationTaskStatus.completed
+                  ? OrganizationTaskStatus.todo
+                  : before,
+          leaving: leaving);
 
   Future<void> archive(String id) async {
     await _rpc('archive_organization_task', {'p_task_id': id});
+    _changes.add(false);
   }
 
   /// Lists archived tasks in a room. The room SELECT policy only exposes
@@ -200,8 +226,7 @@ class OrganizationTaskRepository {
     _checkAccount();
     final rows = await fetchAllPages<Map<String, dynamic>>((start, end) =>
         _client
-            .rpc<List<Map<String, dynamic>>>(
-                'list_archived_organization_tasks',
+            .rpc<List<Map<String, dynamic>>>('list_archived_organization_tasks',
                 params: {'p_room_id': roomId})
             .order('due_on', ascending: true)
             .order('id')
@@ -214,6 +239,7 @@ class OrganizationTaskRepository {
   /// archive it: a room manager, or the member who created it.
   Future<void> restore(String id) async {
     await _rpc('restore_organization_task', {'p_task_id': id});
+    _changes.add(false);
   }
 
   Future<void> changeChecklist(
@@ -230,6 +256,7 @@ class OrganizationTaskRepository {
       'p_title': title,
       'p_completed': completed,
     });
+    _changes.add(false);
   }
 
   /// Undoes a removal, keeping the item's checked state and position.

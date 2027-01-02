@@ -1,3 +1,6 @@
 <resources>
     <color name="background">#F8F7F2</color>
+    <color name="brand_mark">#2F2F2F</color>
+    <color name="icon_ground">#2F2F2F</color>
+    <color name="icon_mark">#F8F7F2</color>
 </resources>

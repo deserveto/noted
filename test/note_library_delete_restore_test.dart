@@ -16,6 +16,7 @@ import 'package:noted/services/offline_note_store.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/notes_page.dart';
+import 'package:noted/widgets/note_card.dart';
 import 'package:noted/utils/app_theme.dart';
 
 import 'support/fonts.dart';
@@ -81,7 +82,8 @@ class _FakeServer {
     }
     if (r.method == 'GET' && path.contains('/notes')) {
       final url = r.url.toString();
-      if (url.contains('live_member_ids') || url.contains('pending_shared')) {
+      if (r.url.queryParameters.containsKey('live_member_ids') ||
+          r.url.queryParameters.containsKey('pending_shared_with_user_ids')) {
         return http.Response('[]', 200,
             request: r, headers: {'content-type': 'application/json'});
       }
@@ -195,15 +197,14 @@ void main() {
       await pumpLibrary(tester);
 
       expect(find.text('Untitled'), findsOneWidget);
-      expect(find.text('4 notes'), findsOneWidget);
+      expect(find.byType(NoteCard), findsNWidgets(4));
 
       await vm.deleteNote('n1');
       await pumpLibrary(tester);
 
       expect(find.text('Untitled'), findsNothing,
           reason: 'deleted card must disappear from the Library');
-      expect(find.text('3 notes'), findsOneWidget,
-          reason: 'visible note count must update on delete');
+      expect(find.byType(NoteCard), findsNWidgets(3));
 
       const store = OfflineNoteStore();
       expect((await store.loadCachedNotes(_uid)).map((n) => n.noteId),
@@ -219,7 +220,7 @@ void main() {
 
       expect(find.text('Untitled'), findsOneWidget,
           reason: 'Undo must restore that same note card');
-      expect(find.text('4 notes'), findsOneWidget);
+      expect(find.byType(NoteCard), findsNWidgets(4));
       expect(server.notes['n1']!.deletedAt, isNull);
       final trashAfter =
           await tester.runAsync(() => repo.watchDeletedNotes(_uid).first);

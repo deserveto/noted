@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/models/organization_model.dart';
-import 'package:noted/models/organization_task.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/repositories/organization_repository.dart';
@@ -17,6 +17,7 @@ import 'package:noted/views/organization_hierarchy_page.dart';
 import 'package:noted/views/organization_members_page.dart';
 import 'package:noted/views/organization_task_page.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/views/organizations_section.dart';
 import 'package:noted/views/room_notes_page.dart';
 import 'package:noted/views/room_tasks_page.dart';
 import 'package:noted/widgets/activity_sheet.dart';
@@ -25,6 +26,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
+import 'support/progress.dart';
 
 const _actor = '11111111-1111-4111-8111-111111111111';
 const _orgId = '22222222-2222-4222-8222-222222222222';
@@ -141,25 +143,22 @@ void main() {
     });
   }
 
-  testWidgets(
-      'OrgStatusBadge and OrgDueDateChip render accessible non-color-only cues',
+  testWidgets('a task row says it is overdue in words, not only in red',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
-      home: Scaffold(
-        body: Column(
-          children: [
-            const OrgStatusBadge(OrganizationTaskStatus.inProgress),
-            OrgDueDateChip(dueOn: DateTime(2020, 1, 5), completed: false),
-            OrgDueDateChip(dueOn: DateTime(2020, 1, 5), completed: true),
-          ],
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('In Progress'), findsOneWidget);
+    Future<void> show(DateTime due, {bool completed = false}) =>
+        tester.pumpWidget(MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+                builder: (context) =>
+                    Text(dueLabel(context, due, completed: completed)))));
+    await show(DateTime(2020, 1, 5));
     expect(find.textContaining('Overdue ·'), findsOneWidget);
+    await show(DateTime(2020, 1, 5), completed: true);
+    expect(find.textContaining('Overdue'), findsNothing);
+    await show(DateTime.now());
+    expect(find.text('Due today'), findsOneWidget);
+    expect(isOverdue(DateTime.now()), isFalse);
+    expect(isOverdue(null), isFalse);
   });
 
   for (final (width, scale, dark) in [
@@ -367,22 +366,21 @@ void main() {
           );
 
       Future<void> checkScrolled(String text) async {
-        if (find.text(text).evaluate().isEmpty) {
+        if (find.textContaining(text).evaluate().isEmpty) {
           await tester.scrollUntilVisible(
-            find.text(text),
+            find.textContaining(text),
             200,
             scrollable: find.byType(Scrollable).first,
           );
         }
-        expect(find.text(text), findsAtLeastNWidgets(1));
+        expect(find.textContaining(text), findsAtLeastNWidgets(1));
         expect(tester.takeException(), isNull);
       }
 
       // 1. Directory
-      await tester.pumpWidget(wrap(OrganizationWorkspacesPage(
-        key: const ValueKey('dir'),
-        repository: repo,
-      )));
+      await tester.pumpWidget(wrap(Scaffold(
+ body: ListView(children: [OrganizationsSection(key: const ValueKey('dir'),
+        repository: repo)]))));
       await tester.pumpAndSettle();
       await checkScrolled('North Studio Creative Workspace');
 
@@ -431,7 +429,7 @@ void main() {
         roomId: _roomId,
       )));
       await tester.pumpAndSettle();
-      await checkScrolled('View-only access');
+      await checkScrolled('View only');
       expect(find.text('Room access'), findsNothing);
       expect(find.text('Invite to room'), findsNothing);
 
@@ -456,7 +454,10 @@ void main() {
         roomLabel: 'North Studio / Design',
       )));
       await tester.pumpAndSettle();
-      await checkScrolled('Maya Chen');
+      expect(
+          find.byWidgetPredicate((widget) =>
+              widget is NotedAvatar && widget.name == 'Maya Chen'),
+          findsWidgets);
 
       // 8. Task detail
       await tester.pumpWidget(wrap(const OrganizationTaskPage(
@@ -476,7 +477,7 @@ void main() {
       )));
       await tester.pumpAndSettle();
       await checkScrolled('1 overdue');
-      expect(find.text('33.3% complete'), findsOneWidget);
+      expect(tasksDone(33), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // 10. Activity sheet

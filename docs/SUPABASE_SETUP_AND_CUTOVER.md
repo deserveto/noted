@@ -4,9 +4,11 @@ The application uses Supabase Auth, PostgreSQL/RLS, Realtime, private Storage an
 
 ## Current source and live deployment
 
-On November 1, 2026, a read-only migration listing and dry run showed all 13 local migration versions applied to the linked project; all five functions were reported active. Active status and migration versions alone do not prove that deployed function sources match this checkout or that user journeys work. Migration 11 changes the AI RPC signature, and the workspace-aware AI function requires migration `20261101000002`; coordinate matching schema and function deployments.
+The source of truth is the [migrations folder](../supabase/migrations/) and the eight functions in [`supabase/functions/`](../supabase/functions/). This guide does not record which of them are live: compare before every deployment with `npx supabase migration list --linked` and `npx supabase functions list`. A matching list shows what was applied, not that user journeys work.
 
-The combined UI/backend review is in [FULL_CHANGE_REVIEW.md](FULL_CHANGE_REVIEW.md); previous audit/remediation evidence is in [SUPABASE_REMEDIATION_REPORT.md](SUPABASE_REMEDIATION_REPORT.md). PR #50 is merged into `main`. The fully merged feature branches were subsequently removed after checking for unique commits and worktree/stash leftovers. Their source remains in Git history; branch deletion does not deploy the backend.
+Deploy a migration and the function that depends on it together. The [changelog](../CHANGELOG.md) names the migrations and functions each beta needs.
+
+Earlier evidence is in [FULL_CHANGE_REVIEW.md](FULL_CHANGE_REVIEW.md) and [SUPABASE_REMEDIATION_REPORT.md](SUPABASE_REMEDIATION_REPORT.md).
 
 ## 1. Public client configuration
 
@@ -30,13 +32,13 @@ Allow these Auth redirects:
 - `noted://app/auth-callback`
 - `noted://app/notes/**`
 
-Gmail custom SMTP is configured on the linked project, with `smtp.gmail.com`, port 465 and sender name `Noted`. Email confirmation was still off at the latest read-only check. Saved SMTP settings do not prove password validity or delivery. Test password reset with an existing app account and check inbox/spam; then enable **Confirm email** before public rollout.
+Gmail custom SMTP is configured on the linked project, with `smtp.gmail.com`, port 465 and sender name `Noted`. New accounts confirm their address with a 6-digit code, so keep **Confirm email** on. Saved SMTP settings do not prove password validity or delivery: after any change, test sign-up and password reset with a real inbox and check spam.
 
 A free low-volume Auth setup can use a dedicated Gmail account with 2-Step Verification and a Google App Password. Enter its full address as SMTP username and sender, and its App Password directly in Supabase's SMTP settings. Do not paste it into chat. Gmail and Supabase rate limits apply. See [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) and [Google App Passwords](https://support.google.com/mail/answer/185833?hl=en).
 
 **Auth SMTP does not configure app activity emails.** Invitations, activity mail and recaps still use Resend. That sender remains a placeholder and its domain is unverified. Configure a verified Resend sender, or implement and test a separate provider adapter before promising those outbound emails to users. In-app activity remains available independently.
 
-The repository's `supabase/config.toml` contains local development defaults, including confirmation off. Do not push it wholesale over reviewed production Auth/SMTP settings.
+The repository's `supabase/config.toml` contains local development defaults. Do not push it wholesale over reviewed production Auth/SMTP settings.
 
 ## 3. Schema and functions
 
@@ -49,13 +51,13 @@ npx supabase db push --linked --dry-run
 npx supabase db push --linked
 ```
 
-The [versioned migrations](../supabase/migrations/) include the flashcard deck and personal workspace tables and the Android beta release catalog. Apply the full migration set before deploying the matching functions. Never rewrite an already applied migration or reset the live database.
+The [versioned migrations](../supabase/migrations/) cover notes, sharing, personal workspaces, organizations and the Android beta release catalog. Apply the full migration set before deploying the matching functions. Never rewrite an already applied migration or reset the live database.
 
 Functions validate user JWTs internally with `auth.getUser`; maintenance validates its cron secret. Deploy the matching sources:
 
 ```powershell
 $projectRef = '<project-ref>'
-foreach ($functionName in @('noted-ai','note-sharing','connections','account','app-updates','scheduled-maintenance')) {
+foreach ($functionName in @('noted-ai','note-sharing','connections','account','app-updates','organization-invitations','organization-media','scheduled-maintenance')) {
   npx supabase functions deploy $functionName --project-ref $projectRef --no-verify-jwt
   if ($LASTEXITCODE -ne 0) { throw "Deployment failed for $functionName" }
 }

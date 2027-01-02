@@ -47,6 +47,20 @@ class AppTheme {
         onSecondary: AppColors.text,
         error: dark ? AppColors.darkError : AppColors.error,
         onError: dark ? bg : Colors.white,
+        // Flutter invents these from the seed when they are not set, which put
+        // a bright mint and pink outside the palette on screen.
+        primaryContainer: soft,
+        onPrimaryContainer: text,
+        secondaryContainer: soft,
+        onSecondaryContainer: text,
+        errorContainer: Color.alphaBlend(
+            (dark ? AppColors.darkError : AppColors.error)
+                .withValues(alpha: .1),
+            surface),
+        // Lighter than the error colour in dark, to stay readable on its tint.
+        onErrorContainer: dark
+            ? Color.lerp(AppColors.darkError, Colors.white, .25)
+            : AppColors.error,
         surface: surface,
         onSurface: text,
         onSurfaceVariant: muted,
@@ -119,6 +133,7 @@ class AppTheme {
             elevation: 0,
             scrolledUnderElevation: 0,
             centerTitle: false,
+            titleSpacing: AppSpacing.xs,
             systemOverlayStyle: overlay,
             titleTextStyle: tt.titleMedium),
         filledButtonTheme: FilledButtonThemeData(
@@ -174,11 +189,13 @@ class AppTheme {
               RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
         )),
         floatingActionButtonTheme: FloatingActionButtonThemeData(
-            backgroundColor: sage,
-            foregroundColor: dark ? bg : Colors.white,
+            // Black is the main action; green means done or live.
+            backgroundColor: text,
+            foregroundColor: bg,
             elevation: 3,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.surface))),
+            sizeConstraints:
+                const BoxConstraints.tightFor(width: 58, height: 58),
+            shape: const CircleBorder()),
         inputDecorationTheme: InputDecorationTheme(
             filled: true,
             fillColor: surface,
@@ -210,19 +227,14 @@ class AppTheme {
                     states.contains(WidgetState.selected) ? bg : text)),
             secondaryLabelStyle: tt.labelSmall
                 ?.copyWith(color: bg, fontWeight: FontWeight.w600)),
-        navigationBarTheme: NavigationBarThemeData(
-            height: 72,
+        bottomSheetTheme: BottomSheetThemeData(
             backgroundColor: bg,
-            elevation: 0,
             surfaceTintColor: Colors.transparent,
-            indicatorColor: AppColors.noteColorFor(brightness, 2),
-            // 11px is the one exception to the 12px floor: every label sits
-            // under an icon, and "Connections" must fit five tabs at 360dp.
-            labelTextStyle: WidgetStateProperty.resolveWith((s) => tt.labelSmall?.copyWith(
-                fontSize: 11,
-                fontVariations: const [FontVariation('opsz', 11)],
-                color: s.contains(WidgetState.selected) ? text : muted))),
-        bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent, showDragHandle: true, dragHandleColor: controlOutline, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.sheetTop)))),
+            showDragHandle: true,
+            dragHandleColor: controlOutline,
+            shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(AppRadii.sheetTop)))),
         dialogTheme: DialogThemeData(backgroundColor: surface, surfaceTintColor: Colors.transparent, titleTextStyle: tt.titleLarge, contentTextStyle: tt.bodyMedium?.copyWith(color: muted), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.dialog))),
         cardTheme: CardThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 0, margin: EdgeInsets.zero, shape: roundedSurface),
         popupMenuTheme: PopupMenuThemeData(color: surface, surfaceTintColor: Colors.transparent, elevation: 3, shadowColor: Colors.black.withValues(alpha: dark ? .5 : .12), textStyle: tt.bodyMedium, labelTextStyle: WidgetStatePropertyAll(tt.bodyMedium), shape: RoundedRectangleBorder(borderRadius: AppRadii.controlAll, side: BorderSide(color: border))),
@@ -234,7 +246,7 @@ class AppTheme {
         dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
         textSelectionTheme: TextSelectionThemeData(cursorColor: sage, selectionHandleColor: sage, selectionColor: sage.withValues(alpha: .25)),
         snackBarTheme: SnackBarThemeData(backgroundColor: text, behavior: SnackBarBehavior.floating, actionTextColor: dark ? AppColors.primary : AppColors.darkPrimary, contentTextStyle: tt.bodyMedium?.copyWith(color: bg), shape: const RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
-        progressIndicatorTheme: ProgressIndicatorThemeData(color: sage),
+        progressIndicatorTheme: ProgressIndicatorThemeData(color: sage, linearTrackColor: soft, linearMinHeight: 6, borderRadius: BorderRadius.circular(AppRadii.pill)),
         checkboxTheme: CheckboxThemeData(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
           side: WidgetStateBorderSide.resolveWith((states) =>

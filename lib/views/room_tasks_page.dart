@@ -10,7 +10,6 @@ import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
 import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
@@ -60,6 +59,8 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   OrganizationRealtimeSubscription? _realtime;
   int _loadGen = 0;
   bool _busy = false;
+  StreamSubscription<bool>? _changes;
+  Timer? _later;
 
   @override
   void initState() {
@@ -89,6 +90,12 @@ class _RoomTasksPageState extends State<RoomTasksPage>
         }
       },
     );
+    _changes = OrganizationTaskRepository.changes.listen((leaving) {
+      _later?.cancel();
+      _later = Timer(leaving ? const Duration(seconds: 1) : Duration.zero, () {
+        if (mounted && !_busy && _repository.sameAccount) setState(_refresh);
+      });
+    });
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!_busy &&
           _repository.sameAccount &&
@@ -109,6 +116,8 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _later?.cancel();
+    unawaited(_changes?.cancel());
     unawaited(_realtime?.dispose());
     super.dispose();
   }
@@ -215,12 +224,20 @@ class _RoomTasksPageState extends State<RoomTasksPage>
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
     final uid = _repository.userId;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Room tasks')),
-      body: Center(
-          child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700),
-        child: !_repository.sameAccount
+    return NotedPage(
+        title: 'Tasks',
+        actions: [
+          FutureBuilder<_RoomTasksData>(
+              future: _repository.sameAccount ? _snapshot : null,
+              builder: (_, snapshot) => switch (snapshot.data?.role) {
+                    null || ScopeRole.viewer => const SizedBox.shrink(),
+                    final role => IconButton(
+                        tooltip: 'New task',
+                        onPressed: _busy ? null : () => _create(role),
+                        icon: const ReferenceIcon('plus')),
+                  }),
+        ],
+        body: !_repository.sameAccount
             ? const Padding(
                 padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view tasks.'),
@@ -231,24 +248,19 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                   if (snapshot.hasError) {
                     return Padding(
                         padding: const EdgeInsets.all(AppSpacing.gutter),
-                        child: InlineError('Couldn’t load tasks.',
+                        child: NotedStatus.error('Couldn’t load tasks.',
                             onRetry: () => setState(_refresh)));
                   }
                   if (!snapshot.hasData) {
-                    return const Center(
-                        child: CircularProgressIndicator(
-                      semanticsLabel: 'Loading tasks',
-                    ));
+                    return const NotedStatus.loading('Loading tasks');
                   }
                   final data = snapshot.data!;
                   final role = data.role;
                   if (role == null) {
                     return const Padding(
                       padding: EdgeInsets.all(AppSpacing.gutter),
-                      child: EmptyState(
-                        title: 'Room unavailable',
-                        message: 'This room is no longer available.',
-                      ),
+                      child: NotedStatus.empty('Room unavailable',
+                          message: 'This room is no longer available.'),
                     );
                   }
                   final hasAssignedToMe =
@@ -264,228 +276,96 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                           onError: (Object _) {});
                     },
                     child: ListView(
-                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter,
+                          AppSpacing.sm, AppSpacing.gutter, 40),
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
-                        if (widget.breadcrumb != null &&
-                            widget.breadcrumb!.isNotEmpty)
-                          OrgBreadcrumb(widget.breadcrumb!)
-                        else if (widget.roomLabel != null &&
-                            widget.roomLabel!.trim().isNotEmpty)
-                          OrgBreadcrumb(
-                              [(label: widget.roomLabel!, onTap: null)]),
-                        PageHeading(
-                          title: widget.roomName ?? 'Room tasks',
-                          metadata: pluralize(visibleTasks.length, 'task'),
-                        ),
-                        if (role == ScopeRole.viewer) ...[
-                          const SizedBox(height: 12),
-                          const OrgNoticeBanner(
-                            icon: 'eye',
-                            message:
-                                'View-only access. You can review task status and checklists.',
-                          ),
-                        ],
-                        if (role != ScopeRole.viewer) ...[
-                          const SizedBox(height: 16),
-                          OrgSectionCard(
-                            children: [
-                              OrgNavTile(
-                                leading: const ReferenceIcon('plus'),
-                                title: 'New task',
-                                subtitle: role == ScopeRole.manager
-                                    ? 'Create and assign a task in this room'
-                                    : 'Create a task in this room',
-                                onTap: _busy ? null : () => _create(role),
-                              ),
-                            ],
-                          ),
-                        ],
+                        OrgBreadcrumb([
+                          ...?widget.breadcrumb,
+                          if (widget.roomName != null)
+                            (
+                              label: widget.roomName!,
+                              onTap: () => Navigator.maybePop(context)
+                            )
+                          else if (widget.roomLabel != null)
+                            (label: widget.roomLabel!, onTap: null),
+                        ]),
+                        if (role == ScopeRole.viewer)
+                          const NotedStatus.notice('View only'),
                         const SizedBox(height: 16),
                         Wrap(spacing: 8, runSpacing: 8, children: [
-                          OrgFilterChip(
-                              label: 'All statuses',
+                          NotedChip('All statuses',
                               selected: _status == null,
                               onTap: () => setState(() {
                                     _status = null;
                                     _refresh();
                                   })),
                           for (final status in OrganizationTaskStatus.values)
-                            OrgFilterChip(
-                                label: status.label,
+                            NotedChip(status.label,
                                 selected: _status == status,
                                 onTap: () => setState(() {
                                       _status = status;
                                       _refresh();
                                     })),
                           if (hasAssignedToMe || _onlyMine)
-                            OrgFilterChip(
-                              label: 'Assigned to me',
-                              selected: _onlyMine,
-                              onTap: () => setState(() => _onlyMine = !_onlyMine),
-                            ),
+                            NotedChip('Assigned to me',
+                                selected: _onlyMine,
+                                onTap: () =>
+                                    setState(() => _onlyMine = !_onlyMine)),
                         ]),
                         const SizedBox(height: 16),
                         if (visibleTasks.isEmpty)
-                          EmptyState(
-                            title: 'No matching tasks',
-                            message: _status == null && !_onlyMine
-                                ? 'Tasks created in this room will appear here.'
-                                : 'Try clearing the active status or assignee filter.',
-                            actionLabel: (_status != null || _onlyMine)
-                                ? 'Clear filters'
-                                : (role != ScopeRole.viewer
-                                    ? 'New task'
-                                    : null),
-                            onAction: (_status != null || _onlyMine)
-                                ? () => setState(() {
-                                      _status = null;
-                                      _onlyMine = false;
-                                      _refresh();
-                                    })
-                                : (role != ScopeRole.viewer && !_busy
-                                    ? () => _create(role)
-                                    : null),
-                          ),
-                        for (final task in visibleTasks)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: SurfacePanel(
-                              padding: EdgeInsets.zero,
-                              child: InkWell(
-                                borderRadius: AppRadii.surfaceAll,
-                                onTap: () => _open(task),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.lg),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              task.title,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          ReferenceIcon(
-                                            'next',
-                                            size: 16,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 8,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          OrgStatusBadge(task.status),
-                                          if (task.dueOn != null)
-                                            OrgDueDateChip(
-                                              dueOn: task.dueOn!,
-                                              completed: task.status ==
-                                                  OrganizationTaskStatus
-                                                      .completed,
-                                            ),
-                                          if (task.checklistTotal > 0)
-                                            Text(
-                                              'Checklist ${task.checklistDone}/${task.checklistTotal}',
-                                              semanticsLabel:
-                                                  'Checklist, ${task.checklistDone} of ${task.checklistTotal} done',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          if (task.noteId != null)
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                ReferenceIcon(
-                                                  'notes',
-                                                  size: 13,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Flexible(
-                                                  child: Text(
-                                                    'Linked note',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                        ],
-                                      ),
-                                      if (task.assigneeId != null) ...[
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          children: [
-                                            NotedAvatar(
-                                              name: data.names[
-                                                      task.assigneeId!] ??
-                                                  'Member',
-                                              uid: task.assigneeId!,
-                                              size: 24,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                data.names[task.assigneeId!] ??
-                                                    'Assigned member',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodySmall,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                          NotedStatus.empty(
+                              _status == null && !_onlyMine
+                                  ? 'No tasks yet'
+                                  : 'No matching tasks',
+                              actionLabel: (_status != null || _onlyMine)
+                                  ? 'Clear filters'
+                                  : (role != ScopeRole.viewer
+                                      ? 'New task'
+                                      : null),
+                              onAction: (_status != null || _onlyMine)
+                                  ? () => setState(() {
+                                        _status = null;
+                                        _onlyMine = false;
+                                        _refresh();
+                                      })
+                                  : (role != ScopeRole.viewer && !_busy
+                                      ? () => _create(role)
+                                      : null)),
+                        if (visibleTasks.isNotEmpty)
+                          NotedSection(children: [
+                            for (final task in visibleTasks)
+                              TaskRow(task,
+                                  assignee: data.names[task.assigneeId],
+                                  leaves: _status != null &&
+                                      _status !=
+                                          OrganizationTaskStatus.completed,
+                                  setDone: !task.mayFinish(role, uid)
+                                      ? null
+                                      : (done, {required leaving}) =>
+                                          _repository.setDone(task.id, done,
+                                              before: task.status,
+                                              leaving: leaving),
+                                  onTap: () => _open(task)),
+                          ]),
                         if (role != ScopeRole.viewer) ...[
-                          SectionHeader(
-                            'Archived',
-                            action: _showArchived ? 'Hide' : 'Show',
-                            onAction: _toggleArchived,
-                          ),
+                          NotedSection(
+                              title: 'Archived',
+                              action: _showArchived ? 'Hide' : 'Show',
+                              onAction: _toggleArchived),
                           if (_showArchived)
                             FutureBuilder<List<OrganizationTask>>(
                               future: _archivedFuture,
                               builder: (context, archivedSnapshot) {
                                 if (archivedSnapshot.hasError) {
-                                  return InlineError(
+                                  return NotedStatus.error(
                                       'Couldn’t load archived tasks.',
                                       onRetry: _toggleArchived);
                                 }
                                 if (!archivedSnapshot.hasData) {
-                                  return const Center(
-                                      child: CircularProgressIndicator(
-                                    semanticsLabel: 'Loading archived tasks',
-                                  ));
+                                  return const NotedStatus.loading(
+                                      'Loading archived tasks');
                                 }
                                 final archived = archivedSnapshot.data!;
                                 if (archived.isEmpty) {
@@ -494,19 +374,17 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                                     child: Text('No archived tasks.'),
                                   );
                                 }
-                                return OrgSectionCard(
+                                return NotedSection(
                                   children: [
                                     for (final task in archived)
-                                      OrgNavTile(
-                                        title: task.title,
-                                        subtitle: 'Archived',
-                                        trailing: TextButton(
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _restore(task),
-                                          child: const Text('Restore'),
-                                        ),
-                                      ),
+                                      NotedRow(
+                                          title: task.title,
+                                          trailing: TextButton(
+                                            onPressed: _busy
+                                                ? null
+                                                : () => _restore(task),
+                                            child: const Text('Restore'),
+                                          )),
                                   ],
                                 );
                               },
@@ -516,8 +394,6 @@ class _RoomTasksPageState extends State<RoomTasksPage>
                     ),
                   );
                 },
-              ),
-      )),
-    );
+              ));
   }
 }

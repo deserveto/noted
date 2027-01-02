@@ -46,7 +46,7 @@ test('room note revisions, Storage authorization and contributor removal are roo
   assert.equal((await visible(viewer)).rows[0].allowed,false);
   await assert.rejects(write(member,room,1,{...draft,content:'![external](https://example.com/image)'}),{code:'22023'});
   await assert.rejects(write(member,room,1,{...draft,attachments:[{...authorized,duration:'invalid'}]}),{code:'22023'});
-  const inline = {...draft,content:JSON.stringify({notedDocument:1,ops:[{insert:{image:authorized.url}},{insert:'\n'}]})};
+  const inline = {...draft,content:JSON.stringify({notedDocument:1,ops:[{insert:{image:authorized.url},attributes:{width:'1200',height:'800'}},{insert:'\n'}]})};
   assert.equal((await write(member,room,1,inline)).note.revision,2);
   assert.equal((await visible(viewer)).rows[0].allowed,true);
   assert.equal((await write(member,room,2)).note.revision,3);

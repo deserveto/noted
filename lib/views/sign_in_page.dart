@@ -2,15 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../repositories/auth_repository.dart' show AuthLinkFailure;
 import '../utils/app_routes.dart';
-import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../utils/validators.dart';
 import '../viewmodels/auth_viewmodel.dart';
-import '../widgets/custom_button.dart';
-import '../widgets/custom_text_field.dart';
+import '../widgets/auth_page.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/reference_icon.dart';
 import 'verify_email_page.dart';
 
 class SignInPage extends StatefulWidget {
@@ -37,139 +34,92 @@ class _SignInPageState extends State<SignInPage> {
     super.dispose();
   }
 
+  double get _progress =>
+      ((Validators.email(_email.text) == null ? 1 : 0) +
+          (_password.text.isNotEmpty ? 1 : 0)) /
+      2;
+
+  void _changed(String _) => setState(() {});
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
-    return Scaffold(
-        body: SafeArea(
-            child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(28, 12, 28, 24),
-                    child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight - 36),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Transform.translate(
-                                  offset: const Offset(-12, 0),
-                                  child: IconButton(
-                                      tooltip: 'Back',
-                                      onPressed: () => Navigator.pop(context),
-                                      icon: const ReferenceIcon('back'))),
-                              const SizedBox(height: 24),
-                              Text('Welcome back',
-                                  style: Theme.of(context).textTheme.headlineMedium),
-                              const SizedBox(height: 4),
-                              Text('Sign in to pick up where you left off.',
-                                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant)),
-                              const SizedBox(height: 32),
-                              AutofillGroup(
-                                  child: Form(
-                                      key: _formKey,
-                                      child: Column(children: [
-                                        CustomTextField(
-                                            controller: _email,
-                                            label: 'Email',
-                                            hint: 'Your email address',
-                                            keyboardType:
-                                                TextInputType.emailAddress,
-                                            autofillHints: const [
-                                              AutofillHints.email
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.next,
-                                            validator: Validators.email),
-                                        const SizedBox(height: 16),
-                                        CustomTextField(
-                                            controller: _password,
-                                            label: 'Password',
-                                            hint: 'Your password',
-                                            obscureText: true,
-                                            autofillHints: const [
-                                              AutofillHints.password
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.done,
-                                            onFieldSubmitted: (_) => _submit(),
-                                            validator: (v) => v == null ||
-                                                    v.isEmpty
-                                                ? 'Enter your password.'
-                                                : null),
-                                        if (auth.errorMessage != null) ...[
-                                          const SizedBox(height: 16),
-                                          InlineError(auth.errorMessage!)
-                                        ],
-                                        if (auth.needsEmailVerification) ...[
-                                          const SizedBox(height: 8),
-                                          Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: SizedBox(
-                                              height: 44,
-                                              child: TextButton(
-                                                onPressed: () {
-                                                  final targetEmail =
-                                                      (auth.pendingVerificationEmail ??
-                                                              _email.text)
-                                                          .trim()
-                                                          .toLowerCase();
-                                                  if (targetEmail.isEmpty) {
-                                                    return;
-                                                  }
-                                                  auth.clearError();
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute<void>(
-                                                      builder: (_) =>
-                                                          VerifyEmailPage(
-                                                        email: targetEmail,
-                                                        allowImmediateResend:
-                                                            true,
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                                child: const Text(
-                                                  'Enter 6-digit verification code',
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                        const SizedBox(height: 24),
-                                        CustomButton(
-                                            label: auth.isLoading
-                                                ? 'Signing in…'
-                                                : 'Sign in',
-                                            isLoading: auth.isLoading,
-                                            onPressed: _submit),
-                                      ]))),
-                              Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                      onPressed: () => showPasswordResetSheet(
-                                          context,
-                                          initialEmail: _email.text),
-                                      style: TextButton.styleFrom(
-                                          textStyle: Theme.of(context).textTheme.labelSmall),
-                                      child: const Text('Forgot password?'))),
-                              Center(
-                                  child: TextButton(
-                                      onPressed: () {
-                                        auth.clearError();
-                                        Navigator.pushReplacementNamed(
-                                            context, AppRoutes.signUp);
-                                      },
-                                      child: Text(
-                                          'New to Noted? Create an account',
-                                          style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant)))),
-                            ]))))));
+    return AuthPage(
+      color: 'blue',
+      title: 'Welcome back',
+      progress: _progress,
+      onBack: () => Navigator.pop(context),
+      footer: AuthSwitch(
+        question: 'New here?',
+        action: 'Create an account',
+        onPressed: () {
+          auth.clearError();
+          Navigator.pushReplacementNamed(context, AppRoutes.signUp);
+        },
+      ),
+      children: [
+        AutofillGroup(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NotedField(
+                    controller: _email,
+                    label: 'Email',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    onChanged: _changed,
+                    validator: Validators.email),
+                const SizedBox(height: 10),
+                NotedField(
+                    controller: _password,
+                    label: 'Password',
+                    labelAction: TextButton(
+                        onPressed: () => showPasswordResetSheet(context,
+                            initialEmail: _email.text),
+                        child: const Text('Forgot password?')),
+                    secret: true,
+                    autofillHints: const [AutofillHints.password],
+                    textInputAction: TextInputAction.done,
+                    onChanged: _changed,
+                    onSubmitted: (_) => _submit(),
+                    validator: (v) =>
+                        v == null || v.isEmpty ? 'Enter your password.' : null),
+                if (auth.errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  NotedStatus.error(auth.errorMessage!)
+                ],
+                if (auth.needsEmailVerification) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                      onPressed: () => _enterCode(auth),
+                      child: const Text('Enter 6-digit verification code')),
+                ],
+                const SizedBox(height: 24),
+                NotedButton(auth.isLoading ? 'Signing in…' : 'Sign in',
+                    busy: auth.isLoading, onPressed: _submit),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _enterCode(AuthViewModel auth) {
+    final email =
+        (auth.pendingVerificationEmail ?? _email.text).trim().toLowerCase();
+    if (email.isEmpty) return;
+    auth.clearError();
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            VerifyEmailPage(email: email, allowImmediateResend: true),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -193,13 +143,11 @@ const linkFailureRouteName = '/link-failure';
 /// just opened did not work.
 Future<void> showPasswordResetSheet(BuildContext context,
     {String initialEmail = '', AuthLinkFailure? failure}) async {
-  final sent = await showModalBottomSheet<bool>(
-      context: context,
+  final sent = await showNotedSheet<bool>(context,
+      title: failure == null ? 'Reset your password' : 'This link didn’t work',
       routeSettings: failure == null
           ? null
           : const RouteSettings(name: linkFailureRouteName),
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) =>
           _PasswordResetForm(initialEmail: initialEmail, failure: failure));
   if (sent == true && context.mounted) {
@@ -228,47 +176,35 @@ class _PasswordResetFormState extends State<_PasswordResetForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-      child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(AppSpacing.sheetGutter, 0,
-              AppSpacing.sheetGutter, 24 + MediaQuery.viewInsetsOf(context).bottom),
-          child: Form(
-              key: _form,
-              child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        widget.failure == null
-                            ? 'Reset your password'
-                            : 'This link didn’t work',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 8),
-                    Text(switch (widget.failure) {
-                      null => 'We’ll send a password reset link to your email.',
-                      AuthLinkFailure.expired =>
-                        'It may have expired, been used already or been replaced by a newer one. To reset your password, request a new link.',
-                      AuthLinkFailure.otherDevice =>
-                        'It may have been used already, or requested on another device. To reset your password here, request a new link.',
-                      AuthLinkFailure.connection =>
-                        'Noted couldn’t reach the server. To reset your password, check your connection and request a new link.',
-                    }),
-                    const SizedBox(height: 20),
-                    CustomTextField(
-                        controller: _email,
-                        label: 'Email',
-                        keyboardType: TextInputType.emailAddress,
-                        validator: Validators.email),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      InlineError(_error!)
-                    ],
-                    const SizedBox(height: 20),
-                    CustomButton(
-                        label: 'Send reset link',
-                        isLoading: _busy,
-                        onPressed: _send)
-                  ]))));
+  Widget build(BuildContext context) => Form(
+      key: _form,
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.failure case final failure?) ...[
+              Text(switch (failure) {
+                AuthLinkFailure.expired =>
+                  'It may have expired or been used. Request a new one.',
+                AuthLinkFailure.otherDevice =>
+                  'It may be used, or from another device. Request a new one here.',
+                AuthLinkFailure.connection =>
+                  'Noted couldn’t reach the server. Check your connection, then request a new link.',
+              }),
+              const SizedBox(height: 20),
+            ],
+            NotedField(
+                controller: _email,
+                label: 'Email',
+                keyboardType: TextInputType.emailAddress,
+                validator: Validators.email),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              NotedStatus.error(_error!)
+            ],
+            const SizedBox(height: 20),
+            NotedButton('Send reset link', busy: _busy, onPressed: _send)
+          ]));
 
   Future<void> _send() async {
     if (!_form.currentState!.validate()) return;

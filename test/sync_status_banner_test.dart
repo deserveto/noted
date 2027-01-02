@@ -33,7 +33,7 @@ void main() {
       await store.enqueue('bob', op);
     });
     await tester.pump();
-    expect(find.textContaining('1 change waiting to sync'), findsOneWidget);
+    expect(find.textContaining('1 change saved on this device'), findsOneWidget);
 
     await tester.runAsync(() => store.removeOp('alice', 'op-1'));
     await tester.pump();

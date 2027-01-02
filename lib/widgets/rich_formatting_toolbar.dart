@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
+import 'noted_ui.dart';
 import 'reference_icon.dart';
 import 'text_controller_scope.dart';
 
@@ -41,35 +42,30 @@ class RichFormattingToolbar extends StatelessWidget {
   Future<void> _link(BuildContext context) async {
     final selection = controller.selection;
     if (!selection.isValid || selection.isCollapsed) return;
-    final current = controller
-        .getSelectionStyle()
-        .attributes['link']
-        ?.value
-        ?.toString();
-    final url = await showDialog<String>(
-        context: context,
+    final current =
+        controller.getSelectionStyle().attributes['link']?.value?.toString();
+    final url = await showNotedSheet<String>(context,
+        title: current == null ? 'Add link' : 'Edit link',
         builder: (_) => TextControllerScope(
             text: current ?? '',
-            builder: (context, edit) => AlertDialog(
-                title: const Text('Add link'),
-                content: TextField(
-                    controller: edit,
-                    autofocus: true,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                        labelText: 'Link address',
-                        hintText: 'https://example.com')),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel')),
-                  TextButton(
-                      onPressed: () => Navigator.pop(context, ''),
-                      child: const Text('Remove link')),
-                  FilledButton(
+            builder: (context, edit) =>
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  NotedField(
+                      controller: edit,
+                      label: 'Link address',
+                      hint: 'https://example.com',
+                      autofocus: true,
+                      keyboardType: TextInputType.url),
+                  const SizedBox(height: 20),
+                  NotedButton('Apply',
                       onPressed: () =>
-                          Navigator.pop(context, edit.text.trim()),
-                      child: const Text('Apply'))
+                          Navigator.pop(context, edit.text.trim())),
+                  if (current != null) ...[
+                    const SizedBox(height: 8),
+                    NotedButton('Remove link',
+                        kind: NotedButtonKind.quiet,
+                        onPressed: () => Navigator.pop(context, '')),
+                  ],
                 ])));
     if (url == null) return;
     final normalized = url.trim();

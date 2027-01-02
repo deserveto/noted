@@ -43,63 +43,53 @@ class _UpdatesPageState extends State<UpdatesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-            title: Text(widget.history ? 'Release history' : 'Beta updates')),
-        body: AnimatedBuilder(
-            animation: widget.vm,
-            builder: (context, _) {
-              final vm = widget.vm, app = vm.installed;
-              return Center(
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 700),
-                      child: ListView(
-                          padding: const EdgeInsets.all(AppSpacing.gutter),
-                          children: [
-                            Text(
-                                app == null
-                                    ? 'Current version unavailable'
-                                    : 'Installed ${app.version} · build ${app.build}',
-                                style: Theme.of(context).textTheme.titleMedium),
-                            Text(
-                                'Channel: ${vm.channel.isEmpty ? 'not configured' : vm.channel}'),
-                            const SizedBox(height: 24),
-                            if (_loading)
-                              const Center(
-                                  child: CircularProgressIndicator(
-                                      semanticsLabel: 'Checking for updates'))
-                            else ...[
-                              if (_error != null)
-                                InlineError(_error!, onRetry: _load)
-                              else
-                                Semantics(
-                                    liveRegion: true,
-                                    child: Text(widget.history
-                                        ? (_releases.isEmpty
-                                            ? 'No published releases are available.'
-                                            : 'Published beta releases')
-                                        : vm.message ??
-                                            'Updates unavailable. Try again.')),
-                              const SizedBox(height: 16),
-                              if (!widget.history && vm.available != null) ...[
-                                ReleaseNotes(release: vm.available!),
-                                FilledButton(
-                                    onPressed: () => showUpdateDialog(
-                                        context, vm, vm.available!),
-                                    child: const Text('Update now')),
-                              ],
-                              for (final release in _releases) ...[
-                                const Divider(height: 32),
-                                ReleaseNotes(release: release),
-                              ],
-                              const SizedBox(height: 16),
-                              OutlinedButton(
-                                  onPressed: _load,
-                                  child: Text(widget.history
-                                      ? 'Refresh'
-                                      : 'Check again')),
-                            ],
-                          ])));
-            }),
-      );
+  Widget build(BuildContext context) => NotedPage(
+      title: widget.history ? 'Release history' : 'Beta updates',
+      body: AnimatedBuilder(
+          animation: widget.vm,
+          builder: (context, _) {
+            final vm = widget.vm, app = vm.installed;
+            return ListView(
+                padding: const EdgeInsets.all(AppSpacing.gutter),
+                children: [
+                  Text(
+                      app == null
+                          ? 'Current version unavailable'
+                          : 'Installed ${app.version} · build ${app.build}',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 24),
+                  if (_loading)
+                    const NotedStatus.loading('Checking for updates')
+                  else ...[
+                    if (_error != null)
+                      NotedStatus.error(_error!, onRetry: _load)
+                    else
+                      Semantics(
+                          liveRegion: true,
+                          child: Text(widget.history
+                              ? (_releases.isEmpty
+                                  ? 'No published releases are available.'
+                                  : '')
+                              : vm.message ??
+                                  'Updates unavailable. Try again.')),
+                    const SizedBox(height: 16),
+                    if (!widget.history && vm.available != null) ...[
+                      ReleaseNotes(release: vm.available!),
+                      FilledButton(
+                          onPressed: () =>
+                              showUpdateDialog(context, vm, vm.available!),
+                          child: const Text('Update now')),
+                    ],
+                    for (final release in _releases) ...[
+                      const Divider(height: 32),
+                      ReleaseNotes(release: release),
+                    ],
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                        onPressed: _load,
+                        child:
+                            Text(widget.history ? 'Refresh' : 'Check again')),
+                  ],
+                ]);
+          }));
 }

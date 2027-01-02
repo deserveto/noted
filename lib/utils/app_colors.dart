@@ -23,6 +23,21 @@ class AppColors {
     return noteColorFor(brightness, index);
   }
 
+  /// The page colour of an open note: its own colour, softened into the paper.
+  static Color paperTint(Brightness brightness, String key) => Color.alphaBlend(
+      noteColor(brightness, key).withValues(alpha: .38),
+      brightness == Brightness.dark ? darkBackground : background);
+
+  /// A note's colour at the size of a dot, where the paper colours are too
+  /// pale to tell apart. The same in both themes.
+  static Color noteDot(String key) {
+    final paper = HSLColor.fromColor(noteColor(Brightness.light, key));
+    return paper
+        .withSaturation(paper.saturation.clamp(0, .8))
+        .withLightness((paper.lightness - .24).clamp(0, 1))
+        .toColor();
+  }
+
   static const background = Color(0xFFF8F7F2);
   static const surface = Color(0xFFFFFFFF);
   static const searchFill = Color(0xFFEFEDE5);

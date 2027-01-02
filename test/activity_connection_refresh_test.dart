@@ -266,10 +266,12 @@ void main() {
 
     expect(openedConnections, isTrue);
     expect(connections.refreshCalls, 1);
-    expect(find.text('Requests · 1'), findsOneWidget);
-    expect(find.text('Alex'), findsOneWidget);
+    expect(find.textContaining('wants to connect'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
-    expect(find.byTooltip('Decline Alex'), findsOneWidget);
+    // The row says who it is and lets the person decline.
+    await tester.tap(find.text('Alex wants to connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decline'), findsOneWidget);
   });
 
   testWidgets(
@@ -300,7 +302,7 @@ void main() {
       home: Scaffold(body: ActivitySheet(uid: _recipient)),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Alex Smith'), findsOneWidget);
+    expect(find.textContaining('Alex Smith'), findsOneWidget);
     await tester.tap(find.text('Task assigned to you'));
     await tester.pumpAndSettle();
     expect(validated, 1);
@@ -323,13 +325,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(connections.refreshCalls, 0);
-    expect(find.text('Requests · 1'), findsNothing);
+    expect(find.textContaining('wants to connect'), findsNothing);
 
     active.value = true;
     await tester.pumpAndSettle();
 
     expect(connections.refreshCalls, 1);
-    expect(find.text('Requests · 1'), findsOneWidget);
+    expect(find.textContaining('wants to connect'), findsOneWidget);
     expect(find.text('Accept'), findsOneWidget);
   });
 

@@ -131,7 +131,7 @@ class _FakeNotesServer {
               })
           .toList();
       // Live-member fetch in watchNotes carries live_member_ids; keep empty.
-      if (url.contains('live_member_ids')) {
+      if (r.url.queryParameters.containsKey('live_member_ids')) {
         return http.Response('[]', 200,
             request: r, headers: {'content-type': 'application/json'});
       }

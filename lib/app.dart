@@ -23,6 +23,7 @@ import 'views/settings_page.dart';
 import 'views/sign_in_page.dart';
 import 'views/sign_up_page.dart';
 import 'views/welcome_page.dart';
+import 'widgets/noted_ui.dart';
 import 'widgets/organization_ui.dart' show OrgRouteTracker;
 
 class NotedApp extends StatefulWidget {
@@ -71,7 +72,8 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
 
   // Runs before MaterialApp turns the link into a route.
   @override
-  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+  Future<bool> didPushRouteInformation(
+      RouteInformation routeInformation) async {
     final link = routeInformation.uri.toString();
     if (AppRoutes.isAuthCallback(link)) return true;
     if (!context.read<AuthViewModel>().isPasswordRecovery) return false;
@@ -231,21 +233,21 @@ class _NotedAppState extends State<NotedApp> with WidgetsBindingObserver {
         return AnnotatedRegion<SystemUiOverlayStyle>(
             value: AppTheme.systemOverlayFor(Theme.of(context).brightness),
             child: MediaQuery(
-            data: media.copyWith(
-                disableAnimations:
-                    media.disableAnimations || settings.reduceMotion),
-            child: ScrollConfiguration(
-                behavior:
-                    const MaterialScrollBehavior().copyWith(scrollbars: false),
-                child: UpdateCoordinator(
-                    vm: context.watch<UpdateViewModel?>(),
-                    uid: uid,
-                    recovering: auth.isPasswordRecovery ||
-                        _recoveryOpen ||
-                        _linkFailureOpen,
-                    navigation: _updateNavigation,
-                    navigatorKey: _navigator,
-                    child: child!))));
+                data: media.copyWith(
+                    disableAnimations:
+                        media.disableAnimations || settings.reduceMotion),
+                child: ScrollConfiguration(
+                    behavior: const MaterialScrollBehavior()
+                        .copyWith(scrollbars: false),
+                    child: UpdateCoordinator(
+                        vm: context.watch<UpdateViewModel?>(),
+                        uid: uid,
+                        recovering: auth.isPasswordRecovery ||
+                            _recoveryOpen ||
+                            _linkFailureOpen,
+                        navigation: _updateNavigation,
+                        navigatorKey: _navigator,
+                        child: child!))));
       },
       onGenerateInitialRoutes: (name) => Navigator.defaultGenerateInitialRoutes(
           _navigator.currentState!,
@@ -282,12 +284,12 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
     if (auth.isInitializing) {
-      return const Scaffold(
-          body: Center(
-              child:
-                  CircularProgressIndicator(semanticsLabel: 'Opening Noted')));
+      return const Scaffold(body: NotedStatus.loading('Opening Noted'));
     }
-    if (auth.isAuthenticated) return const MainShell();
+    if (auth.isAuthenticated) {
+      // A new person starts with empty screens, also right after another one.
+      return MainShell(key: ValueKey(auth.user?.uid));
+    }
     return const WelcomePage();
   }
 }

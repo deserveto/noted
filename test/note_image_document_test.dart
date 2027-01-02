@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:flutter_test/flutter_test.dart';
@@ -75,28 +77,177 @@ void main() {
     }
   });
 
-  test('moving an image is one atomic change and undo/redo preserves text', () {
-    final controller = quill.QuillController(
-      document: _document(_paragraphs()),
-      selection: const TextSelection.collapsed(offset: 0),
-    );
-    NoteImageDocument.insertImage(controller, 0, 'private://image');
-    final original = controller.document.toDelta().toJson();
-    controller.document.history.lastRecorded = 0;
+  quill.QuillController open(List<Map<String, dynamic>> ops) =>
+      quill.QuillController(
+          document: quill.Document.fromJson(ops),
+          selection: const TextSelection.collapsed(offset: 0));
+  const photo = {
+    'insert': {'image': 'private://image'},
+    'attributes': {'width': '1200', 'height': '800'},
+  };
+  List<dynamic> ops(quill.QuillController controller) =>
+      controller.document.toDelta().toJson();
 
-    expect(NoteImageDocument.moveImage(controller, from: 0, to: 12), isTrue);
-    expect(NoteImageDocument.images(controller.document), hasLength(1));
-    expect(NoteImageDocument.images(controller.document).single.index, 11);
-    expect(controller.document.toPlainText().replaceAll('\uFFFC', ''),
-        'Alpha\nBeta\nGamma\n');
+  test('moving an image is one change that keeps its size and undoes', () {
+    final controller = open([
+      photo,
+      {'insert': 'Alpha\nBeta\nGamma\n'},
+    ]);
+    addTearDown(controller.dispose);
+    final original = ops(controller);
 
+    // Out of a line it shared with text, to a line of its own before Gamma.
+    final undo = NoteImageDocument.moveToLine(controller, from: 0, line: 2)!;
+    expect(ops(controller), [
+      {'insert': 'Alpha\nBeta\n'},
+      photo,
+      {'insert': '\nGamma\n'},
+    ]);
     controller.undo();
-    expect(controller.document.toDelta().toJson(), original);
+    expect(ops(controller), original);
     controller.redo();
     expect(NoteImageDocument.images(controller.document).single.index, 11);
-    expect(controller.document.toPlainText().replaceAll('\uFFFC', ''),
-        'Alpha\nBeta\nGamma\n');
-    controller.dispose();
+
+    // The message's Undo also works after more typing.
+    controller.replaceText(0, 0, 'New ', null);
+    undo.apply(controller);
+    expect(ops(controller), [
+      {'insert': 'New '},
+      photo,
+      {'insert': 'Alpha\nBeta\nGamma\n'},
+    ]);
+  });
+
+  test('an image moves through every line and back without changing text', () {
+    final start = [
+      photo,
+      {'insert': '\nTitle'},
+      {
+        'insert': '\n',
+        'attributes': {'header': 1}
+      },
+      {'insert': 'One'},
+      {
+        'insert': '\n',
+        'attributes': {'list': 'ordered'}
+      },
+      {
+        'insert': 'Two',
+        'attributes': {'bold': true}
+      },
+      {
+        'insert': '\n',
+        'attributes': {'list': 'ordered'}
+      },
+      {'insert': '\nEnd\n'},
+    ];
+    final controller = open(start);
+    addTearDown(controller.dispose);
+    final positions = <int>[];
+    int at() => NoteImageDocument.images(controller.document).single.index;
+    while (true) {
+      positions.add(at());
+      final line = NoteImageDocument.lineBelow(controller.document, at());
+      if (line == null) break;
+      NoteImageDocument.moveToLine(controller, from: at(), line: line);
+    }
+    // Under the title, each list item, and the last line; the blank line is
+    // passed over so that each step shows.
+    expect(positions, [0, 6, 10, 14, 19]);
+    while (NoteImageDocument.lineAbove(controller.document, at()) != null) {
+      NoteImageDocument.moveToLine(controller,
+          from: at(),
+          line: NoteImageDocument.lineAbove(controller.document, at())!);
+    }
+    expect(ops(controller), start);
+  });
+
+  test('any move in any document keeps the text and can be undone', () {
+    final random = Random(7);
+    const styles = [
+      null,
+      {'header': 2},
+      {'list': 'bullet'},
+      {'list': 'checked'},
+      {'blockquote': true},
+    ];
+    for (var round = 0; round < 400; round++) {
+      final lines = 1 + random.nextInt(6);
+      final home = random.nextInt(lines);
+      final start = <Map<String, dynamic>>[];
+      for (var line = 0; line < lines; line++) {
+        final text = ['', 'same', 'same', 'x$line'][random.nextInt(4)];
+        if (text.isNotEmpty) start.add({'insert': text});
+        if (line == home) start.add(photo);
+        final style = styles[random.nextInt(styles.length)];
+        start.add({
+          'insert': '\n',
+          if (style != null) 'attributes': style,
+        });
+      }
+      final controller = open(start);
+      final before = ops(controller);
+      String text() =>
+          controller.document.toPlainText().replaceAll(RegExp('[\uFFFC\n]'), '');
+      final words = text();
+      final from = NoteImageDocument.images(controller.document).single.index;
+      final undo = NoteImageDocument.moveToLine(controller,
+          from: from, line: random.nextInt(lines + 1));
+      expect(text(), words, reason: '$start');
+      final moved = NoteImageDocument.images(controller.document).single;
+      expect(moved.size, const Size(1200, 800));
+      if (undo != null) {
+        final after = ops(controller);
+        controller.undo();
+        expect(ops(controller), before, reason: '$start');
+        controller.redo();
+        expect(ops(controller), after, reason: '$start');
+        undo.apply(controller);
+        expect(ops(controller), before, reason: '$start');
+      }
+      controller.dispose();
+    }
+  });
+
+  test('dropping an image where it is does nothing', () {
+    final controller = open([
+      {'insert': 'A\n'},
+      photo,
+      {'insert': '\nB\n\n'},
+    ]);
+    addTearDown(controller.dispose);
+    for (final line in [1, 2]) {
+      expect(NoteImageDocument.moveToLine(controller, from: 2, line: line),
+          isNull);
+    }
+    // Past the end it stays above the empty last line, leaving room to write.
+    NoteImageDocument.moveToLine(controller, from: 2, line: 99);
+    expect(ops(controller), [
+      {'insert': 'A\nB\n'},
+      photo,
+      {'insert': '\n\n'},
+    ]);
+  });
+
+  test('an uploading photo is never encoded and never in the undo history',
+      () {
+    final controller = open([
+      {'insert': 'Hello world\n'},
+    ]);
+    addTearDown(controller.dispose);
+    final clean = DocumentCodec.encode(controller.document);
+    NoteImageDocument.insertLocalPhoto(controller, 5);
+    expect(NoteImageDocument.localPhotoIndex(controller.document), 5);
+    expect(DocumentCodec.encode(controller.document), clean);
+    expect(NoteImageDocument.images(controller.document), isEmpty);
+    expect(controller.document.hasUndo, isFalse);
+
+    // Typed after the preview; Undo finds it once the preview has gone.
+    controller.replaceText(12, 0, '!', null);
+    NoteImageDocument.removeLocalPhotos(controller);
+    expect(controller.document.toPlainText(), 'Hello world!\n');
+    controller.undo();
+    expect(DocumentCodec.encode(controller.document), clean);
   });
 
   test('insertion anchor follows local edits and remote document replacement',

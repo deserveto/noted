@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hey there'), findsOneWidget);
     expect(find.text('Change tone'), findsOneWidget);
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.byTooltip('Try again'));
     await tester.pump();
     expect(ai.calls, 2);
     expect(ai.prompt, contains('casual'));

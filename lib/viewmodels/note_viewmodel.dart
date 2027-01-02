@@ -122,8 +122,7 @@ class NoteViewModel extends ChangeNotifier {
           _categoryMatches(note) &&
           _searchMatches(note) &&
           (_dateFilter == null ||
-              _sameDay(
-                  _dateFilterByEdited ? note.updatedAt : note.createdAt,
+              _sameDay(_dateFilterByEdited ? note.updatedAt : note.createdAt,
                   _dateFilter!)) &&
           filterMatches;
     }).toList()
@@ -162,7 +161,9 @@ class NoteViewModel extends ChangeNotifier {
     return _workspaceMatches(note) &&
         _categoryMatches(note) &&
         _searchMatches(note) &&
-        (_dateFilter == null || _sameDay(note.createdAt, _dateFilter!)) &&
+        (_dateFilter == null ||
+            _sameDay(_dateFilterByEdited ? note.updatedAt : note.createdAt,
+                _dateFilter!)) &&
         filterMatches;
   }
 
@@ -175,8 +176,8 @@ class NoteViewModel extends ChangeNotifier {
   /// The workspace name shown on a card, or null for Default.
   String? workspaceNameFor(String noteId) {
     if (!_workspaceAssignmentsKnown) return null;
-    final id = _workspaceAssignments[noteId] ??
-        WorkspaceSelection.defaultWorkspaceId;
+    final id =
+        _workspaceAssignments[noteId] ?? WorkspaceSelection.defaultWorkspaceId;
     if (id == WorkspaceSelection.defaultWorkspaceId) return null;
     for (final workspace in _workspaces) {
       if (workspace.id == id) return workspace.name;
@@ -207,9 +208,7 @@ class NoteViewModel extends ChangeNotifier {
 
   Future<void> renameCategory(String from, String to) async {
     final target = canonicalCategory(to);
-    if (from == target ||
-        target.isEmpty ||
-        target.toLowerCase() == 'all') {
+    if (from == target || target.isEmpty || target.toLowerCase() == 'all') {
       return;
     }
     final affected =
@@ -293,7 +292,11 @@ class NoteViewModel extends ChangeNotifier {
     _notesSubscription = _repository.watchNotes(userId).listen(
       (notes) {
         if (_boundUserId != userId) return;
-        _notes = notes;
+        final merged = _keepUnchanged(_notes, notes);
+        if (identical(merged, _notes) && !_isLoading && _errorMessage == null) {
+          return;
+        }
+        _notes = merged;
         _errorMessage = null;
         _isLoading = false;
         notifyListeners();
@@ -309,7 +312,9 @@ class NoteViewModel extends ChangeNotifier {
     _pendingSubscription = _repository.watchPendingSharedNotes(userId).listen(
       (notes) {
         if (_boundUserId != userId) return;
-        _pendingSharedNotes = notes;
+        final merged = _keepUnchanged(_pendingSharedNotes, notes);
+        if (identical(merged, _pendingSharedNotes)) return;
+        _pendingSharedNotes = merged;
         notifyListeners();
       },
       onError: (Object error) {
@@ -320,6 +325,23 @@ class NoteViewModel extends ChangeNotifier {
       },
     );
     _bindWorkspaceState(userId);
+  }
+
+  /// The library refreshes every 30 seconds and usually nothing changed.
+  /// Returns [current] itself in that case; otherwise [next], reusing every
+  /// unchanged note so its cached text survives and its card can skip work.
+  static List<NoteModel> _keepUnchanged(
+      List<NoteModel> current, List<NoteModel> next) {
+    final known = {for (final note in current) note.noteId: note};
+    var same = current.length == next.length;
+    final merged = <NoteModel>[];
+    for (final (i, note) in next.indexed) {
+      final old = known[note.noteId];
+      final kept = old != null && old.sameAs(note) ? old : note;
+      merged.add(kept);
+      same = same && identical(kept, current[i]);
+    }
+    return same ? current : merged;
   }
 
   void _bindWorkspaceState(String userId) {
@@ -345,6 +367,7 @@ class NoteViewModel extends ChangeNotifier {
   }
 
   void _applyWorkspaceSnapshot(WorkspaceLibrarySnapshot snapshot) {
+    final before = _workspaceSignature();
     _workspaces = snapshot.workspaces;
     _workspaceAssignments = snapshot.assignments;
     _workspaceAssignmentsKnown = snapshot.hasAssignmentData;
@@ -358,8 +381,18 @@ class NoteViewModel extends ChangeNotifier {
     }
     _resolvePendingWorkspaceSelection();
     _ensureWorkspaceSelectionExists();
-    notifyListeners();
+    if (before != _workspaceSignature()) notifyListeners();
   }
+
+  String _workspaceSignature() => [
+        _workspaceStatus.name,
+        _workspaceErrorMessage,
+        _workspaceAssignmentsKnown,
+        _workspaceSelection.workspaceId,
+        for (final item in _workspaces) '${item.id}=${item.name}',
+        for (final item in _workspaceAssignments.entries)
+          '${item.key}>${item.value}',
+      ].join('\n');
 
   void _resolvePendingWorkspaceSelection() {
     final pending = _pendingWorkspaceSelection;
@@ -493,7 +526,8 @@ class NoteViewModel extends ChangeNotifier {
           _notes = List<NoteModel>.of(_notes)..[current] = previous;
         }
       }
-      _errorMessage = friendlyError(error, fallback: 'Couldn’t update favorite.');
+      _errorMessage =
+          friendlyError(error, fallback: 'Couldn’t update favorite.');
       notifyListeners();
     }
   }

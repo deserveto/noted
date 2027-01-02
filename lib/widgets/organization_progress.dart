@@ -5,13 +5,11 @@ import 'package:flutter/material.dart';
 import '../models/organization_task.dart';
 import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
-import '../utils/app_tokens.dart';
 import 'noted_ui.dart';
-import 'organization_ui.dart';
+import 'pen_line.dart';
 import 'reference_icon.dart';
 
-/// Completion percentage, progress bar and status counts for a set of active
-/// tasks. Shared by the organization, channel and room screens.
+/// How far a set of tasks is: a pen line with the count below it. Shared by the organization, channel and room screens.
 class OrgProgressPanel extends StatelessWidget {
   const OrgProgressPanel({
     super.key,
@@ -22,96 +20,25 @@ class OrgProgressPanel extends StatelessWidget {
   final OrganizationChannelProgress progress;
   final int overdue;
 
-  Widget _metric(BuildContext context, String label, int value,
-      {bool highlightDanger = false}) {
-    final theme = Theme.of(context);
-    return Semantics(
-      label: '$label, $value',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$value',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: highlightDanger
-                  ? theme.colorScheme.error
-                  : theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final percent = progress.completionPercent;
-    return SurfacePanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            // Wraps at large text sizes instead of splitting a word.
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.sm,
-              children: [
-                Text(
-                  '${percent.toStringAsFixed(percent % 1 == 0 ? 0 : 1)}% complete',
-                  style: theme.textTheme.titleLarge,
-                ),
-                if (overdue > 0)
-                  Text(
-                    '$overdue overdue',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: scheme.error,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${progress.completed} of ${progress.total} active tasks completed',
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.pill),
-            child: LinearProgressIndicator(
-              value: percent / 100,
-              minHeight: 8,
-              backgroundColor: scheme.surfaceContainerHighest,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 24,
-            runSpacing: 12,
-            children: [
-              _metric(context, 'Active tasks', progress.total),
-              _metric(context, 'To Do', progress.todo),
-              _metric(context, 'In Progress', progress.inProgress),
-              _metric(context, 'Completed', progress.completed),
-              if (overdue > 0)
-                _metric(context, 'Overdue', overdue, highlightDanger: true),
-            ],
-          ),
-        ],
-      ),
-    );
+    final theme = Theme.of(context).textTheme;
+    final quiet = theme.bodySmall?.copyWith(fontSize: 13);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      PenLine(
+          value: progress.completionPercent / 100,
+          semanticsLabel: 'Tasks done'),
+      const SizedBox(height: 4),
+      // Wraps at large text sizes instead of splitting a word.
+      Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
+        Text('${progress.completed} of ${progress.total} done', style: quiet),
+        if (overdue > 0)
+          Text('$overdue overdue',
+              style: quiet?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.error)),
+      ]),
+    ]);
   }
 }
 
@@ -134,28 +61,22 @@ class OrgRoomProgressTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      title: Text(name, style: theme.textTheme.titleMedium),
+      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+      title: Text(name, style: theme.textTheme.titleSmall),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: LinearProgressIndicator(
+            PenLine(
                 value:
-                    summary.total == 0 ? 0 : summary.completed / summary.total,
-                minHeight: 5,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              ),
-            ),
+                    summary.total == 0 ? 0 : summary.completed / summary.total),
             const SizedBox(height: 6),
             Text(
               [
                 if (showChannel && summary.channelName != null)
                   summary.channelName!,
-                '${summary.completed}/${summary.total} completed',
+                '${summary.completed} of ${summary.total} done',
                 if (summary.overdue > 0) '${summary.overdue} overdue',
               ].join(' · '),
               style: theme.textTheme.bodySmall,
@@ -180,6 +101,7 @@ class OrgTaskProgressSection extends StatefulWidget {
     required this.watches,
     required this.load,
     required this.emptyMessage,
+    this.title = 'Task progress',
     this.action,
     this.onAction,
     this.onOpenRoom,
@@ -192,6 +114,9 @@ class OrgTaskProgressSection extends StatefulWidget {
   /// Returns null when there is nothing to report on, which hides the section.
   final Future<OrganizationTaskOverview?> Function() load;
   final String emptyMessage;
+
+  /// Null where the line sits right below the page's title.
+  final String? title;
   final String? action;
   final VoidCallback? onAction;
 
@@ -207,6 +132,7 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
   late Future<OrganizationTaskOverview?> _overview;
   OrganizationRealtimeSubscription? _realtime;
   Timer? _timer;
+  StreamSubscription<bool>? _changes;
   bool _showRooms = false;
   bool _wasCovered = false;
 
@@ -222,6 +148,8 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
     );
     _timer =
         Timer.periodic(const Duration(seconds: 20), (_) => _refreshIfVisible());
+    _changes =
+        OrganizationTaskRepository.changes.listen((_) => _refreshIfVisible());
   }
 
   // Tasks are edited on pages pushed above this one; pick up those changes on
@@ -243,6 +171,7 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_changes?.cancel());
     unawaited(_realtime?.dispose());
     super.dispose();
   }
@@ -276,24 +205,19 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SectionHeader(
-                'Task progress',
-                action: widget.action,
-                onAction: widget.onAction,
-              ),
+              if (widget.title != null)
+                NotedSection(
+                    title: widget.title,
+                    action: widget.action,
+                    onAction: widget.onAction),
               if (snapshot.hasError)
-                InlineError('Couldn’t load task progress.',
+                NotedStatus.error('Couldn’t load task progress.',
                     onRetry: () => setState(_refresh))
               else if (data == null)
-                const SurfacePanel(
-                  child: SizedBox(
-                    height: 96,
-                    child: Center(
-                      child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading task progress'),
-                    ),
-                  ),
-                )
+                // The line waits in place, empty.
+                Semantics(
+                    label: 'Loading task progress',
+                    child: const SizedBox(height: 34, child: PenLine(value: 0)))
               else
                 ..._content(context, data),
             ],
@@ -302,22 +226,13 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
       );
 
   List<Widget> _content(BuildContext context, OrganizationTaskOverview data) {
-    final caption = Theme.of(context).textTheme.bodySmall;
     final roomCount = data.roomCount;
     final onOpenRoom = widget.onOpenRoom;
     final namesChannels =
         data.rooms.map((room) => room.channelName).toSet().length > 1;
     return [
-      if (roomCount != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: Text(
-            'Counts tasks in the ${pluralize(roomCount, 'room')} you can access.',
-            style: caption,
-          ),
-        ),
       if (data.progress.total == 0)
-        SurfacePanel(child: Text(widget.emptyMessage))
+        Text(widget.emptyMessage, style: Theme.of(context).textTheme.bodySmall)
       else
         OrgProgressPanel(progress: data.progress, overdue: data.overdue),
       // Closed at first, so a long list of rooms does not push the rest of
@@ -326,23 +241,22 @@ class _OrgTaskProgressSectionState extends State<OrgTaskProgressSection>
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => setState(() => _showRooms = !_showRooms),
-            child: Text(_showRooms
-                ? 'Hide progress by room'
-                : 'Show progress by room'),
+            child: Text(
+                _showRooms ? 'Hide progress by room' : 'Show progress by room'),
           ),
         ),
         if (_showRooms)
-          OrgSectionCard(
+          NotedSection(
             children: [
               for (final room in data.rooms)
                 OrgRoomProgressTile(
                   name: room.name ?? 'Room',
                   summary: room,
                   showChannel: namesChannels,
-                  onTap: onOpenRoom == null
-                      ? null
-                      : () => onOpenRoom(room.roomId),
+                  onTap:
+                      onOpenRoom == null ? null : () => onOpenRoom(room.roomId),
                 ),
             ],
           ),
