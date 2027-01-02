@@ -168,11 +168,14 @@ class _AiPageState extends State<AiPage> {
   void _toBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOut);
+        final end = _scroll.position.maxScrollExtent;
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _scroll.jumpTo(end);
+        } else {
+          _scroll.animateTo(end,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut);
+        }
       }
     });
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../services/media_url_resolver.dart';
@@ -72,6 +74,49 @@ class NotedMark extends StatelessWidget {
       semanticsLabel: 'Noted',
       colorFilter: ColorFilter.mode(
           Theme.of(context).colorScheme.onSurface, BlendMode.srcIn));
+}
+
+/// Text that depends on [relativeTime]. It refreshes itself once a minute, so
+/// "Just now" moves on without redrawing the screen around it.
+class RelativeTimeText extends StatefulWidget {
+  const RelativeTimeText(this.date,
+      {super.key, this.style, this.format, this.maxLines, this.overflow});
+  final DateTime date;
+  final TextStyle? style;
+
+  /// Wraps the time in a longer label.
+  final String Function(String time)? format;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  @override
+  State<RelativeTimeText> createState() => _RelativeTimeTextState();
+}
+
+class _RelativeTimeTextState extends State<RelativeTimeText> {
+  late final _tick =
+      Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final time = relativeTime(widget.date);
+    return Text(widget.format?.call(time) ?? time,
+        style: widget.style,
+        maxLines: widget.maxLines,
+        overflow: widget.overflow);
+  }
 }
 
 class NotedAvatar extends StatelessWidget {

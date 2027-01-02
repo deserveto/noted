@@ -439,7 +439,10 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                 ? FutureBuilder<_DirectoryOrHome>(
                     future: _items,
                     builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
+                      // A refresh keeps the page on screen; only the first load
+                        // has nothing to show.
+                        if (snapshot.connectionState != ConnectionState.done &&
+                            !snapshot.hasData) {
                         return const Center(
                             child: CircularProgressIndicator(
                           semanticsLabel: 'Loading organizations',

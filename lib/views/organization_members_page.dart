@@ -304,7 +304,10 @@ class _OrganizationMembersPageState extends State<OrganizationMembersPage>
                   ? FutureBuilder<_MembersSnapshot>(
                       future: _snapshot,
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
+                        // A refresh keeps the page on screen; only the first load
+                        // has nothing to show.
+                        if (snapshot.connectionState != ConnectionState.done &&
+                            !snapshot.hasData) {
                           return const Center(
                               child: CircularProgressIndicator(
                             semanticsLabel: 'Loading members',

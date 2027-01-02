@@ -555,7 +555,8 @@ class _OrganizationHierarchyPageState extends State<OrganizationHierarchyPage>
                           padding: EdgeInsets.all(AppSpacing.gutter),
                           child: Text('Sign in to open this organization.'),
                         )
-                      : snapshot.connectionState != ConnectionState.done
+                      : snapshot.connectionState != ConnectionState.done &&
+                              !snapshot.hasData
                           ? Center(
                               child: CircularProgressIndicator(
                               semanticsLabel: _roomId != null

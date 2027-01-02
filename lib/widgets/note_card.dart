@@ -52,6 +52,7 @@ class _NoteCardState extends State<NoteCard> {
       workspace = null;
     }
     final compact = widget.compact || settings.density == 'compact';
+    final preview = MarkdownFormatter.preview(note);
     return MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
@@ -83,45 +84,49 @@ class _NoteCardState extends State<NoteCard> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Padding(
-                                      padding:
-                                          const EdgeInsets.only(right: 22),
+                                      padding: const EdgeInsets.only(right: 22),
                                       child: Row(children: [
                                         Flexible(
-                                        child: Text(
-                                            note.category.toUpperCase(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                    letterSpacing: .88,
-                                                    color: text.withValues(
-                                                        alpha: theme.brightness ==
-                                                                Brightness.dark
-                                                            ? .72
-                                                            : .78)))),
-                                    if (workspace != null) ...[
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                          child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
+                                            child: Text(
+                                                note.category.toUpperCase(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme
+                                                    .textTheme.labelMedium
+                                                    ?.copyWith(
+                                                        letterSpacing: .88,
+                                                        color: text.withValues(
+                                                            alpha: theme.brightness ==
+                                                                    Brightness
+                                                                        .dark
+                                                                ? .72
+                                                                : .78)))),
+                                        if (workspace != null) ...[
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                              child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
                                                       horizontal: 6,
                                                       vertical: 2),
-                                              decoration: BoxDecoration(
-                                                  color: text.withValues(
-                                                      alpha: .08),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          AppRadii.pill)),
-                                              child: Text(workspace,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme.labelSmall
-                                                      ?.copyWith(color: text))))
-                                    ]
-                                  ])),
+                                                  decoration: BoxDecoration(
+                                                      color: text.withValues(
+                                                          alpha: .08),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              AppRadii.pill)),
+                                                  child:
+                                                      Text(workspace,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: theme.textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                  color:
+                                                                      text))))
+                                        ]
+                                      ])),
                                   const SizedBox(height: 6),
                                   Padding(
                                       padding: const EdgeInsets.only(right: 16),
@@ -140,13 +145,9 @@ class _NoteCardState extends State<NoteCard> {
                                                   color: text))),
                                   const SizedBox(height: 6),
                                   Text(
-                                      MarkdownFormatter.toPlainText(
-                                                  note.content)
-                                              .trim()
-                                              .isEmpty
+                                      preview.isEmpty
                                           ? 'No content yet'
-                                          : MarkdownFormatter.toPlainText(
-                                              note.content),
+                                          : preview,
                                       maxLines: widget.list
                                           ? 1
                                           : compact
@@ -162,7 +163,7 @@ class _NoteCardState extends State<NoteCard> {
                                   const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
-                                        child: Text(relativeTime(note.updatedAt),
+                                        child: RelativeTimeText(note.updatedAt,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.bodySmall
@@ -201,8 +202,10 @@ class _NoteCardState extends State<NoteCard> {
   }
 }
 
-class NotesMasonry extends StatelessWidget {
-  const NotesMasonry(
+/// The library as a two-column masonry or a list. It is a sliver, so only the
+/// cards near the screen are built, however many notes there are.
+class SliverNotesMasonry extends StatelessWidget {
+  const SliverNotesMasonry(
       {super.key,
       required this.notes,
       required this.onOpen,
@@ -213,34 +216,44 @@ class NotesMasonry extends StatelessWidget {
   final ValueChanged<NoteModel> onOpen, onFavorite;
   final ValueChanged<NoteModel>? onLongPress;
   final bool list;
-  @override
-  Widget build(BuildContext context) {
-    Widget card(int i) => NoteCard(
-        note: notes[i],
-        tall: (i ~/ 2 + i % 2).isEven,
-        list: list,
-        onTap: () => onOpen(notes[i]),
-        onLongPress: onLongPress == null
-            ? null
-            : () => onLongPress!(notes[i]),
-        onFavoritePressed: () => onFavorite(notes[i]));
-    if (list) {
-      return Column(children: [
-        for (var i = 0; i < notes.length; i++)
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: card(i))
-      ]);
-    }
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (var col = 0; col < 2; col++) ...[
-        if (col == 1) const SizedBox(width: 12),
-        Expanded(
-            child: Column(children: [
-          for (var i = col; i < notes.length; i += 2)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: card(i))
-        ])),
-      ]
-    ]);
+
+  Widget _column(int first, int step, double gap) {
+    final count = (notes.length - first + step - 1) ~/ step;
+    return SliverList.builder(
+      itemCount: count,
+      findChildIndexCallback: (key) {
+        final id = (key as ValueKey<String>).value;
+        final index = notes.indexWhere((note) => note.noteId == id);
+        return index < 0 || index % step != first ? null : index ~/ step;
+      },
+      itemBuilder: (context, row) {
+        final i = first + row * step;
+        final note = notes[i];
+        return Padding(
+          key: ValueKey(note.noteId),
+          padding: EdgeInsets.only(bottom: gap),
+          child: NoteCard(
+              note: note,
+              tall: (i ~/ 2 + i % 2).isEven,
+              list: list,
+              onTap: () => onOpen(note),
+              onLongPress:
+                  onLongPress == null ? null : () => onLongPress!(note),
+              onFavoritePressed: () => onFavorite(note)),
+        );
+      },
+    );
   }
+
+  @override
+  Widget build(BuildContext context) => list
+      ? _column(0, 1, 10)
+      : SliverCrossAxisGroup(slivers: [
+          _column(0, 2, 12),
+          const SliverConstrainedCrossAxis(
+              maxExtent: 12, sliver: SliverToBoxAdapter()),
+          _column(1, 2, 12),
+        ]);
 }
 
 class LiveAvatarStack extends StatefulWidget {

@@ -899,35 +899,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _confirm(String title, String body, String cta,
       Future<void> Function() action) async {
-    final accepted = await showModalBottomSheet<bool>(
-        context: context,
-        showDragHandle: true,
-        builder: (c) => SafeArea(
-            child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 6),
-                      Text(body),
-                      const SizedBox(height: 20),
-                      Row(children: [
-                        Expanded(
-                            child: OutlinedButton(
-                                onPressed: () => Navigator.pop(c, false),
-                                child: const Text('Cancel'))),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: FilledButton(
-                                onPressed: () => Navigator.pop(c, true),
-                                child: Text(cta)))
-                      ])
-                    ]))));
-    if (accepted == true) await action();
+    final accepted = await notedConfirm(context,
+        title: title, message: body, confirmLabel: cta, destructive: true);
+    if (accepted) await action();
   }
 
   Future<void> _password() async {
@@ -1153,6 +1127,13 @@ class _AccountFormState extends State<_AccountForm> {
                       SizedBox(
                           width: double.infinity,
                           child: FilledButton(
+                              style: deleting
+                                  ? FilledButton.styleFrom(
+                                      backgroundColor:
+                                          Theme.of(context).colorScheme.error,
+                                      foregroundColor:
+                                          Theme.of(context).colorScheme.onError)
+                                  : null,
                               onPressed: _busy ? null : _save,
                               child: _busy
                                   ? const SizedBox(

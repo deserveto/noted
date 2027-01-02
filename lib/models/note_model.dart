@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
+
 class NoteModel {
   const NoteModel({
     required this.noteId,
@@ -235,7 +237,39 @@ class NoteModel {
     return sharedWithUserIds.contains(currentUserId);
   }
 
-  String get plainText {
+  static final _plainText = Expando<String>();
+  static const _deep = DeepCollectionEquality();
+
+  /// Whether [other] would look and behave the same everywhere in the app.
+  bool sameAs(NoteModel other) =>
+      identical(this, other) ||
+      noteId == other.noteId &&
+          revision == other.revision &&
+          updatedAt == other.updatedAt &&
+          createdAt == other.createdAt &&
+          deletedAt == other.deletedAt &&
+          isFavorite == other.isFavorite &&
+          title == other.title &&
+          category == other.category &&
+          color == other.color &&
+          userId == other.userId &&
+          ownerName == other.ownerName &&
+          ownerEmail == other.ownerEmail &&
+          sourceOwnerId == other.sourceOwnerId &&
+          sourceNoteId == other.sourceNoteId &&
+          content == other.content &&
+          _deep.equals(liveMemberIds, other.liveMemberIds) &&
+          _deep.equals(liveRoles, other.liveRoles) &&
+          _deep.equals(sharedWithUserIds, other.sharedWithUserIds) &&
+          _deep.equals(
+              pendingSharedWithUserIds, other.pendingSharedWithUserIds) &&
+          _deep.equals(attachments, other.attachments);
+
+  /// The note's words without formatting, decoded once per instance. Cards
+  /// and search read this often.
+  String get plainText => _plainText[this] ??= _decodePlainText();
+
+  String _decodePlainText() {
     try {
       final value = jsonDecode(content);
       if (value is Map && value['notedDocument'] == 1 && value['ops'] is List) {

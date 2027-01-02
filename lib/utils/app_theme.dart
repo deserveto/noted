@@ -47,6 +47,17 @@ class AppTheme {
         onSecondary: AppColors.text,
         error: dark ? AppColors.darkError : AppColors.error,
         onError: dark ? bg : Colors.white,
+        // Flutter invents these from the seed when they are not set, which put
+        // a bright mint and pink outside the palette on screen.
+        primaryContainer: soft,
+        onPrimaryContainer: text,
+        secondaryContainer: soft,
+        onSecondaryContainer: text,
+        errorContainer: Color.alphaBlend(
+            (dark ? AppColors.darkError : AppColors.error)
+                .withValues(alpha: .1),
+            surface),
+        onErrorContainer: dark ? AppColors.darkError : AppColors.error,
         surface: surface,
         onSurface: text,
         onSurfaceVariant: muted,

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/note_model.dart';
+
 enum MarkdownFormat {
   bold,
   italic,
@@ -25,6 +27,14 @@ class MarkdownFormatter {
   static const _italicMarker = '_';
   static const _underlineStart = '<u>';
   static const _underlineEnd = '</u>';
+
+  static final _previews = Expando<String>();
+
+  /// The opening words of [note], prepared once per note instance.
+  static String preview(NoteModel note) => _previews[note] ??= () {
+        final text = toPlainText(note.content).trim();
+        return text.length > 400 ? text.substring(0, 400) : text;
+      }();
 
   static String toPlainText(String input) {
     if (input.startsWith('{"notedDocument":1,')) {

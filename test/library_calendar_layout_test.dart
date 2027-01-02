@@ -12,6 +12,7 @@ import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/views/home_page.dart';
 import 'package:noted/views/notes_page.dart';
 import 'package:noted/widgets/calendar_sheet.dart';
+import 'package:noted/widgets/note_card.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/utils/app_tokens.dart';
 
@@ -363,9 +364,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final listView = tester.widget<ListView>(find.byType(ListView).first);
-    final padding = listView.padding as EdgeInsets;
-    expect(padding.bottom, greaterThanOrEqualTo(AppSpacing.fabClearance));
+    await tester.drag(
+        find.byType(CustomScrollView), const Offset(0, -5000));
+    await tester.pumpAndSettle();
+    final button = tester.getTopLeft(find.byType(FloatingActionButton)).dy;
+    for (final card in find.byType(NoteCard).evaluate()) {
+      final box = card.renderObject! as RenderBox;
+      expect(box.localToGlobal(Offset(0, box.size.height)).dy,
+          lessThanOrEqualTo(button));
+    }
   });
 
   testWidgets(

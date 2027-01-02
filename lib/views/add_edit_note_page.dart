@@ -2652,7 +2652,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       } else if (type == 'doodle') {
         bytes = await showModalBottomSheet<Uint8List>(
             context: context,
-            showDragHandle: true,
+            // A drag would close the sheet without asking, and drawing is
+            // itself a drag.
+            enableDrag: false,
             isScrollControlled: true,
             builder: (_) => const DoodleSheet());
         if (bytes == null) return;
@@ -2661,7 +2663,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       } else {
         final audio = await showModalBottomSheet<RecordedAudio>(
             context: context,
-            showDragHandle: true,
+            enableDrag: false,
             isDismissible: false,
             builder: (_) => const AudioRecordingSheet());
         if (audio == null) return;
@@ -2905,22 +2907,18 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       return;
     }
     if (action == 'delete') {
-      final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-                  title: Text(_isRoom ? 'Archive room note?' : 'Move to Recently deleted?'),
-                  content: Text(_isRoom
-                      ? 'The note will be hidden from the room.'
-                      : 'This note moves to Recently deleted and stays there for 30 days. You can restore it from the Notes header.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(_isRoom ? 'Archive' : 'Move to trash'))
-                  ]));
-      if (confirmed != true || !mounted) return;
+      // Your own note goes to trash right away with Undo. Ask only when other
+      // people lose it too.
+      if (_isRoom || _note!.isLive) {
+        final confirmed = await notedConfirm(context,
+            title: _isRoom ? 'Archive room note?' : 'Delete this shared note?',
+            message: _isRoom
+                ? 'The note will be hidden from the room.'
+                : 'It disappears for everyone in it. You can restore it for 30 days.',
+            confirmLabel: _isRoom ? 'Archive' : 'Delete',
+            destructive: !_isRoom);
+        if (!confirmed || !mounted) return;
+      }
       if (_deleting) return;
       setState(() => _deleting = true);
       _debounce?.cancel();

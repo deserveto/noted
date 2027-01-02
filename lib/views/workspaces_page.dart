@@ -139,20 +139,12 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
   }
 
   Future<void> _delete(PersonalWorkspace item) async {
-    final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('Delete workspace?'),
-                content: const Text('Its notes will return to Default.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Delete'))
-                ]));
-    if (confirmed != true) return;
+    final confirmed = await notedConfirm(context,
+        title: 'Delete workspace?',
+        message: 'Its notes will return to Default.',
+        confirmLabel: 'Delete',
+        destructive: true);
+    if (!confirmed) return;
     try {
       await WorkspaceRepository().delete(item.id);
       if (mounted) setState(_refresh);
@@ -220,7 +212,7 @@ class _WorkspacesPageState extends State<WorkspacesPage> {
                               OrgNavTile(
                                 title: item.name,
                                 subtitle:
-                                    '${vm.workspaceNoteCount(item.id)} notes',
+                                    pluralize(vm.workspaceNoteCount(item.id), 'note'),
                                 leading: const ReferenceIcon('layers'),
                                 onTap: () => _openWorkspace(
                                     vm, WorkspaceSelection.named(item.id)),

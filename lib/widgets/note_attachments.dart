@@ -161,8 +161,7 @@ class _NoteAttachmentState extends State<NoteAttachment> {
           Stack(clipBehavior: Clip.none, children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child:
-                  _buildImageAttachment(rawUrl, rawPath, imageSemanticLabel),
+              child: _buildImageAttachment(rawUrl, rawPath, imageSemanticLabel),
             ),
             if (widget.onMove != null || widget.onRemove != null)
               Positioned(
@@ -234,9 +233,7 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
       final directory = await getTemporaryDirectory();
       await _recorder.start(
           const RecordConfig(
-              encoder: AudioEncoder.aacLc,
-              bitRate: 64000,
-              sampleRate: 44100),
+              encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100),
           path:
               '${directory.path}/noted_${DateTime.now().microsecondsSinceEpoch}.m4a');
       _watch.start();
@@ -283,6 +280,25 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
     }
   }
 
+  bool get _hasRecording => _recording && _watch.elapsed.inSeconds >= 3;
+
+  /// Every way out of the sheet comes through here, so a recording is never
+  /// lost to a stray swipe or the back button.
+  Future<void> _close() async {
+    if (_stopping) return;
+    if (_hasRecording) {
+      final discard = await notedConfirm(context,
+          title: 'Discard this recording?',
+          message: 'It can’t be recovered.',
+          confirmLabel: 'Discard',
+          cancelLabel: 'Keep recording',
+          destructive: true);
+      if (!discard || !mounted || _stopping) return;
+    }
+    await _recorder.cancel();
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -293,45 +309,47 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
   @override
   Widget build(BuildContext context) {
     final sec = _watch.elapsed.inSeconds;
-    return SafeArea(
-        child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpacing.sheetGutter, 4, AppSpacing.sheetGutter, 24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(_recording ? 'Recording' : 'Record audio',
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text('Up to 5 minutes',
-                  style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 8),
-              Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                      fontWeight: FontWeight.w400,
-                      fontFeatures: const [ui.FontFeature.tabularFigures()])),
-              if (_error != null)
-                Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Text(_error!,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error))),
-              const SizedBox(height: 20),
-              Row(children: [
-                Expanded(
-                    child: OutlinedButton(
-                        onPressed: _stopping
-                            ? null
-                            : () async {
-                                await _recorder.cancel();
-                                if (context.mounted) Navigator.pop(context);
-                              },
-                        child: const Text('Discard'))),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: FilledButton(
-                        onPressed: _recording && !_stopping ? _stop : null,
-                        child: Text(_stopping ? 'Adding…' : 'Stop & add'))),
-              ]),
-            ])));
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _close();
+        },
+        child: SafeArea(
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 26, AppSpacing.sheetGutter, 24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_recording ? 'Recording' : 'Record audio',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text('Up to 5 minutes',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 8),
+                  Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
+                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                          fontWeight: FontWeight.w400,
+                          fontFeatures: const [
+                            ui.FontFeature.tabularFigures()
+                          ])),
+                  if (_error != null)
+                    Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Text(_error!,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error))),
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    Expanded(
+                        child: OutlinedButton(
+                            onPressed: _stopping ? null : _close,
+                            child: const Text('Discard'))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: FilledButton(
+                            onPressed: _recording && !_stopping ? _stop : null,
+                            child: Text(_stopping ? 'Adding…' : 'Stop & add'))),
+                  ]),
+                ]))));
   }
 }
 
@@ -352,109 +370,117 @@ class _DoodleSheetState extends State<DoodleSheet> {
   final _strokes = <_Stroke>[];
   Color _ink = const Color(0xff2f2f2f);
   bool _busy = false;
+  Future<void> _close() async {
+    if (_strokes.isNotEmpty) {
+      final discard = await notedConfirm(context,
+          title: 'Discard this drawing?',
+          message: 'It can’t be recovered.',
+          confirmLabel: 'Discard',
+          cancelLabel: 'Keep drawing',
+          destructive: true);
+      if (!discard || !mounted) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-      child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Expanded(
-                  child: Text('Doodle',
-                      style: Theme.of(context).textTheme.titleMedium)),
-              IconButton(
-                  tooltip: 'Close doodle',
-                  onPressed: () async {
-                    if (_strokes.isEmpty) {
-                      Navigator.pop(context);
-                      return;
-                    }
-                    final navigator = Navigator.of(context);
-                    final discard = await notedConfirm(context,
-                        title: 'Discard this drawing?',
-                        message:
-                            'Closing now throws away everything you drew.',
-                        confirmLabel: 'Discard',
-                        destructive: true);
-                    if (!mounted || !discard) return;
-                    navigator.pop();
-                  },
-                  icon: const ReferenceIcon('x'))
-            ]),
-            DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppColors.darkControlOutline
-                        : AppColors.controlOutline,
-                    width: 1.5,
-                  ),
-                ),
-                child: RepaintBoundary(
-                    key: _key,
-                    child: GestureDetector(
-                      onPanStart: (e) => setState(
-                          () => _strokes.add(_Stroke(_ink, [e.localPosition]))),
-                      onPanUpdate: (e) => setState(
-                          () => _strokes.last.points.add(e.localPosition)),
-                      child: AspectRatio(
-                          aspectRatio: 700 / 480,
-                          child: CustomPaint(
-                              painter: _DoodlePainter(_strokes),
-                              child: const SizedBox.expand())),
-                    ))),
-            const SizedBox(height: 12),
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-              for (final (c, label) in const [
-                (Color(0xff2f2f2f), 'Charcoal ink'),
-                (Color(0xff4f7e6c), 'Sage ink'),
-                (Color(0xffb83b3b), 'Coral ink'),
-                (Color(0xff375da9), 'Blue ink'),
-              ])
-                Semantics(
-                    selected: _ink == c,
-                    child: IconButton(
-                        tooltip: label,
-                        onPressed: () => setState(() => _ink = c),
-                        icon: Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                                color: c,
-                                shape: BoxShape.circle,
-                                border: _ink == c
-                                    ? Border.all(color: Colors.white, width: 3)
-                                    : null)))),
-              IconButton(
-                  tooltip: 'Undo last stroke',
-                  onPressed: _strokes.isEmpty
-                      ? null
-                      : () => setState(_strokes.removeLast),
-                  icon: const ReferenceIcon('undo', size: 18)),
-              TextButton(
-                  onPressed:
-                      _strokes.isEmpty ? null : () => setState(_strokes.clear),
-                  child: const Text('Clear')),
-              FilledButton(
-                  onPressed: _strokes.isEmpty || _busy
-                      ? null
-                      : () async {
-                          setState(() => _busy = true);
-                          final image = await (_key.currentContext!
-                                  .findRenderObject()! as RenderRepaintBoundary)
-                              .toImage(pixelRatio: 2);
-                          final data = await image.toByteData(
-                              format: ui.ImageByteFormat.png);
-                          image.dispose();
-                          if (context.mounted) {
-                            Navigator.pop(context, data!.buffer.asUint8List());
-                          }
-                        },
-                  child: Text(_busy ? 'Adding…' : 'Add')),
-            ]),
-          ])));
+  Widget build(BuildContext context) => PopScope(
+      canPop: _strokes.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: SafeArea(
+          child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.sheetGutter, 14, AppSpacing.sheetGutter, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(
+                      child: Text('Doodle',
+                          style: Theme.of(context).textTheme.titleMedium)),
+                  IconButton(
+                      tooltip: 'Close doodle',
+                      onPressed: _close,
+                      icon: const ReferenceIcon('x'))
+                ]),
+                DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.darkControlOutline
+                            : AppColors.controlOutline,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: RepaintBoundary(
+                        key: _key,
+                        child: GestureDetector(
+                          onPanStart: (e) => setState(() =>
+                              _strokes.add(_Stroke(_ink, [e.localPosition]))),
+                          onPanUpdate: (e) => setState(
+                              () => _strokes.last.points.add(e.localPosition)),
+                          child: AspectRatio(
+                              aspectRatio: 700 / 480,
+                              child: CustomPaint(
+                                  painter: _DoodlePainter(_strokes),
+                                  child: const SizedBox.expand())),
+                        ))),
+                const SizedBox(height: 12),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (final (c, label) in const [
+                    (Color(0xff2f2f2f), 'Charcoal ink'),
+                    (Color(0xff4f7e6c), 'Sage ink'),
+                    (Color(0xffb83b3b), 'Coral ink'),
+                    (Color(0xff375da9), 'Blue ink'),
+                  ])
+                    Semantics(
+                        selected: _ink == c,
+                        child: IconButton(
+                            tooltip: label,
+                            onPressed: () => setState(() => _ink = c),
+                            icon: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                    color: c,
+                                    shape: BoxShape.circle,
+                                    border: _ink == c
+                                        ? Border.all(
+                                            color: Colors.white, width: 3)
+                                        : null)))),
+                  IconButton(
+                      tooltip: 'Undo last stroke',
+                      onPressed: _strokes.isEmpty
+                          ? null
+                          : () => setState(_strokes.removeLast),
+                      icon: const ReferenceIcon('undo', size: 18)),
+                  TextButton(
+                      onPressed: _strokes.isEmpty
+                          ? null
+                          : () => setState(_strokes.clear),
+                      child: const Text('Clear')),
+                  FilledButton(
+                      onPressed: _strokes.isEmpty || _busy
+                          ? null
+                          : () async {
+                              setState(() => _busy = true);
+                              final image = await (_key.currentContext!
+                                          .findRenderObject()!
+                                      as RenderRepaintBoundary)
+                                  .toImage(pixelRatio: 2);
+                              final data = await image.toByteData(
+                                  format: ui.ImageByteFormat.png);
+                              image.dispose();
+                              if (context.mounted) {
+                                Navigator.pop(
+                                    context, data!.buffer.asUint8List());
+                              }
+                            },
+                      child: Text(_busy ? 'Adding…' : 'Add')),
+                ]),
+              ]))));
 }
 
 class _DoodlePainter extends CustomPainter {
