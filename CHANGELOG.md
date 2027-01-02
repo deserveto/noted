@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.1.0 beta, build 15 (2027-01-02)
+
 - New first screens: one welcome screen instead of a three-page tour, and sign-in, sign-up and code pages that look like coloured note paper. Sign-up asks for your password once, a complete email code submits by itself, and the main button stays above the keyboard.
 - The tabs are now a larger capsule that floats over the page. The open tab unfolds to show its name.
 - Noted AI has a companion, drawn in one line like the logo. It reads along while you wait. The screen starts near your thumb with six first steps.
@@ -49,6 +51,8 @@
 - Delete account, Delete workspace, Clear AI history and Reset settings have red buttons.
 - Opening a Noted AI answer with Reduce motion on no longer fails.
 - New Noted logo: an "n" written in one line. Inside the app it follows the light or dark theme. The app icon now fits every Android icon shape, supports themed icons, and has a matching launch screen.
+
+Backend: no changes.
 
 ## 2.0.11 beta, build 14 (2026-12-31)
 

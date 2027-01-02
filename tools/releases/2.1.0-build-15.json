@@ -1,0 +1,21 @@
+[
+  { "type": "changed", "text": "Noted has a new look: a one-line logo, new first screens, a floating tab bar that shows the name of the open tab, and calmer pages with large titles." },
+  { "type": "changed", "text": "Note cards show what is inside: the first photo, a checklist or a voice memo. Hold a card to add it to favorites, move it or delete it. An open note keeps its colour." },
+  { "type": "changed", "text": "Home puts everything that waits for you in one list: tasks, notes people sent you and requests to connect. The week is easier to read." },
+  { "type": "changed", "text": "Your profile, workspaces and settings are in one place. Tap your picture on Home. The Profile tab and its writing statistics are gone." },
+  { "type": "changed", "text": "Teams opens on your organizations and shows how far their tasks are. Invite people there or right inside Share." },
+  { "type": "added", "text": "Finish a task where you see it: on Home, on Teams or in a room. Undo brings it back." },
+  { "type": "added", "text": "A room shows its tasks with due dates and people, and has New task and New note on its own page." },
+  { "type": "added", "text": "Noted AI has a companion that points out one thing worth doing, such as a late task or a note with open items. Nothing is sent or created until you tap." },
+  { "type": "changed", "text": "Noted AI answers are shorter to look at, and the button below fits the answer: make tasks, share an update, add it to the note or save it. Next suggests what to ask after that." },
+  { "type": "changed", "text": "Asking Noted AI is one slim field. Tap + to choose the notes it should read." },
+  { "type": "added", "text": "Photos in a note show right away while they upload. Hold a photo to drag it, or tap it for Move up and Move down." },
+  { "type": "changed", "text": "Notes uses much less data: saving or refreshing downloads only the notes that changed instead of your whole library." },
+  { "type": "fixed", "text": "The line you are writing stays above the keyboard, and text no longer jumps when a photo loads." },
+  { "type": "fixed", "text": "Recordings, drawings, photos and tasks that could not be saved are kept so you can try again, and Noted asks before you leave without them." },
+  { "type": "fixed", "text": "Tapping twice quickly no longer adds or saves an AI answer twice or opens two pages." },
+  { "type": "fixed", "text": "Deleting a note says so only when it happened, and deleting your own note can be undone." },
+  { "type": "fixed", "text": "Exported notes keep their links, and a restored room note is back in its list right away." },
+  { "type": "fixed", "text": "After switching accounts, nothing the last person typed is left." },
+  { "type": "fixed", "text": "Buttons and labels fit small phones, large text and a phone on its side." }
+]
