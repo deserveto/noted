@@ -11,8 +11,9 @@ Start with the [project overview](../README.md) for screenshots, features, and l
 | [Supabase setup & cutover](SUPABASE_SETUP_AND_CUTOVER.md) | Client/server configuration, Auth and activity email, migrations/functions, schedules, signing, and release checks |
 | [Backend overview](../supabase/README.md) | Services, functions, authorization boundaries, and verification |
 | [Design system](../DESIGN.md) | Color/type tokens, shared components, navigation, accessibility, and document behavior |
+| [Organization architecture](organization-architecture.md) | Organizations, optional channels, rooms, invitations and activity |
+| [Organization permissions](organization-permissions.md) | What each role can see and do |
 | [Migration tools](../tools/migration/README.md) | Optional legacy export/import, account state preservation, parity checks, and guarded database-only rollback |
-| [Combined change review](FULL_CHANGE_REVIEW.md) | UI/backend/tooling coverage, corrected findings, regression evidence, and deployment limits for PR #50 |
 
 ## Review and history
 
@@ -20,6 +21,11 @@ These documents capture decisions and findings at their original milestones. The
 
 | Record | Context |
 |---|---|
+| [Issue triage, 31 December 2026](issue-triage-2026-12-31.md) | Open issues checked against 2.0.9 |
+| [Flow reconstruction](noted-flow-reconstruction.html) · [its prompt](flow-fixes-prompt.md) | The 24 flow fixes shipped in 2.0.9 |
+| [Organization progress](organization-implementation-progress.md) · [plan](organization-implementation-plan.md) | How organizations were built, phase by phase |
+| [Beta updater verification](beta-update-verification.md) · [2.0.1 release record](releases/2026-11-05-beta-2.0.1-build-4.md) | First updater release |
+| [Combined change review](FULL_CHANGE_REVIEW.md) | UI, backend and tooling review for PR #50 |
 | [Migration plan](SUPABASE_MIGRATION_PLAN.md) | Original Firebase-to-Supabase scope and implementation approach |
 | [Migration audit](SUPABASE_MIGRATION_AUDIT.md) | Findings and evidence from the migration audit |
 | [Remediation report](SUPABASE_REMEDIATION_REPORT.md) | Earlier fixes, deployment checks, and signing work |
@@ -30,6 +36,6 @@ These documents capture decisions and findings at their original milestones. The
 
 ## Visual assets
 
-The project icon is [`Logo.png`](Logo.png). The README's original vector banners live in [`assets/`](assets/); app screenshots reference the checked-in [Flutter golden fixtures](../test/goldens/) directly. They show fixture data, not production-user screenshots.
+The logo sources are [`noted-mark.svg`](assets/logo/noted-mark.svg) (used inside the app) and [`noted-icon.svg`](assets/logo/noted-icon.svg) (the app icon); [`Logo.png`](Logo.png) is a PNG render of the icon. The README's app screens are in [`assets/screens/`](assets/screens/). They come from `tools/screenshots/`, which renders the real pages with example data in light and dark.
 
-Update visuals when the interface changes, inspect light and dark variants, and keep screenshots aligned with the matching tests. The [DM Sans license](../assets/fonts/DMSans-LICENSE.txt) includes the font attribution.
+When the interface changes, run `flutter test --no-pub -j 4 tools/screenshots/`, review the PNGs in `build/screenshots/`, and replace the matching files in `assets/screens/`. The [DM Sans license](../assets/fonts/DMSans-LICENSE.txt) includes the font attribution.

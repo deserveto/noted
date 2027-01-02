@@ -9,14 +9,16 @@ Toolchain: Flutter 3.41.6 / Dart 3.11.4 and Node.js 22+ on Windows. Remote `http
 - `lib/main.dart` initializes `SupabaseService` from `--dart-define-from-file=.env.supabase.json` and wires providers bound to `AuthViewModel`. `lib/app.dart` holds routes, `noted://app/...` deep links and `AuthGate`.
 - `lib/models/` pure Dart with JSON mapping · `repositories/` all Supabase access · `viewmodels/` Provider `ChangeNotifier`s · `views/` screens · `widgets/` shared UI · `services/` platform and app services · `utils/` theme, colors, codecs, routes.
 - `supabase/migrations/` schema, RLS, RPCs, Storage and cron · `supabase/functions/` Deno Edge Functions · `supabase/tests/` SQL/RLS and Edge Function tests.
-- `tools/migration/` runs the backend test suite · `tools/releases/` release publisher and per-build changelogs.
+- `tools/screenshots/` renders every screen with example data into `build/screenshots/` · `tools/migration/` runs the backend test suite · `tools/releases/` release publisher and per-build changelogs.
 
 ## Rules
 
+- Before reviewing or changing anything, run `git fetch origin` and compare with `origin/main`; several agents merge here, so a local `main` can be many PRs behind. Branch from `origin/main`.
 - Repositories resolve `SupabaseService.maybeClient` lazily, so widget and golden tests run without network credentials.
 - Supabase only: no Firebase packages (`firebase_*`, `cloud_*`) and no heavyweight DI framework.
 - API keys, `SUPABASE_SERVICE_ROLE_KEY` and database credentials stay out of Flutter code, logs, Git and chat. AI and email credentials live only in Edge Functions.
-- For UI work, read `DESIGN.md` first and keep the golden tests in `test/goldens/` passing.
+- For UI work, read `DESIGN.md` first and keep the golden tests in `test/goldens/` passing. The logo is `NotedMark`; its rules are in `DESIGN.md`.
+- When a change alters what a person sees or how the backend is deployed, update `CHANGELOG.md` under Unreleased and the affected guide in the same PR. Move Unreleased entries under the new version when preparing a beta.
 
 ## Verification
 
