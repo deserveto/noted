@@ -196,11 +196,7 @@ void main() {
         home: Builder(
             builder: (context) => Scaffold(
                 body: TextButton(
-                    onPressed: () => showModalBottomSheet<void>(
-                        context: context,
-                        enableDrag: false,
-                        isScrollControlled: true,
-                        builder: (_) => const DoodleSheet()),
+                    onPressed: () => showDoodle(context),
                     child: const Text('Draw'))))));
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
@@ -220,7 +216,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DoodleSheet), findsOneWidget);
     }
-    await tester.tap(find.byTooltip('Close doodle'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();

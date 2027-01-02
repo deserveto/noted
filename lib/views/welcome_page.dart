@@ -8,7 +8,6 @@ import '../utils/app_colors.dart';
 import '../utils/app_routes.dart';
 import '../utils/app_tokens.dart';
 import '../viewmodels/settings_viewmodel.dart';
-import '../widgets/custom_button.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/pen_line.dart';
 import '../widgets/reference_icon.dart';
@@ -88,18 +87,14 @@ class _WelcomePageState extends State<WelcomePage>
                                 ),
                               ),
                               const SizedBox(height: 26),
-                              CustomButton(
-                                label: 'Create account',
-                                onPressed: () => Navigator.pushNamed(
-                                    context, AppRoutes.signUp),
-                              ),
+                              NotedButton('Create account',
+                                  onPressed: () => Navigator.pushNamed(
+                                      context, AppRoutes.signUp)),
                               const SizedBox(height: 10),
-                              CustomButton(
-                                label: 'Sign in',
-                                isSecondary: true,
-                                onPressed: () => Navigator.pushNamed(
-                                    context, AppRoutes.signIn),
-                              ),
+                              NotedButton('Sign in',
+                                  kind: NotedButtonKind.secondary,
+                                  onPressed: () => Navigator.pushNamed(
+                                      context, AppRoutes.signIn)),
                             ],
                           ),
                         ),

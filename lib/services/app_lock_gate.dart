@@ -156,9 +156,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       if (obscured)
         Scaffold(
             body: loading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        semanticsLabel: 'Checking app lock'))
+                ? const NotedStatus.loading('Checking app lock')
                 : SafeArea(
                     child: Center(
                         child: SingleChildScrollView(
@@ -181,7 +179,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                   if (_error != null)
                                     Padding(
                                         padding: const EdgeInsets.only(top: 12),
-                                        child: InlineError(_error!)),
+                                        child: NotedStatus.error(_error!)),
                                   const SizedBox(height: 24),
                                   FilledButton(
                                       onPressed:
@@ -201,19 +199,19 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                                     Row(children: [
                                       Expanded(
                                           child: OutlinedButton(
-                                              onPressed: () => setState(
-                                                  () => _confirmSignOut = false),
+                                              onPressed: () => setState(() =>
+                                                  _confirmSignOut = false),
                                               child: const Text('Cancel'))),
                                       const SizedBox(width: 8),
                                       Expanded(
                                           child: FilledButton(
                                               onPressed: _signOut,
-                                              child:
-                                                  const Text('Sign out')))
+                                              child: const Text('Sign out')))
                                     ])
                                   ] else
                                     TextButton(
-                                        onPressed: _authenticating || EditorSession.active > 0
+                                        onPressed: _authenticating ||
+                                                EditorSession.active > 0
                                             ? null
                                             : _startSignOut,
                                         child: Text(EditorSession.active > 0

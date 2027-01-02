@@ -73,21 +73,48 @@ Icons come from `widgets/reference_icon.dart`; Live always uses the broadcast pa
 
 ## Navigation and components
 
-Tabs: Home, Notes, AI, Teams, Profile. AI can be disabled in Settings. Favorites live inside Notes' Filters. The FAB appears on Home/Notes. Main content is full width on phones, centered to 700px on larger displays, without a fake device bezel. Native shared-note links are `noted://app/notes/<id>` and remain member-only; auth recovery links use `noted://app/auth-callback`.
+Tabs: Home, Notes, AI, Teams. The avatar on Home opens Settings, which starts with the person's profile and workspaces. AI can be disabled in Settings. Favorites live inside Notes' Filters. The FAB appears on Home/Notes. Main content is full width on phones, centered to 700px on larger displays, without a fake device bezel. Native shared-note links are `noted://app/notes/<id>` and remain member-only; auth recovery links use `noted://app/auth-callback`.
 
-Where things live: editors and settings are routes; multi-field forms (task editor, note editor) are routes; calendar, share, AI, recording, drawing and pick-one flows are sheets through `notedSheet`; dialogs hold at most a title, one or two fields or a confirmation.
+Where things live: editors and settings are routes; multi-field forms (task editor, note editor) are routes; everything else that asks for something is a sheet.
 
-One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `SliverNotesMasonry`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
+### The twelve parts
 
-Cards show category, title, plain-text preview, relative edit time, favorite star, workspace badge, and real collaborator avatars. The coloured edge on "Continue where you left off" is the note's own colour. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. The welcome screen shows example note cards as decoration: they name no real people or companies, make no claims, and screen readers skip them.
+Screens are built from these. Extend a part before writing a variant, and never style one in place.
 
-Destructive actions: anything reversible (delete note, remove attachment or checklist item, apply an AI edit) completes immediately and offers Undo through `notedUndoSnackBar`; anything irreversible or affecting other people (permanent delete, stop live sharing, revoke access, delete organization, leave organization) asks first through `notedConfirm(destructive: true)` naming the consequence. Error text comes from `friendlyError`; raw exception text never reaches the UI.
+| Part | For |
+| --- | --- |
+| `NotedPage`, `NotedPage.tab` | A screen. Its title appears once: in the app bar, or large on a tab. |
+| `NotedSection` | A titled group with at most one action. Rows share one panel. |
+| `NotedRow`, `NotedRow.toggle` | One line of a list. A chevron means it opens a page; content and actions have none. |
+| `NoteCard`, `NoteRow` | A note, as a card or as a line with its colour. |
+| `NotedButton` | `primary` once per screen or sheet, `secondary`, `quiet`, and `danger` for what cannot be undone. |
+| `NotedField`, `NotedSearchField`, `NotedPickerField` | Input, with the label above it. |
+| `NotedChip` | A filter, a choice or a badge. Selected is filled with the text colour. |
+| `NotedStatus` | `loading`, `empty`, `error` and `notice`. |
+| `showNotedSheet` | Every sheet: a title, a close button, scrolling, and room for the keyboard. |
+| `showNotedOptions`, `NotedMenuButton` | A short list of actions or choices, as a sheet or next to its button. |
+| `notedConfirm` | The question before something irreversible. |
+| `notedToast` | A short message, with Undo or one action. It is drawn above an open sheet. |
+
+Outside the parts: `NotedAvatar`, `LiveAvatarStack`, `ReferenceIcon`, `NotedMark`, `TaskRow` (a `NotedRow` for tasks) and the themed `SegmentedButton`.
+
+Black is the main action, including the + button. Green means done, on or live, and marks text links. Red is for errors, overdue and irreversible actions.
+
+### Words
+
+Say a thing once. No second title, no line above a title, and no count of a list that is on screen. Add a line under a row only when it says something the title cannot: what is lost, who can see it, or the current value. An empty state says what is missing, and how to fix it when that is not obvious. Decorative icons are left out; an icon stands where it replaces a word or tells rows apart.
+
+Never open a sheet from a sheet. A sheet that holds unsaved work uses `guarded`, and asks through a `PopScope`.
+
+Cards show category and workspace, title, plain-text preview, relative edit time, favorite star and real collaborator avatars. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. The welcome screen shows example note cards as decoration: they name no real people or companies, make no claims, and screen readers skip them.
+
+Destructive actions: anything reversible (delete your own note, archive a task, remove attachment or checklist item, apply an AI edit) completes immediately and offers Undo through `notedToast`; anything irreversible or affecting other people (permanent delete, delete a shared note, stop live sharing, revoke access, transfer ownership, delete organization, leave organization) asks first through `notedConfirm(destructive: true)` naming the consequence. Error text comes from `friendlyError`; raw exception text never reaches the UI.
 
 Organizations: the feature is "Organizations"; rooms sit directly in the organization and hold Notes and Tasks. Channels are optional groups: name them only when the person can see two or more, as headings above their rooms and in paths. With one channel, leave it out of the screen, path and copy; it stays reachable under Administration. The organization page opens on task progress and rooms, since those are what people come for; Activity, Members and Administration follow. Room rows carry no icon, so they are not mistaken for notes. Personal "Workspaces" are a separate feature; never call organizations workspaces. People are Connections (personal) or Members (organization).
 
-Noted AI: always named "Noted AI". The screen has a plain title, history and new-chat actions, an intro line, and business actions (summary, action items, decisions, risks and open questions, status update, related notes). Answers are labelled as unsaved drafts, cite their source notes, and change nothing until the person saves, inserts or replaces.
+Noted AI: always named "Noted AI". The screen has a title, history and new-chat actions, one line on what it reads, and business actions (summary, action items, decisions, risks and open questions, status update, related notes). Answers are labelled "Not saved", cite their source notes, and change nothing until the person saves, inserts or replaces.
 
-Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips; counts, save status, errors and streamed AI answers use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet 200–240ms motion; skeleton pulses use 1200ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
+Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips. The editor shows a check while everything is saved, and words only when something needs attention. Counts, save status, errors and streamed AI answers use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet 200–240ms motion; skeleton pulses use 1200ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
 
 ## Photos in notes
 

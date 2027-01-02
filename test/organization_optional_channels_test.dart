@@ -10,6 +10,7 @@ import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/views/organization_hierarchy_page.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
 import 'package:noted/widgets/organization_ui.dart';
 import 'package:provider/provider.dart';
@@ -340,17 +341,16 @@ void main() {
         ]));
     final positions = [
       for (final text in ['Operations', 'IT', 'Sales', 'Partners', 'Old desk'])
-        tester.getTopLeft(find.text(text)).dy
+        tester.getTopLeft(find.text(text).first).dy
     ];
     expect(positions, [...positions]..sort());
-    expect(find.text('Sales · Archived'), findsOneWidget);
     expect(find.text('View tasks'), findsNothing);
     await tester.tap(find.text('IT'));
     await tester.pumpAndSettle();
     expect(find.text('Operations'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sales'));
+    await tester.tap(find.text('Sales').first);
     await tester.pumpAndSettle();
     expect(find.text('Channel access'), findsOneWidget);
     await _close(tester);
@@ -394,7 +394,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Resellers');
     await tester.pump();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(NotedPickerField<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sales').last);
     await tester.pumpAndSettle();
@@ -417,7 +417,7 @@ void main() {
     expect(find.text('Organization settings'), findsNothing);
     await tester.tap(find.text('New room'));
     await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(find.byType(NotedPickerField<String>), findsNothing);
     await tester.enterText(find.byType(TextField), 'Resellers');
     await tester.pump();
     await tester.tap(find.text('Create'));
@@ -443,7 +443,7 @@ void main() {
     expect(find.text('Operations'), findsOneWidget);
     // Frame by frame, so the closing dialog is still on screen when the
     // request finishes.
-    await tester.tap(find.text('New channel'));
+    await tester.tap(find.byTooltip('New channel'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Sales');
     await tester.pump();
@@ -541,7 +541,7 @@ void main() {
     expect(find.text('View tasks'), findsOneWidget);
     await tester.tap(find.text('Show progress by room'));
     await tester.pumpAndSettle();
-    expect(find.text('1/3 completed'), findsNWidgets(2));
+    expect(find.text('1 of 3 done'), findsNWidgets(3));
     await tester.tap(find.text('Support').first);
     await tester.pumpAndSettle();
     expect(find.text('All tasks'), findsOneWidget);
@@ -559,10 +559,11 @@ void main() {
       _note(''),
     ]);
     await _show(tester, backend, roomId: _it);
-    expect(find.text('Overdue · In Progress · Checklist 1/2'), findsOneWidget);
+    expect(find.textContaining(
+            RegExp(r'^In Progress · Overdue · .* · Checklist 1/2$')), findsOneWidget);
     expect(find.text('To Do · Checklist 1/2'), findsOneWidget);
     expect(find.text('Escalation guide'), findsOneWidget);
-    expect(find.text('Untitled note'), findsOneWidget);
+    expect(find.text('Untitled'), findsOneWidget);
     final tasks = backend.bodies('organization_tasks').first;
     expect([tasks['status'], tasks['limit']], ['neq.completed', '3']);
     expect(tasks['order'], startsWith('due_on.asc.nullslast'));
@@ -646,7 +647,7 @@ void main() {
         await tester.tap(find.text('New room'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Cancel'));
+        await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('$long desk'));
         await tester.pumpAndSettle();

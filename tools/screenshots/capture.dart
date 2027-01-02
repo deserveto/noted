@@ -53,7 +53,6 @@ import 'package:noted/views/workspaces_page.dart';
 import 'package:noted/widgets/note_attachments.dart';
 import 'package:noted/widgets/note_share_sheet.dart';
 import 'package:noted/widgets/note_photo.dart';
-import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/rich_note_embed.dart';
 import 'package:noted/widgets/update_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -169,13 +168,6 @@ Steps both(Steps a, Steps b) => (tester) async {
       await a(tester);
       await b(tester);
     };
-Steps sheet(String label, Widget Function() child, {bool tall = false}) =>
-    (tester) async {
-      notedSheet<void>(tester.element(find.byType(Scaffold).last),
-          label: label, tall: tall, builder: (_) => child());
-      await tester.pumpAndSettle();
-    };
-
 const _organization = Organization(
     id: org,
     ownerId: me,
@@ -283,7 +275,6 @@ final shots = <Shot>[
   Shot('14-notes-empty', () => const MainShell(),
       empty: true, steps: tab('Notes')),
   Shot('15-teams', () => const MainShell(), steps: tab('Teams')),
-  Shot('16-profile', () => const MainShell(), steps: tab('Profile')),
   Shot('17-ai', () => const MainShell(), steps: tab('AI')),
   Shot('18-ai-history', () => const MainShell(),
       steps: tab('AI', tapTip('Chat history'))),
@@ -312,9 +303,9 @@ final shots = <Shot>[
     await t.pump(const Duration(milliseconds: 400));
     await hold.moveBy(const Offset(20, 10));
     await hold.moveTo(t
-            .getTopLeft(find.byWidgetPredicate((w) =>
-                w is RichText && w.text.toPlainText().contains('Review')))
-            .translate(150, 2));
+        .getTopLeft(find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText().contains('Review')))
+        .translate(150, 2));
     await t.pump();
     addTearDown(hold.cancel);
   }, settle: false),
@@ -327,13 +318,19 @@ final shots = <Shot>[
   }),
   Shot('21-editor-new', () => const AddEditNotePage()),
   Shot('22-editor-more', _editor, steps: tapTip('More actions')),
-  Shot('23-share', _editor,
-      steps: sheet('Share', () => NoteShareSheet(note: notes.first))),
+  Shot('23-share', _editor, steps: (t) async {
+    showNoteShare(t.element(find.byType(AddEditNotePage)), notes.first);
+    await t.pumpAndSettle();
+  }),
   Shot('23b-category', _editor, steps: tapText('Projects')),
-  Shot('24-doodle', _editor,
-      steps: sheet('Doodle', () => const DoodleSheet(), tall: true)),
-  Shot('25-record', _editor,
-      steps: sheet('Record', () => const AudioRecordingSheet())),
+  Shot('24-doodle', _editor, steps: (t) async {
+    showDoodle(t.element(find.byType(AddEditNotePage)));
+    await t.pumpAndSettle();
+  }),
+  Shot('25-record', _editor, steps: (t) async {
+    showAudioRecorder(t.element(find.byType(AddEditNotePage)));
+    await t.pumpAndSettle();
+  }),
   Shot('26-shared-preview', () => const SharedNotePreviewPage(noteId: 'p1')),
   Shot('27-recently-deleted', () => const RecentlyDeletedPage()),
   Shot('28-workspaces', () => const WorkspacesPage()),
@@ -410,7 +407,7 @@ final shots = <Shot>[
       '49-task-editor',
       () => const OrganizationTaskPage(
           taskId: taskA, roomId: roomA, organizationId: org),
-      steps: tapText('Edit task')),
+      steps: both(tapTip('Manage task'), tapText('Edit task'))),
   Shot('50-invitation',
       () => const OrganizationInvitationPage(token: inviteToken)),
 ];

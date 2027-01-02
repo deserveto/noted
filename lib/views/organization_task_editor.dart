@@ -6,7 +6,6 @@ import '../repositories/organization_task_repository.dart';
 import '../repositories/room_note_repository.dart';
 import '../utils/app_tokens.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/organization_ui.dart';
 import '../widgets/reference_icon.dart';
 
 Future<bool> editOrganizationTask(
@@ -31,9 +30,6 @@ Future<bool> editOrganizationTask(
     return false;
   }
   await repository.save(roomId, draft, existing: task, assign: mayAssign);
-  if (context.mounted) {
-    notedToast(context, task == null ? 'Task created.' : 'Task saved.');
-  }
   return true;
 }
 
@@ -57,7 +53,8 @@ class _TaskEditorPage extends StatefulWidget {
 class _TaskEditorPageState extends State<_TaskEditorPage> {
   final _form = GlobalKey<FormState>();
   late final _title = TextEditingController(text: widget.task?.title);
-  late final _description = TextEditingController(text: widget.task?.description);
+  late final _description =
+      TextEditingController(text: widget.task?.description);
   late String? _assignee = widget.assignees.containsKey(widget.task?.assigneeId)
       ? widget.task?.assigneeId
       : null;
@@ -99,135 +96,83 @@ class _TaskEditorPageState extends State<_TaskEditorPage> {
     );
   }
 
-  Widget _dropdownLabel(String label) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(label,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
-      );
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Text(_creating ? 'New task' : 'Edit task'),
-          actions: [
-            TextButton(
-              onPressed: _titleValid ? _submit : null,
-              child: Text(_creating ? 'Create task' : 'Save changes'),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints:
-                  const BoxConstraints(maxWidth: AppSpacing.maxContentWidth),
-              child: Form(
-                key: _form,
-                child: ListView(
-                  padding: const EdgeInsets.all(AppSpacing.gutter),
-                  children: [
-                    OrgField(
-                      controller: _title,
-                      label: 'Task title',
-                      autofocus: true,
-                      maxLength: 200,
-                      onChanged: (value) =>
-                          setState(() => _titleValid = value.trim().isNotEmpty),
-                      validator: (value) => (value ?? '').trim().isEmpty
-                          ? 'Enter a task title.'
-                          : null,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    OrgField(
-                      controller: _description,
-                      label: 'Description',
-                      minLines: 3,
-                      maxLines: 6,
-                      maxLength: 10000,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    if (widget.mayAssign) ...[
-                      _dropdownLabel('Assignee'),
-                      DropdownButtonFormField<String>(
-                        initialValue: _assignee,
-                        isExpanded: true,
-                        icon: const ReferenceIcon('chevronDown', size: 16),
-                        items: [
-                          const DropdownMenuItem(
-                              value: null, child: Text('Unassigned')),
-                          for (final item in widget.assignees.entries)
-                            DropdownMenuItem(
-                                value: item.key,
-                                child: Text(item.value,
-                                    overflow: TextOverflow.ellipsis)),
-                        ],
-                        onChanged: (value) => setState(() => _assignee = value),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ] else ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                        child: Text(
-                          'Only room managers can assign or reassign tasks.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
+  Widget build(BuildContext context) => NotedPage(
+      title: _creating ? 'New task' : 'Edit task',
+      actions: [
+        TextButton(
+            onPressed: _titleValid ? _submit : null,
+            child: Text(_creating ? 'Create task' : 'Save changes')),
+      ],
+      body: Form(
+          key: _form,
+          child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+              children: [
+                NotedField(
+                    controller: _title,
+                    label: 'Task title',
+                    autofocus: true,
+                    maxLength: 200,
+                    onChanged: (value) =>
+                        setState(() => _titleValid = value.trim().isNotEmpty),
+                    validator: (value) => (value ?? '').trim().isEmpty
+                        ? 'Enter a task title.'
+                        : null),
+                const SizedBox(height: AppSpacing.lg),
+                NotedField(
+                    controller: _description,
+                    label: 'Description',
+                    minLines: 3,
+                    maxLines: 6,
+                    maxLength: 10000),
+                const SizedBox(height: AppSpacing.lg),
+                if (widget.mayAssign)
+                  NotedPickerField<String?>(
+                      label: 'Assignee',
+                      value: _assignee,
+                      options: [
+                        const NotedOption(null, 'Unassigned'),
+                        for (final item in widget.assignees.entries)
+                          NotedOption(item.key, item.value),
+                      ],
+                      onChanged: (value) => setState(() => _assignee = value))
+                else
+                  Text('Only room managers can assign tasks.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: AppSpacing.lg),
+                NotedPickerField<String?>(
+                    label: 'Linked room note',
+                    value: _note,
+                    options: [
+                      const NotedOption(null, 'No note'),
+                      if (widget.task?.noteId != null &&
+                          !widget.notes.any(
+                              (note) => note.noteId == widget.task!.noteId))
+                        NotedOption(
+                            widget.task!.noteId, 'Unavailable room note'),
+                      for (final note in widget.notes)
+                        NotedOption(
+                            note.noteId,
+                            note.title.trim().isEmpty
+                                ? 'Untitled'
+                                : note.title),
                     ],
-                    _dropdownLabel('Linked room note'),
-                    DropdownButtonFormField<String>(
-                      initialValue: _note,
-                      isExpanded: true,
-                      icon: const ReferenceIcon('chevronDown', size: 16),
-                      items: [
-                        const DropdownMenuItem(
-                            value: null, child: Text('No note')),
-                        if (widget.task?.noteId != null &&
-                            !widget.notes.any(
-                                (note) => note.noteId == widget.task!.noteId))
-                          DropdownMenuItem(
-                            value: widget.task!.noteId,
-                            child: const Text('Unavailable room note'),
-                          ),
-                        for (final note in widget.notes)
-                          DropdownMenuItem(
-                              value: note.noteId,
-                              child: Text(
-                                  note.title.trim().isEmpty
-                                      ? 'Untitled'
-                                      : note.title,
-                                  overflow: TextOverflow.ellipsis)),
-                      ],
-                      onChanged: (value) => setState(() => _note = value),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    OrgSectionCard(
-                      children: [
-                        OrgNavTile(
-                          leading: const ReferenceIcon('cal'),
-                          title: _due == null
-                              ? 'Set due date'
-                              : MaterialLocalizations.of(context)
-                                  .formatMediumDate(_due!),
-                          onTap: _chooseDate,
-                          trailing: _due == null
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear due date',
-                                  icon: const ReferenceIcon('x', size: 16),
-                                  onPressed: () => setState(() => _due = null),
-                                ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+                    onChanged: (value) => setState(() => _note = value)),
+                const SizedBox(height: AppSpacing.lg),
+                NotedSection(children: [
+                  NotedRow(
+                      title: _due == null
+                          ? 'Set due date'
+                          : 'Due ${MaterialLocalizations.of(context).formatMediumDate(_due!)}',
+                      onTap: _chooseDate,
+                      trailing: _due == null
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear due date',
+                              icon: const ReferenceIcon('x', size: 16),
+                              onPressed: () => setState(() => _due = null))),
+                ]),
+              ])));
 }

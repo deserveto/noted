@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/organization_task.dart';
-import '../utils/app_colors.dart';
 import '../utils/app_tokens.dart';
 import 'noted_ui.dart';
-import 'reference_icon.dart';
 
 /// Maps a raw backend invitation status ('pending', 'accepted', 'declined',
 /// 'revoked', 'expired') to the label shown to people.
@@ -188,172 +186,6 @@ class OrgRecentContext {
   }
 }
 
-class OrgRolePill extends StatelessWidget {
-  const OrgRolePill(this.label, {super.key, this.accent = false});
-
-  final String label;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final bg = accent
-        ? AppColors.noteColorFor(theme.brightness, 2)
-        : scheme.surfaceContainerHighest;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(
-          color: accent
-              ? scheme.primary.withValues(alpha: 0.35)
-              : theme.dividerColor,
-        ),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: scheme.onSurface,
-        ),
-      ),
-    );
-  }
-}
-
-class OrgStatusBadge extends StatelessWidget {
-  const OrgStatusBadge(this.status, {super.key});
-
-  final OrganizationTaskStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final (icon, bg, borderColor) = switch (status) {
-      OrganizationTaskStatus.todo => (
-          'clock',
-          scheme.surfaceContainerHighest,
-          theme.dividerColor,
-        ),
-      OrganizationTaskStatus.inProgress => (
-          'radio',
-          AppColors.noteColorFor(theme.brightness, 3),
-          scheme.outline,
-        ),
-      OrganizationTaskStatus.completed => (
-          'check',
-          AppColors.noteColorFor(theme.brightness, 2),
-          scheme.primary.withValues(alpha: 0.35),
-        ),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ReferenceIcon(icon, size: 13, color: scheme.onSurface),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              status.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class OrgDueDateChip extends StatelessWidget {
-  const OrgDueDateChip({
-    super.key,
-    required this.dueOn,
-    this.completed = false,
-  });
-
-  final DateTime dueOn;
-  final bool completed;
-
-  bool get isOverdue {
-    if (completed) return false;
-    final today = DateUtils.dateOnly(DateTime.now());
-    return DateUtils.dateOnly(dueOn).isBefore(today);
-  }
-
-  bool get isDueToday {
-    if (completed) return false;
-    final today = DateUtils.dateOnly(DateTime.now());
-    return DateUtils.isSameDay(dueOn, today);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final formatted = MaterialLocalizations.of(context).formatMediumDate(dueOn);
-    final overdue = isOverdue;
-    final dueToday = isDueToday;
-    final text = overdue
-        ? 'Overdue · $formatted'
-        : dueToday
-            ? 'Due today'
-            : 'Due $formatted';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: overdue
-            ? scheme.error.withValues(alpha: 0.1)
-            : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        border: Border.all(
-          color: overdue
-              ? scheme.error.withValues(alpha: 0.45)
-              : theme.dividerColor,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ReferenceIcon(
-            'cal',
-            size: 13,
-            color: overdue ? scheme.error : scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight:
-                    overdue || dueToday ? FontWeight.w600 : FontWeight.w500,
-                color: overdue ? scheme.error : scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A row of ancestor names above a page's heading (for example
 /// "Acme / Engineering"). Each segment pops the navigator back to the point
 /// where that ancestor was the most specific context, so segment `i` of
@@ -368,8 +200,7 @@ class OrgBreadcrumb extends StatelessWidget {
     final clean = segments.where((s) => s.label.trim().isNotEmpty).toList();
     if (clean.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final plainStyle =
-        theme.textTheme.labelSmall;
+    final plainStyle = theme.textTheme.labelSmall;
     final linkStyle = plainStyle?.copyWith(
       decoration: TextDecoration.underline,
       decorationColor: theme.dividerColor,
@@ -401,8 +232,8 @@ class OrgBreadcrumb extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadii.iconButton),
                   onTap: clean[i].onTap,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    constraints:
+                        const BoxConstraints(minHeight: 44, minWidth: 44),
                     // Without a width factor each link fills its own line.
                     child: Align(
                       widthFactor: 1,
@@ -425,135 +256,32 @@ class OrgBreadcrumb extends StatelessWidget {
   }
 }
 
-class OrgNoticeBanner extends StatelessWidget {
-  const OrgNoticeBanner({
-    super.key,
-    required this.icon,
-    required this.message,
-    this.danger = false,
-    this.action,
-  });
-
-  final String icon;
-  final String message;
-  final bool danger;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: danger
-              ? scheme.error.withValues(alpha: 0.08)
-              : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: danger
-                ? scheme.error.withValues(alpha: 0.4)
-                : theme.dividerColor,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            ReferenceIcon(
-              icon,
-              size: 18,
-              color: danger ? scheme.error : scheme.primary,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurface,
-                ),
-              ),
-            ),
-            if (action != null) ...[
-              const SizedBox(width: 8),
-              action!,
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class OrgSectionCard extends StatelessWidget {
-  const OrgSectionCard({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    if (children.isEmpty) return const SizedBox.shrink();
-    return SurfacePanel(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.surface),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              children[i],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The organization feature's navigation row. Delegates to [NotedListTile],
-/// the app-wide navigation row, so organization pages stay visually
-/// consistent with the rest of Noted. Kept as its own type so existing call
-/// sites in this feature do not need to change.
-class OrgNavTile extends StatelessWidget {
-  const OrgNavTile({
-    super.key,
-    required this.title,
-    this.subtitle,
-    this.leading,
-    this.trailing,
-    this.onTap,
-    this.danger = false,
-  });
-
-  final String title;
-  final String? subtitle;
-  final Widget? leading;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) => NotedListTile(
+Future<OrgNameRequest?> askOrgName(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String confirmLabel,
+  String initialName = '',
+  String choiceLabel = '',
+  Map<String, String> choices = const {},
+}) =>
+    showNotedSheet<OrgNameRequest>(context,
         title: title,
-        subtitle: subtitle,
-        leading: leading,
-        trailing: trailing,
-        onTap: onTap,
-        danger: danger,
-      );
-}
+        builder: (_) => OrgNameForm(
+            label: label,
+            confirmLabel: confirmLabel,
+            initialName: initialName,
+            choiceLabel: choiceLabel,
+            choices: choices));
 
 typedef OrgNameRequest = ({String name, String? choice});
 
-/// Asks for a name, and for one of [choices] when there are several. Owns its
+/// The sheet that asks for a name, and for one of [choices] when there are
+/// several. Open it with [askOrgName]. Owns its
 /// text controller, which has to outlive the closing animation.
-class OrgNameDialog extends StatefulWidget {
-  const OrgNameDialog({
+class OrgNameForm extends StatefulWidget {
+  const OrgNameForm({
     super.key,
-    required this.title,
     required this.label,
     required this.confirmLabel,
     this.initialName = '',
@@ -561,7 +289,6 @@ class OrgNameDialog extends StatefulWidget {
     this.choices = const {},
   });
 
-  final String title;
   final String label;
   final String confirmLabel;
   final String initialName;
@@ -571,14 +298,12 @@ class OrgNameDialog extends StatefulWidget {
   final Map<String, String> choices;
 
   @override
-  State<OrgNameDialog> createState() => _OrgNameDialogState();
+  State<OrgNameForm> createState() => _OrgNameFormState();
 }
 
-class _OrgNameDialogState extends State<OrgNameDialog> {
-  final _form = GlobalKey<FormState>();
+class _OrgNameFormState extends State<OrgNameForm> {
   late final _name = TextEditingController(text: widget.initialName);
   late String? _choice = widget.choices.keys.firstOrNull;
-  late bool _valid = widget.initialName.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -587,184 +312,76 @@ class _OrgNameDialogState extends State<OrgNameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OrgField(
-                controller: _name,
-                label: widget.label,
-                autofocus: true,
-                maxLength: 100,
-                onChanged: (value) =>
-                    setState(() => _valid = value.trim().isNotEmpty),
-                validator: (value) =>
-                    (value ?? '').trim().isEmpty ? 'Enter a name.' : null,
-              ),
-              if (widget.choices.length > 1) ...[
-                const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String>(
-                  initialValue: _choice,
-                  isExpanded: true,
-                  icon: const ReferenceIcon('chevronDown', size: 16),
-                  decoration: InputDecoration(labelText: widget.choiceLabel),
-                  items: [
-                    for (final entry in widget.choices.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child:
-                            Text(entry.value, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (value) => _choice = value,
-                ),
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        NotedField(
+            controller: _name,
+            label: widget.label,
+            autofocus: true,
+            maxLength: 100,
+            onChanged: (_) => setState(() {})),
+        if (widget.choices.length > 1) ...[
+          const SizedBox(height: 16),
+          NotedPickerField<String>(
+              label: widget.choiceLabel,
+              value: _choice!,
+              options: [
+                for (final choice in widget.choices.entries)
+                  NotedOption(choice.key, choice.value)
               ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: !_valid
+              onChanged: (value) => setState(() => _choice = value)),
+        ],
+        const SizedBox(height: 20),
+        NotedButton(widget.confirmLabel,
+            onPressed: _name.text.trim().isEmpty
                 ? null
-                : () {
-                    if (_form.currentState!.validate()) {
-                      Navigator.pop(
-                          context, (name: _name.text.trim(), choice: _choice));
-                    }
-                  },
-            child: Text(widget.confirmLabel),
-          ),
-        ],
-      );
+                : () => Navigator.pop(
+                    context, (name: _name.text.trim(), choice: _choice))),
+      ]);
 }
 
-/// A labelled text field matching CustomTextField's look (the label sits
-/// above the field, never floating) for organization forms that still need
-/// `maxLength` or a multi-line field, which CustomTextField does not
-/// expose.
-class OrgField extends StatelessWidget {
-  const OrgField({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.hint,
-    this.maxLength,
-    this.minLines,
-    this.maxLines = 1,
-    this.autofocus = false,
-    this.validator,
-    this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final String? hint;
-  final int? maxLength;
-  final int? minLines;
-  final int maxLines;
-  final bool autofocus;
-  final String? Function(String?)? validator;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Text(
-              label,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Semantics(
-            label: label,
-            child: TextFormField(
-              controller: controller,
-              autofocus: autofocus,
-              minLines: minLines,
-              maxLines: maxLines,
-              maxLength: maxLength,
-              validator: validator,
-              onChanged: onChanged,
-              decoration: InputDecoration(hintText: hint),
-            ),
-          ),
-        ],
-      );
+/// When a task is due, in the words its row uses.
+String dueLabel(BuildContext context, DateTime dueOn,
+    {bool completed = false}) {
+  final date = MaterialLocalizations.of(context).formatMediumDate(dueOn);
+  if (completed) return 'Due $date';
+  if (isOverdue(dueOn)) return 'Overdue · $date';
+  return DateUtils.isSameDay(dueOn, DateTime.now()) ? 'Due today' : 'Due $date';
 }
 
-/// A pill-shaped filter control with a 44px touch target, used for the
-/// task and channel filters across the organization feature so every filter
-/// row looks and behaves the same way.
-class OrgFilterChip extends StatelessWidget {
-  const OrgFilterChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.trailingCaret = false,
-  });
+bool isOverdue(DateTime? dueOn, {bool completed = false}) =>
+    dueOn != null &&
+    !completed &&
+    DateUtils.dateOnly(dueOn).isBefore(DateUtils.dateOnly(DateTime.now()));
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool trailingCaret;
+/// A task as one line: its title, then status, due date and [details]. Red
+/// means overdue.
+class TaskRow extends StatelessWidget {
+  const TaskRow(this.task,
+      {super.key, required this.onTap, this.details = const [], this.leading});
+  final OrganizationTask task;
+  final VoidCallback? onTap;
+  final List<String?> details;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: selected ? scheme.onSurface : scheme.surface,
-          foregroundColor:
-              selected ? theme.scaffoldBackgroundColor : scheme.onSurface,
-          side: BorderSide(
-              color: selected ? scheme.onSurface : theme.dividerColor),
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          minimumSize: const Size(44, 44),
-          textStyle: theme.textTheme.labelSmall,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (trailingCaret) ...[
-              const SizedBox(width: 6),
-              ReferenceIcon(
-                'chevronDown',
-                size: 14,
-                color: selected
-                    ? theme.scaffoldBackgroundColor
-                    : scheme.onSurfaceVariant,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    final completed = task.status == OrganizationTaskStatus.completed;
+    return NotedRow(
+        title: task.title,
+        subtitle: [
+          task.status.label,
+          if (task.dueOn != null)
+            dueLabel(context, task.dueOn!, completed: completed),
+          if (task.checklistTotal > 0)
+            'Checklist ${task.checklistDone}/${task.checklistTotal}',
+          ...details.nonNulls.where((detail) => detail.isNotEmpty),
+        ].join(' · '),
+        subtitleColor: isOverdue(task.dueOn, completed: completed)
+            ? Theme.of(context).colorScheme.error
+            : null,
+        leading: leading,
+        chevron: false,
+        onTap: onTap);
   }
 }

@@ -73,22 +73,22 @@ void main() {
     await tester.pumpAndSettle();
     repo.wait!.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsNothing);
+    expect(find.byType(UpdateSheet), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
     navigator.currentState!.pop();
     final modal = showDialog<void>(
         context: navigator.currentContext!,
         builder: (_) => const AlertDialog(title: Text('Sensitive modal')));
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsNothing);
+    expect(find.byType(UpdateSheet), findsNothing);
     navigator.currentState!.pop();
     await modal;
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsOneWidget);
+    expect(find.byType(UpdateSheet), findsOneWidget);
     expect(repo.checks, 1);
-    await tester.tap(find.text('Later'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsNothing);
+    expect(find.byType(UpdateSheet), findsNothing);
     await tester.pump(const Duration(seconds: 1));
     expect(repo.checks, 1);
     await tester.pumpWidget(const SizedBox());
@@ -152,14 +152,14 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     repo.wait!.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsNothing);
+    expect(find.byType(UpdateSheet), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateDialog), findsOneWidget);
+    expect(find.byType(UpdateSheet), findsOneWidget);
     expect(repo.checks, 1);
-    await tester.tap(find.text('Later'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
   });
@@ -179,10 +179,11 @@ void main() {
         await vm.check(manual: true);
         await tester.pumpWidget(MaterialApp(
             theme: dark ? AppTheme.dark : AppTheme.light,
-            home: RepaintBoundary(
-                key: const ValueKey('update-preview'),
-                child: Scaffold(
-                    body: UpdateDialog(vm: vm, release: repo.release!)))));
+            builder: (context, child) => RepaintBoundary(
+                key: const ValueKey('update-preview'), child: child!),
+            home: const Scaffold()));
+        unawaited(showUpdateDialog(
+            tester.element(find.byType(Scaffold)), vm, repo.release!));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await expectLater(
@@ -213,7 +214,9 @@ void main() {
             data: MediaQuery.of(context)
                 .copyWith(textScaler: const TextScaler.linear(2)),
             child: child!),
-        home: Scaffold(body: UpdateDialog(vm: vm, release: repo.release!))));
+        home: const Scaffold()));
+    unawaited(showUpdateDialog(
+        tester.element(find.byType(Scaffold)), vm, repo.release!));
     await tester.pumpAndSettle();
     expect(find.text('Update now'), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsWidgets);

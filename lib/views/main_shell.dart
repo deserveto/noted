@@ -14,7 +14,7 @@ import 'ai_page.dart';
 import 'connections_page.dart';
 import 'home_page.dart';
 import 'notes_page.dart';
-import 'profile_page.dart';
+import 'settings_page.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -102,7 +102,6 @@ class _MainShellState extends State<MainShell>
       (index: 1, label: 'Notes', icon: 'notes'),
       if (ai) (index: 2, label: 'AI', icon: 'spark'),
       (index: 3, label: 'Teams', icon: 'people'),
-      (index: 4, label: 'Profile', icon: 'user')
     ];
     final visibleIndex = destinations.indexWhere((d) => d.index == _index);
     if (visibleIndex < 0) {
@@ -128,93 +127,90 @@ class _MainShellState extends State<MainShell>
           notedToast(context, 'Press back again to exit');
         },
         child: Scaffold(
-              body: Center(
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 700),
-                      child: FadeTransition(
-                  opacity: _transition.drive(Tween(begin: .94, end: 1.0)),
-                  child: IndexedStack(
-                      index: visibleIndex < 0 ? 0 : _index,
-                      children: [
-                        if (_visited.contains(0))
-                          HomePage(
-                              onConnections: () => _navigate(3),
-                              onTeams: () => _navigate(3),
-                              onNavigate: _library,
-                              onProfile: () => _navigate(4))
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(1))
-                          NotesPage(onAsk: _ask)
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(2))
-                          AiPage(
-                              embedded: true,
-                              initialScope: _aiScope,
-                              initialPrompt: _aiPrompt,
-                              prefillToken: _aiPrefill)
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(3))
-                          ConnectionsPage(active: _index == 3)
-                        else
-                          const SizedBox.shrink(),
-                        if (_visited.contains(4))
-                          ProfilePage(onConnections: () => _navigate(3))
-                        else
-                          const SizedBox.shrink()
-                      ])))),
-              floatingActionButton: _index == 0 || _index == 1
-                  ? FloatingActionButton(
-                      tooltip: 'New note',
-                      onPressed: () => createNote(context),
-                      child: const ReferenceIcon('plus', size: 24))
-                  : null,
-              bottomNavigationBar:
-                  Column(mainAxisSize: MainAxisSize.min, children: [
-                SyncStatusBanner(
-                    uid: context.watch<AuthViewModel?>()?.user?.uid),
-                DecoratedBox(
-                    decoration: BoxDecoration(
-                        border:
-                            Border(top: BorderSide(color: theme.dividerColor))),
-                    child: NavigationBar(
-                        indicatorColor: Colors.transparent,
-                        selectedIndex: visibleIndex < 0 ? 0 : visibleIndex,
-                        onDestinationSelected: (i) =>
-                            _navigate(destinations[i].index),
-                        backgroundColor: theme.scaffoldBackgroundColor,
-                        height: 72 +
-                            (MediaQuery.textScalerOf(context).scale(11) - 11)
-                                .clamp(0, 22)
-                                .toDouble(),
-                        // Keep every label visible at large text sizes; the
-                        // bar height above already grows to accommodate them.
-                        labelBehavior:
-                            NavigationDestinationLabelBehavior.alwaysShow,
-                        destinations: [
-                          for (final d in destinations)
-                            NavigationDestination(
-                                icon: ReferenceIcon(d.icon),
-                                selectedIcon: Container(
-                                    width: 48,
-                                    height: 28,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                        color: AppColors.noteColorFor(
-                                            theme.brightness, 2),
-                                        borderRadius: BorderRadius.circular(
-                                            AppRadii.pill)),
-                                    child: ReferenceIcon(d.icon,
-                                        color:
-                                            theme.brightness == Brightness.dark
-                                                ? theme.colorScheme.onSurface
-                                                : theme.colorScheme.primary)),
-                                tooltip: d.label,
-                                label: d.label)
-                        ])),
-              ]),
-            ));
+          body: Center(
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 700),
+                  child: FadeTransition(
+                      opacity: _transition.drive(Tween(begin: .94, end: 1.0)),
+                      child: IndexedStack(
+                          index: visibleIndex < 0 ? 0 : _index,
+                          children: [
+                            if (_visited.contains(0))
+                              HomePage(
+                                  onConnections: () => _navigate(3),
+                                  onTeams: () => _navigate(3),
+                                  onNavigate: _library,
+                                  onProfile: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const SettingsPage())))
+                            else
+                              const SizedBox.shrink(),
+                            if (_visited.contains(1))
+                              NotesPage(onAsk: _ask)
+                            else
+                              const SizedBox.shrink(),
+                            if (_visited.contains(2))
+                              AiPage(
+                                  embedded: true,
+                                  initialScope: _aiScope,
+                                  initialPrompt: _aiPrompt,
+                                  prefillToken: _aiPrefill)
+                            else
+                              const SizedBox.shrink(),
+                            if (_visited.contains(3))
+                              ConnectionsPage(active: _index == 3)
+                            else
+                              const SizedBox.shrink()
+                          ])))),
+          floatingActionButton: _index == 0 || _index == 1
+              ? FloatingActionButton(
+                  tooltip: 'New note',
+                  onPressed: () => createNote(context),
+                  child: const ReferenceIcon('plus', size: 24))
+              : null,
+          bottomNavigationBar:
+              Column(mainAxisSize: MainAxisSize.min, children: [
+            SyncStatusBanner(uid: context.watch<AuthViewModel?>()?.user?.uid),
+            DecoratedBox(
+                decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: theme.dividerColor))),
+                child: NavigationBar(
+                    indicatorColor: Colors.transparent,
+                    selectedIndex: visibleIndex < 0 ? 0 : visibleIndex,
+                    onDestinationSelected: (i) =>
+                        _navigate(destinations[i].index),
+                    backgroundColor: theme.scaffoldBackgroundColor,
+                    height: 72 +
+                        (MediaQuery.textScalerOf(context).scale(11) - 11)
+                            .clamp(0, 22)
+                            .toDouble(),
+                    // Keep every label visible at large text sizes; the
+                    // bar height above already grows to accommodate them.
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: [
+                      for (final d in destinations)
+                        NavigationDestination(
+                            icon: ReferenceIcon(d.icon),
+                            selectedIcon: Container(
+                                width: 48,
+                                height: 28,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                    color: AppColors.noteColorFor(
+                                        theme.brightness, 2),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadii.pill)),
+                                child: ReferenceIcon(d.icon,
+                                    color: theme.brightness == Brightness.dark
+                                        ? theme.colorScheme.onSurface
+                                        : theme.colorScheme.primary)),
+                            tooltip: d.label,
+                            label: d.label)
+                    ])),
+          ]),
+        ));
   }
 }

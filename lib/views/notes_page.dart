@@ -11,7 +11,6 @@ import '../utils/note_navigation.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../widgets/calendar_sheet.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/note_card.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/pending_share_actions.dart';
@@ -139,9 +138,8 @@ class _NotesPageState extends State<NotesPage> {
         () => vm.updateDateFilter(null)
       ));
     }
-    final countLabel = chips.isNotEmpty
-        ? '${pluralize(results.length, 'note')} ${results.length == 1 ? 'matches' : 'match'}'
-        : pluralize(results.length, 'note');
+    // The count says something only while it is a result.
+    final searching = vm.searchQuery.trim().isNotEmpty || chips.isNotEmpty;
     final bottomPadding =
         AppSpacing.fabClearance + MediaQuery.paddingOf(context).bottom;
     return SafeArea(
@@ -154,47 +152,27 @@ class _NotesPageState extends State<NotesPage> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Expanded(child: PageHeading(title: 'Your notes')),
+                  NotedHeading('Notes', actions: [
                     IconButton(
                         tooltip: 'Filter by date',
                         onPressed: _pickDateFilter,
                         icon: const ReferenceIcon('cal')),
                     const RecentlyDeletedButton()
                   ]),
-                  if (ai && _search.text.trim().isEmpty)
-                    Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                            onPressed: _ask,
-                            icon: const ReferenceIcon('spark', size: 15),
-                            label: const Text('Ask AI'))),
-                  const SizedBox(height: 20),
-                  TextField(
+                  const SizedBox(height: 16),
+                  NotedSearchField(
                       controller: _search,
+                      label: 'Search notes',
                       onChanged: (q) {
                         setState(() {});
                         _debounce?.cancel();
+                        if (q.isEmpty) {
+                          vm.updateSearch('');
+                          return;
+                        }
                         _debounce = Timer(const Duration(milliseconds: 220),
                             () => vm.updateSearch(q));
-                      },
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                          labelText: 'Search notes',
-                          prefixIcon: const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: ReferenceIcon('search', size: 18)),
-                          suffixIcon: _search.text.isNotEmpty
-                              ? IconButton(
-                                  tooltip: 'Clear search',
-                                  onPressed: () {
-                                    _search.clear();
-                                    _debounce?.cancel();
-                                    vm.updateSearch('');
-                                    setState(() {});
-                                  },
-                                  icon: const ReferenceIcon('x', size: 16))
-                              : null)),
+                      }),
                   if (ai && _search.text.trim().isNotEmpty)
                     TextButton(
                         onPressed: _ask,
@@ -223,18 +201,17 @@ class _NotesPageState extends State<NotesPage> {
                     OutlinedButton.icon(
                         onPressed: () => _filters(context),
                         icon: const ReferenceIcon('sliders', size: 16),
-                        label: Text(vm.hasActiveFilters
-                            ? 'Filters · ${chips.length}'
-                            : 'Filters')),
+                        label: const Text('Filters')),
                     const Spacer(),
-                    IconButton(
-                        tooltip: 'Sort: ${switch (vm.sort) {
-                          NoteSort.lastEdited => 'Last edited',
-                          NoteSort.dateCreated => 'Date created',
-                          NoteSort.title => 'Title A–Z'
-                        }}',
-                        onPressed: () => _sort(context),
-                        icon: const ReferenceIcon('sort', size: 18)),
+                    NotedMenuButton<NoteSort>(
+                        tooltip: 'Sort: ${_sortLabel(vm.sort)}',
+                        icon: 'sort',
+                        options: [
+                          for (final sort in NoteSort.values)
+                            NotedOption(sort, _sortLabel(sort),
+                                selected: sort == vm.sort)
+                        ],
+                        onSelected: vm.updateSort),
                     IconButton(
                         tooltip: _list ? 'Grid view' : 'List view',
                         isSelected: _list,
@@ -245,25 +222,24 @@ class _NotesPageState extends State<NotesPage> {
                     const SizedBox(height: 8),
                     Wrap(spacing: 8, runSpacing: 6, children: [
                       for (final chip in chips)
-                        InputChip(
-                            label: Text(chip.$1),
-                            onDeleted: chip.$2,
-                            deleteButtonTooltipMessage:
-                                'Remove ${chip.$1} filter')
+                        NotedChip(chip.$1, selected: true, onRemove: chip.$2)
                     ])
                   ],
                   const SizedBox(height: 8),
                   Semantics(
                       liveRegion: true,
-                      child:
-                          Text(countLabel, style: theme.textTheme.bodySmall)),
+                      child: searching
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(pluralize(results.length, 'note'),
+                                  style: theme.textTheme.bodySmall))
+                          : const SizedBox.shrink()),
                   if (vm.errorMessage != null) ...[
-                    InlineError(vm.errorMessage!, onRetry: vm.retry),
+                    NotedStatus.error(vm.errorMessage!, onRetry: vm.retry),
                     const SizedBox(height: 16)
                   ],
                   if (vm.pendingSharedNotes.isNotEmpty) ...[
-                    SectionHeader(
-                        'Shared with you · ${vm.pendingSharedNotes.length}'),
+                    const NotedSection(title: 'Shared with you'),
                     for (final note in vm.pendingSharedNotes)
                       _PendingCopy(note: note),
                     const SizedBox(height: 16),
@@ -287,88 +263,50 @@ class _NotesPageState extends State<NotesPage> {
         ]));
   }
 
-  Future<void> _newNote() async {
-    await createNote(context);
-  }
-
   Widget _empty(BuildContext context, NoteViewModel vm) {
     if (vm.notes.isEmpty) {
-      return EmptyState(
-          title: 'A blank page',
-          message: 'Capture your first idea.',
-          actionLabel: 'New note',
-          onAction: _newNote);
+      return NotedStatus.empty('No notes yet',
+          actionLabel: 'New note', onAction: () => createNote(context));
     }
-    if (!vm.workspaceSelection.isAll && vm.workspaceScopedCount == 0) {
-      return EmptyState(
-        title: 'No notes in ${vm.workspaceSelectionLabel}',
-        message: vm.workspaceSelection.isNamed
-            ? 'Assign a note to this workspace, or show every workspace.'
-            : 'Notes assigned to another workspace stay out of Default.',
-        actionLabel: 'Show all workspaces',
-        onAction: vm.resetWorkspaceSelection,
-      );
+    if (_search.text.isNotEmpty) {
+      return NotedStatus.empty('Nothing matches “${_search.text}”',
+          message: vm.hasActiveFilters || vm.dateFilter != null
+              ? 'Your filters may hide some notes.'
+              : null,
+          actionLabel: 'Clear search', onAction: () {
+        _search.clear();
+        vm.updateSearch('');
+        setState(() {});
+      });
     }
-    final extraFilters = _search.text.isNotEmpty ||
-        vm.dateFilter != null ||
-        vm.selectedCategory != 'All';
-    if (!extraFilters && vm.libraryFilter == LibraryFilter.favorites) {
-      return EmptyState(
-          title: vm.workspaceSelection.isAll
-              ? 'No favorites yet'
-              : 'No favorites in ${vm.workspaceSelectionLabel}',
-          message: vm.workspaceSelection.isAll
-              ? 'Clear the Favorites filter, then tap the star on any note to keep it here.'
-              : 'Try another workspace, or reset the workspace filter.',
-          actionLabel:
-              vm.workspaceSelection.isAll ? null : 'Show all workspaces',
-          onAction:
-              vm.workspaceSelection.isAll ? null : vm.resetWorkspaceSelection);
+    final one = _activeChips(vm).length == 1 && vm.dateFilter == null;
+    if (!vm.workspaceSelection.isAll &&
+        vm.selectedCategory == 'All' &&
+        vm.dateFilter == null) {
+      final kind = switch (vm.libraryFilter) {
+        LibraryFilter.favorites => 'favorites',
+        LibraryFilter.live => 'live notes',
+        _ => 'notes',
+      };
+      return NotedStatus.empty('No $kind in ${vm.workspaceSelectionLabel}',
+          actionLabel: 'Show all workspaces',
+          onAction: vm.resetWorkspaceSelection);
     }
-    if (!extraFilters && vm.libraryFilter == LibraryFilter.live) {
-      return EmptyState(
-          title: vm.workspaceSelection.isAll
-              ? 'No live notes'
-              : 'No live notes in ${vm.workspaceSelectionLabel}',
-          message: vm.workspaceSelection.isAll
-              ? 'Open a note, tap Share, and invite people to edit with you.'
-              : 'Try another workspace, or reset the workspace filter.',
-          actionLabel:
-              vm.workspaceSelection.isAll ? null : 'Show all workspaces',
-          onAction:
-              vm.workspaceSelection.isAll ? null : vm.resetWorkspaceSelection);
-    }
-    if (_search.text.isNotEmpty || vm.hasActiveFilters) {
-      final hiding = [
-        if (vm.libraryFilter == LibraryFilter.favorites) 'Favorites',
-        if (vm.libraryFilter == LibraryFilter.live) 'Live',
-        if (vm.selectedCategory != 'All') 'category “${vm.selectedCategory}”',
-        if (!vm.workspaceSelection.isAll)
-          'workspace “${vm.workspaceSelectionLabel}”',
-        if (vm.dateFilter != null)
-          'date ${DateFormat.MMMd().format(vm.dateFilter!)}',
-      ];
-      return EmptyState(
-          title: _search.text.isNotEmpty
-              ? 'Nothing matches “${_search.text}”'
-              : 'No notes here',
-          message: hiding.isEmpty
-              ? 'Try another word.'
-              : 'Filters hide results: ${hiding.join(', ')}.',
-          actionLabel: _search.text.isEmpty ? 'Clear filters' : 'Clear search',
-          onAction: _search.text.isEmpty
-              ? _clear
-              : () {
-                  _search.clear();
-                  context.read<NoteViewModel>().updateSearch('');
-                  setState(() {});
-                });
-    }
-    return EmptyState(
-        title: 'No notes here',
-        message: 'Try another search or clear the filters.',
-        actionLabel: 'Clear filters',
-        onAction: _clear);
+    final (title, message) = !one
+        ? ('No notes match your filters', null)
+        : switch (vm.libraryFilter) {
+            LibraryFilter.favorites => (
+                'No favorites yet',
+                'Tap the star on a note.'
+              ),
+            LibraryFilter.live => (
+                'No live notes',
+                'Share a note to edit it together.'
+              ),
+            _ => ('No notes in ${vm.selectedCategory}', null),
+          };
+    return NotedStatus.empty(title,
+        message: message, actionLabel: 'Clear filters', onAction: _clear);
   }
 
   List<(String, VoidCallback)> _activeChips(NoteViewModel vm) => [
@@ -385,25 +323,17 @@ class _NotesPageState extends State<NotesPage> {
 
   Future<void> _cardMenu(NoteModel note) async {
     final vm = context.read<NoteViewModel>();
-    final action = await notedSheet<String>(context,
-        label: 'Note actions',
-        builder: (sheetContext) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  leading: const ReferenceIcon('star'),
-                  title: Text(note.isFavorite
-                      ? 'Remove from favorites'
-                      : 'Add to favorites'),
-                  onTap: () => Navigator.pop(sheetContext, 'favorite')),
-              ListTile(
-                  leading: const ReferenceIcon('layers'),
-                  title: const Text('Move to workspace'),
-                  onTap: () => Navigator.pop(sheetContext, 'move')),
-              ListTile(
-                  leading: const ReferenceIcon('trash'),
-                  title: const Text('Move to trash'),
-                  onTap: () => Navigator.pop(sheetContext, 'delete'))
-            ])));
+    final picked = await showNotedOptions<String>(context,
+        title: note.title.isEmpty ? 'Untitled' : note.title,
+        options: [
+          NotedOption('favorite',
+              note.isFavorite ? 'Remove from favorites' : 'Add to favorites',
+              icon: 'star'),
+          const NotedOption('move', 'Move to workspace', icon: 'layers'),
+          const NotedOption('delete', 'Move to trash',
+              icon: 'trash', danger: true),
+        ]);
+    final action = picked?.value;
     if (!mounted || action == null) return;
     if (action == 'favorite') {
       await vm.toggleFavorite(note);
@@ -434,8 +364,8 @@ class _NotesPageState extends State<NotesPage> {
       try {
         await vm.deleteNote(note.noteId);
         if (mounted) {
-          notedUndoSnackBar(context, 'Moved to trash',
-              onUndo: () => vm.restoreNote(note.noteId));
+          notedToast(context, 'Moved to trash',
+              undo: () => vm.restoreNote(note.noteId));
         }
       } catch (_) {
         if (mounted) notedToast(context, 'Could not move note to trash.');
@@ -443,31 +373,20 @@ class _NotesPageState extends State<NotesPage> {
     }
   }
 
-  void _filters(BuildContext context) => notedSheet<void>(context,
-      label: 'Filters',
-      tall: true,
+  void _filters(BuildContext context) => showNotedSheet<void>(context,
+      title: 'Filters',
+      action: (_) => Consumer<NoteViewModel>(
+          builder: (_, vm, __) => vm.hasActiveFilters
+              ? TextButton(
+                  onPressed: vm.clearFilters, child: const Text('Clear'))
+              : const SizedBox.shrink()),
       builder: (sheetContext) => Consumer<NoteViewModel>(
-          builder: (context, vm, _) => SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text('Filters',
-                              style: Theme.of(context).textTheme.titleLarge)),
-                      if (vm.hasActiveFilters)
-                        TextButton(
-                            onPressed: () {
-                              vm.clearFilters();
-                            },
-                            child: const Text('Clear filters'))
-                    ]),
-                    const SizedBox(height: 16),
-                    Text('Show', style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 8),
-                    SegmentedButton<LibraryFilter>(
+          builder: (context, vm, _) =>
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<LibraryFilter>(
+                        showSelectedIcon: false,
                         segments: const [
                           ButtonSegment(
                               value: LibraryFilter.all, label: Text('All')),
@@ -477,130 +396,70 @@ class _NotesPageState extends State<NotesPage> {
                           ButtonSegment(
                               value: LibraryFilter.live, label: Text('Live'))
                         ],
-                        selected: {
-                          vm.libraryFilter
-                        },
+                        selected: {vm.libraryFilter},
                         onSelectionChanged: (value) =>
-                            vm.updateLibraryFilter(value.first)),
-                    const SizedBox(height: 20),
-                    Text('Category',
-                        style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      for (final category in ['All', ...vm.categories])
-                        ChoiceChip(
-                            label: Text(category),
-                            selected: vm.selectedCategory == category,
-                            onSelected: (_) => vm.updateCategory(category))
-                    ]),
-                    const SizedBox(height: 20),
-                    Text('Workspace',
-                        style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('All workspaces'),
-                        leading: const ReferenceIcon('layers', size: 18),
-                        trailing: vm.workspaceSelection.isAll
-                            ? const ReferenceIcon('check', size: 16)
-                            : null,
-                        onTap: vm.resetWorkspaceSelection),
-                    ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Default'),
-                        leading: const ReferenceIcon('notes', size: 18),
-                        trailing: vm.workspaceSelection.isDefault
-                            ? const ReferenceIcon('check', size: 16)
-                            : null,
+                            vm.updateLibraryFilter(value.first))),
+                const SizedBox(height: 20),
+                const NotedLabel('Category'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final category in ['All', ...vm.categories])
+                    NotedChip(category,
+                        selected: vm.selectedCategory == category,
+                        onTap: () => vm.updateCategory(category))
+                ]),
+                const SizedBox(height: 20),
+                const NotedLabel('Workspace'),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  NotedChip('All workspaces',
+                      selected: vm.workspaceSelection.isAll,
+                      onTap: vm.resetWorkspaceSelection),
+                  NotedChip('Default',
+                      selected: vm.workspaceSelection.isDefault,
+                      onTap: () => vm.updateWorkspaceSelection(
+                          WorkspaceSelection.defaultWorkspace)),
+                  for (final workspace in vm.workspaces)
+                    NotedChip(workspace.name,
+                        selected:
+                            vm.workspaceSelection.workspaceId == workspace.id,
                         onTap: () => vm.updateWorkspaceSelection(
-                            WorkspaceSelection.defaultWorkspace)),
-                    for (final workspace in vm.workspaces)
-                      ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(workspace.name),
-                          leading: const ReferenceIcon('layers', size: 18),
-                          trailing:
-                              vm.workspaceSelection.workspaceId == workspace.id
-                                  ? const ReferenceIcon('check', size: 16)
-                                  : null,
-                          onTap: () => vm.updateWorkspaceSelection(
-                              WorkspaceSelection.named(workspace.id))),
-                    if (vm.workspaceStatus ==
-                        WorkspaceLibraryStatus.unavailable) ...[
-                      const SizedBox(height: 8),
-                      InlineError(
-                          vm.workspaceErrorMessage ??
-                              'Couldn’t load workspaces.',
-                          onRetry: vm.retryWorkspaces)
-                    ] else if (vm.workspaceStatus ==
-                        WorkspaceLibraryStatus.cached) ...[
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                            child: Text(
-                                vm.workspaceErrorMessage == null
-                                    ? 'Showing saved workspace data'
-                                    : 'Showing saved workspace data. ${vm.workspaceErrorMessage}',
-                                style: Theme.of(context).textTheme.bodySmall)),
-                        TextButton(
-                            onPressed: vm.retryWorkspaces,
-                            child: const Text('Retry'))
-                      ])
-                    ],
-                    const SizedBox(height: 8),
-                    ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const ReferenceIcon('layers', size: 18),
-                        title: const Text('Manage workspaces'),
-                        trailing: const ReferenceIcon('next', size: 16),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                  builder: (_) => const WorkspacesPage()));
-                        }),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                            onPressed: () => Navigator.pop(sheetContext),
-                            child: const Text('Done')))
-                  ]))));
-
-  void _sort(BuildContext context) => notedSheet<void>(context,
-      label: 'Sort notes',
-      builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Sort notes',
-                    style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 12),
-                RadioGroup<NoteSort>(
-                  groupValue: context.read<NoteViewModel>().sort,
-                  onChanged: (value) {
-                    if (value == null) {
-                      return;
-                    }
-                    context.read<NoteViewModel>().updateSort(value);
-                    Navigator.pop(context);
-                  },
-                  child: Column(children: [
-                    for (final sort in NoteSort.values)
-                      RadioListTile<NoteSort>(
-                          value: sort,
-                          title: Text(switch (sort) {
-                            NoteSort.lastEdited => 'Last edited',
-                            NoteSort.dateCreated => 'Date created',
-                            NoteSort.title => 'Title A–Z'
-                          })),
-                  ]),
-                ),
+                            WorkspaceSelection.named(workspace.id))),
+                ]),
+                if (vm.workspaceStatus ==
+                    WorkspaceLibraryStatus.unavailable) ...[
+                  const SizedBox(height: 8),
+                  NotedStatus.error(
+                      vm.workspaceErrorMessage ?? 'Couldn’t load workspaces.',
+                      onRetry: vm.retryWorkspaces)
+                ] else if (vm.workspaceStatus ==
+                    WorkspaceLibraryStatus.cached) ...[
+                  const SizedBox(height: 8),
+                  NotedStatus.notice(
+                      vm.workspaceErrorMessage == null
+                          ? 'Showing saved workspace data'
+                          : 'Showing saved workspace data. ${vm.workspaceErrorMessage}',
+                      actionLabel: 'Retry',
+                      onAction: vm.retryWorkspaces)
+                ],
+                const SizedBox(height: 4),
+                TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                              builder: (_) => const WorkspacesPage()));
+                    },
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    child: const Text('Manage workspaces')),
               ])));
+
+  static String _sortLabel(NoteSort sort) => switch (sort) {
+        NoteSort.lastEdited => 'Last edited',
+        NoteSort.dateCreated => 'Date created',
+        NoteSort.title => 'Title A–Z'
+      };
 }
 
 class _PendingCopy extends StatelessWidget {
@@ -610,7 +469,7 @@ class _PendingCopy extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: SurfacePanel(
+      child: NotedSection(
           padding: const EdgeInsets.all(AppSpacing.md),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -620,11 +479,9 @@ class _PendingCopy extends StatelessWidget {
                 'From ${note.ownerName.isEmpty ? note.ownerEmail : note.ownerName}',
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
-            SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                    onPressed: () => openNote(context, note),
-                    child: const Text('Preview'))),
+            NotedButton('Preview',
+                kind: NotedButtonKind.secondary,
+                onPressed: () => openNote(context, note)),
             const SizedBox(height: 8),
             PendingShareActions(noteId: note.noteId),
           ])));

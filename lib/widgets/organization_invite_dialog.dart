@@ -3,10 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/organization_membership.dart';
-import '../utils/app_tokens.dart';
 import '../utils/organization_links.dart';
 import 'noted_ui.dart';
-import 'reference_icon.dart';
 
 typedef InvitationRequest<T> = ({
   String email,
@@ -21,101 +19,108 @@ Future<InvitationRequest<T>?> showOrganizationInviteDialog<T extends Enum>(
   required String Function(T) roleLabel,
   String Function(T)? roleDescription,
 }) {
-  final form = GlobalKey<FormState>();
-  var selected = roles.contains(initialRole) ? initialRole : roles.first;
-  var delivery = InvitationDelivery.direct;
-  var email = '';
+  return showNotedSheet<InvitationRequest<T>>(context,
+      title: 'Invite member',
+      builder: (_) => _InviteForm<T>(
+          roles: roles,
+          initialRole: roles.contains(initialRole) ? initialRole : roles.first,
+          roleLabel: roleLabel,
+          roleDescription: roleDescription));
+}
 
-  return showDialog<InvitationRequest<T>>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        final note = roleDescription?.call(selected);
-        final textTheme = Theme.of(context).textTheme;
-        return AlertDialog(
-          title: const Text('Invite member'),
-          scrollable: true,
-          content: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<InvitationDelivery>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final option in InvitationDelivery.values)
-                        ButtonSegment(
-                          value: option,
-                          label: Text(option.label),
-                        ),
-                    ],
-                    selected: {delivery},
-                    onSelectionChanged: (value) =>
-                        setState(() => delivery = value.single),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(delivery.description, style: textTheme.bodySmall),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  autofocus: true,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email address'),
-                  onChanged: (value) => email = value.trim(),
-                  validator: (value) =>
-                      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
-                          ? null
-                          : 'Enter a valid email address.',
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<T>(
-                  icon: const ReferenceIcon('chevronDown', size: 16),
-                  decoration: const InputDecoration(labelText: 'Role'),
-                  initialValue: selected,
-                  items: [
-                    for (final role in roles)
-                      DropdownMenuItem(
-                        value: role,
-                        child: Text(roleLabel(role)),
-                      ),
-                  ],
-                  onChanged: (role) {
-                    if (role != null) setState(() => selected = role);
-                  },
-                ),
-                if (note != null && note.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(note, style: textTheme.bodySmall),
-                ],
+class _InviteForm<T extends Enum> extends StatefulWidget {
+  const _InviteForm({
+    required this.roles,
+    required this.initialRole,
+    required this.roleLabel,
+    required this.roleDescription,
+  });
+
+  final List<T> roles;
+  final T initialRole;
+  final String Function(T) roleLabel;
+  final String Function(T)? roleDescription;
+
+  @override
+  State<_InviteForm<T>> createState() => _InviteFormState<T>();
+}
+
+class _InviteFormState<T extends Enum> extends State<_InviteForm<T>> {
+  final _email = TextEditingController();
+  late T _role = widget.initialRole;
+  var _delivery = InvitationDelivery.direct;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final email = _email.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _error = 'Enter a valid email address.');
+      return;
+    }
+    Navigator.pop(context, (email: email, role: _role, delivery: _delivery));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    final note = widget.roleDescription?.call(_role) ?? '';
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NotedField(
+              controller: _email,
+              label: 'Email address',
+              error: _error,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              }),
+          const SizedBox(height: 16),
+          NotedPickerField<T>(
+              label: 'Role',
+              value: _role,
+              options: [
+                for (final role in widget.roles)
+                  NotedOption(role, widget.roleLabel(role),
+                      detail: widget.roleDescription?.call(role))
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                if (form.currentState!.validate()) {
-                  Navigator.pop(context,
-                      (email: email, role: selected, delivery: delivery));
-                }
-              },
-              child: Text(delivery == InvitationDelivery.direct
-                  ? 'Create invitation'
-                  : 'Send email'),
-            ),
+              onChanged: (role) => setState(() => _role = role)),
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(note, style: small),
           ],
-        );
-      },
-    ),
-  );
+          const SizedBox(height: 16),
+          SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<InvitationDelivery>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final option in InvitationDelivery.values)
+                      ButtonSegment(value: option, label: Text(option.label)),
+                  ],
+                  selected: {_delivery},
+                  onSelectionChanged: (value) =>
+                      setState(() => _delivery = value.single))),
+          const SizedBox(height: 6),
+          Semantics(
+              liveRegion: true,
+              child: Text(_delivery.description, style: small)),
+          const SizedBox(height: 20),
+          NotedButton(
+              _delivery == InvitationDelivery.direct
+                  ? 'Create invitation'
+                  : 'Send email',
+              onPressed: _submit),
+        ]);
+  }
 }
 
 /// Says what happened to a new invitation and offers its code, which the
@@ -134,45 +139,31 @@ void reportInvitation(
   }
   void share() {
     if (!context.mounted) return;
-    notedSheet<void>(
-      context,
-      label: 'Share invitation',
-      builder: (_) => _ShareInvitationSheet(
+    showNotedSheet<void>(context,
         title: receipt.emailSent ? 'Share invitation' : 'Invitation created',
-        explanation: receipt.emailSent
-            ? 'Noted emailed this code to ${request.email}. You can also send it yourself.'
-            : request.delivery == InvitationDelivery.email
-                ? 'Noted couldn’t confirm the email to ${request.email}. The invitation still works, so send this message yourself.'
-                : 'If ${request.email} has a verified Noted account, the invitation is already in their Activity. You can also send this message.',
-        message: organizationInviteMessage(
-            area: area, email: request.email, code: code),
-      ),
-    );
+        builder: (_) => _ShareInvitationSheet(
+            explanation: receipt.emailSent
+                ? 'Noted emailed this code to ${request.email}. You can also send it yourself.'
+                : request.delivery == InvitationDelivery.email
+                    ? 'Noted couldn’t confirm the email to ${request.email}. The invitation still works, so send this message yourself.'
+                    : 'It’s in their Activity if they use Noted. You can also send this.',
+            message: organizationInviteMessage(
+                area: area, email: request.email, code: code)));
   }
 
   if (!receipt.emailSent) {
     share();
     return;
   }
-  notedSnackBar(
-    context,
-    SnackBar(
-      content: Text(sent),
-      duration: const Duration(seconds: 6),
-      persist: false,
-      action: SnackBarAction(label: 'Share code', onPressed: share),
-    ),
-  );
+  notedToast(context, sent, actionLabel: 'Share code', onAction: share);
 }
 
 class _ShareInvitationSheet extends StatefulWidget {
   const _ShareInvitationSheet({
-    required this.title,
     required this.explanation,
     required this.message,
   });
 
-  final String title;
   final String explanation;
   final String message;
 
@@ -198,83 +189,41 @@ class _ShareInvitationSheetState extends State<_ShareInvitationSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, AppSpacing.xl),
-      child: Column(
+    return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(widget.title, style: theme.textTheme.titleLarge),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(context),
-                icon: const ReferenceIcon('x'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(widget.explanation, style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: AppSpacing.lg),
-                  SurfacePanel(
-                    child: SelectableText(
-                      widget.message,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'Noted won’t show this code again.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          Text(widget.explanation, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          SizedBox(
+              width: double.infinity,
+              child: NotedSection(
+                  child: SelectableText(widget.message,
+                      style: theme.textTheme.bodyMedium))),
+          const SizedBox(height: 12),
+          Text('Noted won’t show this code again.',
+              style: theme.textTheme.bodySmall),
           if (_status != null) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: 12),
             Semantics(
-              liveRegion: true,
-              child: Text(_status!, style: theme.textTheme.bodyMedium),
-            ),
+                liveRegion: true,
+                child: Text(_status!, style: theme.textTheme.bodyMedium)),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
+          const SizedBox(height: 16),
+          NotedButton('Copy message',
               onPressed: () => _attempt(
-                () async =>
-                    Clipboard.setData(ClipboardData(text: widget.message)),
-                'Message copied.',
-                'Couldn’t copy the message. Select the text instead.',
-              ),
-              child: const Text('Copy message'),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
+                  () async =>
+                      Clipboard.setData(ClipboardData(text: widget.message)),
+                  'Message copied.',
+                  'Couldn’t copy the message. Select the text instead.')),
+          const SizedBox(height: 8),
+          NotedButton('Share message',
+              kind: NotedButtonKind.secondary,
               onPressed: () => _attempt(
-                () async => SharePlus.instance
-                    .share(ShareParams(text: widget.message)),
-                null,
-                'Couldn’t open sharing. Copy the message instead.',
-              ),
-              child: const Text('Share message'),
-            ),
-          ),
-        ],
-      ),
-    );
+                  () async => SharePlus.instance
+                      .share(ShareParams(text: widget.message)),
+                  null,
+                  'Couldn’t open sharing. Copy the message instead.')),
+        ]);
   }
 }

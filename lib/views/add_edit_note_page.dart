@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show StorageException;
 
@@ -36,13 +35,10 @@ import '../widgets/rich_note_embed.dart';
 import '../widgets/note_attachments.dart';
 import '../widgets/note_photo.dart';
 import '../widgets/note_share_sheet.dart';
-import '../widgets/note_card.dart' show LiveAvatarStack;
+import '../widgets/note_card.dart';
 import '../widgets/pending_changes_sheet.dart';
-import '../widgets/live_metadata.dart';
 import '../repositories/profile_repository.dart';
-import '../widgets/noted_ui.dart'
-    show notedConfirm, notedSheet, notedToast, notedUndoSnackBar, relativeTime;
-import '../widgets/organization_ui.dart';
+import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 import '../widgets/inline_ai_popup.dart';
 import '../widgets/text_controller_scope.dart';
@@ -348,7 +344,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final reference = NoteImageDocument.imageAt(_rich.document, index);
     final undo = NoteImageDocument.moveToLine(_rich, from: index, line: line);
     if (reference == null || undo == null) return;
-    notedUndoSnackBar(context, 'Image moved', onUndo: () {
+    notedToast(context, 'Image moved', undo: () {
       if (!mounted || !_editable) return;
       // Undoing a move must not bring back an image removed since.
       if (NoteImageDocument.indexOf(_rich.document, reference) == null) return;
@@ -365,7 +361,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     _rich.document.history.lastRecorded = 0;
     NoteImageDocument.insertImage(_rich, _rich.document.length - 1, reference);
     final undo = DocumentUndo(before: before, after: _rich.document.toDelta());
-    notedUndoSnackBar(context, 'Image placed in the text', onUndo: () {
+    notedToast(context, 'Image placed in the text', undo: () {
       if (mounted && _editable) undo.apply(_rich);
     });
   }
@@ -1031,22 +1027,14 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         return;
       }
       // Never dismiss an error or a newer in-flight edit by navigating away.
-      final discard = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-                title: const Text('Your changes are not saved'),
-                content: const Text(
-                    'Stay in this note to retry saving or review conflicting changes. Leaving now discards your unsaved changes.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Discard changes')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Keep writing'))
-                ],
-              ));
-      if (discard != true || !mounted) return;
+      final discard = await notedConfirm(context,
+          title: 'Your changes are not saved',
+          message:
+              'Stay in this note to retry saving or review conflicting changes. Leaving now discards your unsaved changes.',
+          cancelLabel: 'Keep writing',
+          confirmLabel: 'Discard changes',
+          destructive: true);
+      if (!discard || !mounted) return;
       if (_isRoom) {
         _roomDraftTimer?.cancel();
         unawaited(_clearRoomDraft());
@@ -1217,16 +1205,20 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                 color: error || rejected
                                     ? scheme.error
                                     : scheme.primary),
-                            const SizedBox(width: 5),
-                            Flexible(
-                                child: Text(label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodySmall?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: error || rejected
-                                            ? scheme.error
-                                            : scheme.onSurfaceVariant)))
+                            // All is well: a check says it. Words are for
+                            // what needs them.
+                            if (icon != 'check') ...[
+                              const SizedBox(width: 5),
+                              Flexible(
+                                  child: Text(label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: error || rejected
+                                              ? scheme.error
+                                              : scheme.onSurfaceVariant)))
+                            ]
                           ])))));
         });
   }
@@ -1236,53 +1228,47 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final note = _note;
     if (uid.isEmpty || note == null) return;
     final noteId = note.noteId;
-    await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => SafeArea(
-            child: SizedBox(
-                height: MediaQuery.of(context).size.height * 0.7,
-                child: PendingChangesSheet(
-                    uid: uid,
-                    noteId: noteId,
-                    onCopied: (newId) {
-                      if (!mounted) return;
-                      final saved = note.copyWith(
-                          noteId: newId,
-                          title: _title.text,
-                          content: _body.text);
-                      setState(() {
-                        _note = saved;
-                        _baseNote = saved;
-                        _dirty = false;
-                        _conflict = null;
-                        _error = null;
-                        _loadText(saved);
-                      });
-                      _listen();
-                    },
-                    onDiscarded: (original, {required neverSaved}) {
-                      if (!mounted) return;
-                      if (neverSaved) {
-                        Navigator.pop(context);
-                        return;
-                      }
-                      final base = original ?? _baseNote;
-                      if (base != null) {
-                        _debounce?.cancel();
-                        setState(() {
-                          _note = base;
-                          _baseNote = base;
-                          _parkedNote = null;
-                          _dirty = false;
-                          _conflict = null;
-                          _error = null;
-                          _loadText(base);
-                        });
-                        _listen();
-                      }
-                    }))));
+    await showNotedSheet<void>(context,
+        title: 'Pending changes',
+        tall: true,
+        builder: (_) => PendingChangesSheet(
+            uid: uid,
+            noteId: noteId,
+            onCopied: (newId) {
+              if (!mounted) return;
+              final saved = note.copyWith(
+                  noteId: newId, title: _title.text, content: _body.text);
+              setState(() {
+                _note = saved;
+                _baseNote = saved;
+                _dirty = false;
+                _conflict = null;
+                _error = null;
+                _loadText(saved);
+              });
+              _listen();
+            },
+            onDiscarded: (original, {required neverSaved}) {
+              if (!mounted) return;
+              if (neverSaved) {
+                Navigator.pop(context);
+                return;
+              }
+              final base = original ?? _baseNote;
+              if (base != null) {
+                _debounce?.cancel();
+                setState(() {
+                  _note = base;
+                  _baseNote = base;
+                  _parkedNote = null;
+                  _dirty = false;
+                  _conflict = null;
+                  _error = null;
+                  _loadText(base);
+                });
+                _listen();
+              }
+            }));
   }
 
   @override
@@ -1314,6 +1300,11 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final textTheme = Theme.of(context).textTheme;
     final writing = _titleFocus.hasFocus || _bodyFocus.hasFocus;
     final viewOnly = !_editable;
+    final named = _isRoom
+        ? null
+        : _workspaceLabel ??
+            context.watch<NoteViewModel>().workspaceNameFor(note.noteId);
+    final workspace = named == 'Default' ? null : named;
     _rich.readOnly = !_editable;
     return PopScope(
         canPop: _canPop,
@@ -1356,38 +1347,31 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                       _save();
                     },
                     icon: const ReferenceIcon('check', size: 20)),
-              PopupMenuButton<String>(
+              NotedMenuButton<String>(
                   tooltip: 'More actions',
-                  icon: const ReferenceIcon('more'),
                   onSelected: _menu,
-                  itemBuilder: (_) => [
-                        PopupMenuItem(
-                            value: 'focus',
-                            child: Text(
-                                _focusMode ? 'Exit focus mode' : 'Focus mode')),
-                        if (!_isRoom)
-                          PopupMenuItem(
-                              value: 'favorite',
-                              child: Text(note.isFavorite
-                                  ? 'Remove from favorites'
-                                  : 'Add to favorites')),
-                        if (!_isRoom)
-                          PopupMenuItem(
-                              value: 'share',
-                              enabled: note.isOwner(_uid),
-                              child: const Text('Share')),
-                        if (!_isRoom)
-                          const PopupMenuItem(
-                              value: 'duplicate', child: Text('Duplicate')),
-                        if (!_isRoom && _editable)
-                          const PopupMenuItem(
-                              value: 'date', child: Text('Edit date')),
-                        const PopupMenuItem(
-                            value: 'copy', child: Text('Copy text')),
-                        if (room?.canArchive(note) ?? note.isOwner(_uid))
-                          const PopupMenuItem(
-                              value: 'delete', child: Text('Delete note'))
-                      ]),
+                  options: [
+                    if (!_isRoom) ...[
+                      NotedOption('share', 'Share',
+                          enabled: note.isOwner(_uid)),
+                      NotedOption(
+                          'favorite',
+                          note.isFavorite
+                              ? 'Remove from favorites'
+                              : 'Add to favorites'),
+                      NotedOption('workspace', 'Move to workspace',
+                          enabled: note.noteId.isNotEmpty),
+                      const NotedOption('duplicate', 'Duplicate'),
+                      if (_editable) const NotedOption('date', 'Edit date'),
+                    ],
+                    const NotedOption('copy', 'Copy text'),
+                    NotedOption(
+                        'focus', _focusMode ? 'Exit focus mode' : 'Focus mode'),
+                    if (room?.canArchive(note) ?? note.isOwner(_uid))
+                      NotedOption(
+                          'delete', _isRoom ? 'Archive note' : 'Delete note',
+                          danger: true),
+                  ]),
             ],
           ),
           body: SafeArea(
@@ -1398,74 +1382,42 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                         if (_isRoom && _roomPollFailed)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                            child: OrgNoticeBanner(
-                              icon: 'clock',
-                              message:
-                                  'Connection interrupted. Your draft stays on this device until connection returns.',
-                              action: TextButton(
-                                onPressed: _listen,
-                                child: const Text('Retry'),
-                              ),
-                            ),
+                            child: NotedStatus.notice(
+                                'Connection interrupted. Your draft stays on this device until connection returns.',
+                                actionLabel: 'Retry',
+                                onAction: _listen),
                           ),
                         if (_isRoom && _recoveredDraft != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                            child: OrgNoticeBanner(
-                              icon: 'history',
-                              message:
-                                  'Recovered an unsaved draft from ${relativeTime(_recoveredDraft!.savedAt)}.',
-                              action: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TextButton(
-                                    onPressed: _discardRecoveredDraft,
-                                    child: const Text('Discard'),
-                                  ),
-                                  TextButton(
-                                    onPressed: _restoreRecoveredDraft,
-                                    child: const Text('Restore'),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            child: NotedStatus.notice(
+                                'Recovered an unsaved draft from ${relativeTime(_recoveredDraft!.savedAt)}.',
+                                secondLabel: 'Discard',
+                                onSecond: _discardRecoveredDraft,
+                                actionLabel: 'Restore',
+                                onAction: _restoreRecoveredDraft),
                           ),
                         if (viewOnly && !_isRoom)
                           const Padding(
                             padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
-                            child: OrgNoticeBanner(
-                              icon: 'eye',
-                              message:
-                                  'View only. Edits are not saved. Ask the owner for edit access.',
-                            ),
+                            child: NotedStatus.notice(
+                                'View only. Edits are not saved.'),
                           ),
                         if (_error != null &&
                             (!_isRoom || !_roomPollFailed || _conflict != null))
-                          Material(
-                              color: scheme.errorContainer,
-                              child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 8),
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: Text(_error!,
-                                            style: textTheme.bodySmall
-                                                ?.copyWith(
-                                                    color: scheme
-                                                        .onErrorContainer))),
-                                    TextButton(
-                                        onPressed: _conflict != null
-                                            ? _reviewConflict
-                                            : _photo.value?.failed == true
-                                                ? _retryPhoto
-                                                : _pendingAttachmentUpload !=
-                                                        null
-                                                    ? _retryAttachmentUpload
-                                                    : _save,
-                                        child: Text(_conflict != null
-                                            ? 'Review'
-                                            : 'Retry'))
-                                  ]))),
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                              child: NotedStatus.notice(_error!,
+                                  danger: true,
+                                  actionLabel:
+                                      _conflict != null ? 'Review' : 'Retry',
+                                  onAction: _conflict != null
+                                      ? _reviewConflict
+                                      : _photo.value?.failed == true
+                                          ? _retryPhoto
+                                          : _pendingAttachmentUpload != null
+                                              ? _retryAttachmentUpload
+                                              : _save)),
                         if (_uploading) const LinearProgressIndicator(),
                         Expanded(
                             child: _photoDropArea(SingleChildScrollView(
@@ -1484,12 +1436,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               const EdgeInsets.only(bottom: 10),
                                           child: Row(
                                             children: [
-                                              ReferenceIcon(
-                                                'layers',
-                                                size: 14,
-                                                color: scheme.primary,
-                                              ),
-                                              const SizedBox(width: 6),
                                               Expanded(
                                                 child: Text(
                                                   widget.roomLabel == null ||
@@ -1508,14 +1454,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                   ),
                                                 ),
                                               ),
-                                              if (!_editable &&
-                                                  !_roomPollFailed)
-                                                const Padding(
-                                                  padding:
-                                                      EdgeInsets.only(left: 8),
-                                                  child:
-                                                      OrgRolePill('Read-only'),
-                                                ),
                                             ],
                                           ),
                                         ),
@@ -1527,109 +1465,19 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                     CrossAxisAlignment.center,
                                                 spacing: 8,
                                                 children: [
-                                                  ActionChip(
-                                                      backgroundColor: scheme
-                                                          .surfaceContainerHighest,
-                                                      side: BorderSide.none,
-                                                      shape:
-                                                          RoundedRectangleBorder(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          8)),
-                                                      avatar: CircleAvatar(
+                                                  NotedChip(note.category,
+                                                      caret: _editable,
+                                                      leading: CircleAvatar(
                                                           radius: 5,
                                                           backgroundColor:
                                                               _noteColor(
                                                                   note.color)),
-                                                      label: Text(note.category,
-                                                          style: TextStyle(
-                                                              color: scheme
-                                                                  .onSurface)),
-                                                      onPressed: _editable
+                                                      onTap: _editable
                                                           ? _category
                                                           : null),
-                                                  // Always rendered (disabled
-                                                  // until the note has an id) so
-                                                  // it doesn't pop into the row
-                                                  // mid-typing once autosave
-                                                  // assigns one (E-05).
-                                                  if (!_isRoom)
-                                                    ActionChip(
-                                                        tooltip: note
-                                                                .noteId.isEmpty
-                                                            ? 'Save the note to choose a workspace'
-                                                            : null,
-                                                        label: Text(_workspaceLabel ??
-                                                            context
-                                                                .watch<
-                                                                    NoteViewModel>()
-                                                                .workspaceNameFor(
-                                                                    note
-                                                                        .noteId) ??
-                                                            'Default'),
-                                                        onPressed:
-                                                            note.noteId.isEmpty
-                                                                ? null
-                                                                : () async {
-                                                                    final workspace = await pickWorkspace(
-                                                                        context,
-                                                                        noteId:
-                                                                            note.noteId);
-                                                                    if (workspace ==
-                                                                        null) {
-                                                                      return;
-                                                                    }
-                                                                    try {
-                                                                      await WorkspaceRepository().assign(
-                                                                          note.noteId,
-                                                                          workspace);
-                                                                      final name =
-                                                                          await WorkspaceRepository()
-                                                                              .nameFor(workspace);
-                                                                      if (context
-                                                                          .mounted) {
-                                                                        setState(() =>
-                                                                            _workspaceLabel =
-                                                                                name ?? 'Default');
-                                                                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                                                            content:
-                                                                                Text('Workspace updated')));
-                                                                      }
-                                                                    } catch (_) {
-                                                                      if (context
-                                                                          .mounted) {
-                                                                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                                                            content:
-                                                                                Text('Could not update workspace.')));
-                                                                      }
-                                                                    }
-                                                                  }),
-                                                  Padding(
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                          horizontal: 2),
-                                                      child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            ReferenceIcon('cal',
-                                                                size: 14,
-                                                                color: scheme
-                                                                    .onSurfaceVariant),
-                                                            const SizedBox(
-                                                                width: 4),
-                                                            Text(
-                                                                DateFormat(
-                                                                        'MMM d, yyyy')
-                                                                    .format(note
-                                                                        .createdAt),
-                                                                style: textTheme
-                                                                    .labelSmall
-                                                                    ?.copyWith(
-                                                                        color: scheme
-                                                                            .onSurfaceVariant))
-                                                          ])),
+                                                  if (workspace != null)
+                                                    NotedChip(workspace,
+                                                        onTap: _moveWorkspace),
                                                   if (settings.wordCount)
                                                     ValueListenableBuilder<
                                                         TextEditingValue>(
@@ -1656,8 +1504,6 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                                         .onSurfaceVariant));
                                                       },
                                                     ),
-                                                  if (note.isLive)
-                                                    LiveMetadata(note: note),
                                                 ])),
                                       const SizedBox(height: 10),
                                       Semantics(
@@ -1806,9 +1652,9 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                                       ]..removeAt(removedAt);
                                                       _changeNote(note.copyWith(
                                                           attachments: items));
-                                                      notedUndoSnackBar(context,
+                                                      notedToast(context,
                                                           'Attachment removed',
-                                                          onUndo: () {
+                                                          undo: () {
                                                         final restored = [
                                                           ..._note!.attachments
                                                         ]..insert(
@@ -1849,8 +1695,10 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                                               }
                                               return Text(
                                                   people
+                                                      .where((p) =>
+                                                          p['typing'] == true)
                                                       .map((p) =>
-                                                          '${p['name']}${p['typing'] == true ? ' is typing…' : ' is here'}')
+                                                          '${p['name']} is typing…')
                                                       .join(' · '),
                                                   style: textTheme.bodySmall
                                                       ?.copyWith(
@@ -2022,22 +1870,22 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           context: context,
           builder: (_) => TextControllerScope(
               text: from,
-              builder: (dialogContext, edit) => AlertDialog(
+              builder: (context, edit) => AlertDialog(
                       title: const Text('Rename category'),
-                      content: TextField(
+                      content: NotedField(
                           controller: edit,
+                          label: 'Category name',
                           autofocus: true,
-                          maxLength: 60,
-                          decoration: const InputDecoration(
-                              labelText: 'Category name')),
+                          maxLength: 60),
                       actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(dialogContext),
-                            child: const Text('Cancel')),
-                        FilledButton(
+                        NotedButton('Cancel',
+                            kind: NotedButtonKind.quiet,
+                            expand: false,
+                            onPressed: () => Navigator.pop(context)),
+                        NotedButton('Save',
+                            expand: false,
                             onPressed: () =>
-                                Navigator.pop(dialogContext, edit.text.trim()),
-                            child: const Text('Save'))
+                                Navigator.pop(context, edit.text.trim())),
                       ])));
       if (next == null || next.isEmpty || !mounted) return;
       final wasSelected = selectedCategory == from;
@@ -2063,17 +1911,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         notedToast(context, 'Add another category first.');
         return;
       }
-      final target = await showModalBottomSheet<String>(
+      final target = await showDialog<String>(
           context: context,
-          showDragHandle: true,
-          builder: (sheetContext) => SafeArea(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                ListTile(title: Text('Merge “$from” into')),
+          builder: (context) =>
+              SimpleDialog(title: Text('Merge “$from” into'), children: [
                 for (final target in targets)
-                  ListTile(
-                      title: Text(target),
-                      onTap: () => Navigator.pop(sheetContext, target))
-              ])));
+                  SimpleDialogOption(
+                      onPressed: () => Navigator.pop(context, target),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(target))),
+              ]));
       if (target == null || !mounted) return;
       final wasSelected = selectedCategory == from;
       await vm.renameCategory(from, target);
@@ -2107,158 +1955,97 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       }
     }
 
-    await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
+    var managing = false;
+    await showNotedSheet<void>(context,
+        title: 'Category & color',
         builder: (_) => TextControllerScope(
-            builder: (_, controller) => StatefulBuilder(
-                builder: (ctx, setSheet) => SafeArea(
-                    child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                            AppSpacing.sheetGutter,
-                            0,
-                            AppSpacing.sheetGutter,
-                            MediaQuery.viewInsetsOf(ctx).bottom + 20),
-                        child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                Expanded(
-                                    child: Text('Category & color',
-                                        style: Theme.of(ctx)
-                                            .textTheme
-                                            .titleLarge)),
-                                TextButton(
-                                    onPressed: () => Navigator.pop(ctx),
-                                    child: const Text('Done'))
-                              ]),
-                              const SizedBox(height: 16),
-                              Wrap(spacing: 8, children: [
-                                for (final (key, label) in const [
-                                  ('blue', 'Blue note'),
-                                  ('pink', 'Pink note'),
-                                  ('mint', 'Mint note'),
-                                  ('yellow', 'Yellow note'),
-                                  ('peach', 'Peach note'),
-                                  ('lav', 'Lavender note'),
-                                ])
-                                  IconButton(
-                                      tooltip: label,
-                                      onPressed: () {
-                                        setSheet(() => selectedColor = key);
-                                        _changeNote(
-                                            _note!.copyWith(color: key));
-                                      },
-                                      icon: CircleAvatar(
-                                          radius: 16,
-                                          backgroundColor: _noteColor(key),
-                                          child: selectedColor == key
-                                              ? const ReferenceIcon('check',
-                                                  size: 16)
-                                              : null))
-                              ]),
-                              const SizedBox(height: 16),
-                              Wrap(spacing: 8, children: [
-                                for (final c in categories)
-                                  ChoiceChip(
-                                      label: Text(c),
-                                      selected: c == selectedCategory,
-                                      labelStyle: TextStyle(
-                                          color: c == selectedCategory
-                                              ? Theme.of(ctx)
-                                                  .colorScheme
-                                                  .onPrimary
-                                              : Theme.of(ctx)
-                                                  .colorScheme
-                                                  .onSurface,
-                                          fontWeight: FontWeight.w500),
-                                      selectedColor:
-                                          Theme.of(ctx).colorScheme.primary,
-                                      backgroundColor:
-                                          Theme.of(ctx).colorScheme.surface,
-                                      checkmarkColor:
-                                          Theme.of(ctx).colorScheme.onPrimary,
-                                      side: BorderSide(
-                                          color: c == selectedCategory
-                                              ? Theme.of(ctx)
-                                                  .colorScheme
-                                                  .primary
-                                              : Theme.of(ctx)
-                                                  .colorScheme
-                                                  .outline),
-                                      onSelected: (_) =>
-                                          pickCategory(setSheet, c))
-                              ]),
-                              if (error != null)
-                                Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Text(error!,
-                                        style: TextStyle(
-                                            color: Theme.of(ctx)
+            builder: (_, controller) =>
+                StatefulBuilder(builder: (context, setSheet) {
+                  void add() {
+                    if (controller.text.trim().isEmpty) return;
+                    pickCategory(setSheet, controller.text);
+                    controller.clear();
+                  }
+
+                  return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(spacing: 8, children: [
+                          for (final (key, label) in const [
+                            ('blue', 'Blue note'),
+                            ('pink', 'Pink note'),
+                            ('mint', 'Mint note'),
+                            ('yellow', 'Yellow note'),
+                            ('peach', 'Peach note'),
+                            ('lav', 'Lavender note'),
+                          ])
+                            IconButton(
+                                tooltip: label,
+                                isSelected: selectedColor == key,
+                                onPressed: () {
+                                  setSheet(() => selectedColor = key);
+                                  _changeNote(_note!.copyWith(color: key));
+                                },
+                                icon: CircleAvatar(
+                                    radius: 16,
+                                    backgroundColor: _noteColor(key),
+                                    child: selectedColor == key
+                                        ? ReferenceIcon('check',
+                                            size: 16,
+                                            color: Theme.of(context)
                                                 .colorScheme
-                                                .error))),
-                              const SizedBox(height: 12),
-                              Semantics(
-                                  label: 'Add a category',
-                                  textField: true,
-                                  child: TextField(
-                                      controller: controller,
-                                      autofocus: false,
-                                      decoration: InputDecoration(
-                                          hintText: 'Add a category',
-                                          suffixIcon: IconButton(
-                                              tooltip: 'Add category',
-                                              onPressed: () {
-                                                if (controller.text
-                                                    .trim()
-                                                    .isNotEmpty) {
-                                                  pickCategory(setSheet,
-                                                      controller.text);
-                                                  controller.clear();
-                                                }
-                                              },
-                                              icon:
-                                                  const ReferenceIcon('plus'))),
-                                      onSubmitted: (v) {
-                                        if (v.trim().isNotEmpty) {
-                                          pickCategory(setSheet, v);
-                                          controller.clear();
-                                        }
-                                      })),
-                              const SizedBox(height: 20),
-                              Text('Manage categories',
-                                  style: Theme.of(ctx).textTheme.labelLarge),
-                              for (final c in categories)
-                                ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(c),
-                                    trailing: PopupMenuButton<String>(
-                                        tooltip: 'Manage $c',
-                                        onSelected: (action) =>
-                                            switch (action) {
-                                              'rename' =>
-                                                renameCategory(c, setSheet),
-                                              'merge' =>
-                                                mergeCategory(c, setSheet),
-                                              'delete' =>
-                                                deleteCategory(c, setSheet),
-                                              _ => null
-                                            },
-                                        itemBuilder: (_) => const [
-                                              PopupMenuItem(
-                                                  value: 'rename',
-                                                  child: Text('Rename')),
-                                              PopupMenuItem(
-                                                  value: 'merge',
-                                                  child: Text('Merge into')),
-                                              PopupMenuItem(
-                                                  value: 'delete',
-                                                  child:
-                                                      Text('Delete category'))
-                                            ]))
-                            ]))))));
+                                                .onSurface)
+                                        : null))
+                        ]),
+                        const SizedBox(height: 16),
+                        if (managing)
+                          for (final c in categories)
+                            NotedRow(
+                                title: c,
+                                trailing: NotedMenuButton<String>(
+                                    tooltip: 'Manage $c',
+                                    options: const [
+                                      NotedOption('rename', 'Rename'),
+                                      NotedOption('merge', 'Merge into'),
+                                      NotedOption('delete', 'Delete category',
+                                          danger: true),
+                                    ],
+                                    onSelected: (action) => switch (action) {
+                                          'rename' =>
+                                            renameCategory(c, setSheet),
+                                          'merge' => mergeCategory(c, setSheet),
+                                          _ => deleteCategory(c, setSheet),
+                                        }))
+                        else ...[
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            for (final c in categories)
+                              NotedChip(c,
+                                  selected: c == selectedCategory,
+                                  onTap: () => pickCategory(setSheet, c))
+                          ]),
+                          const SizedBox(height: 16),
+                          NotedField(
+                              controller: controller,
+                              label: 'New category',
+                              error: error,
+                              onChanged: (_) => setSheet(() {}),
+                              onSubmitted: (_) => add()),
+                          if (controller.text.trim().isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            NotedButton('Add category', onPressed: add),
+                          ],
+                        ],
+                        const SizedBox(height: 4),
+                        TextButton(
+                            onPressed: () =>
+                                setSheet(() => managing = !managing),
+                            style:
+                                TextButton.styleFrom(padding: EdgeInsets.zero),
+                            child: Text(
+                                managing ? 'Done editing' : 'Edit categories')),
+                      ]);
+                })));
   }
 
   Future<void> _date() async {
@@ -2272,29 +2059,25 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     }
   }
 
-  Future<void> _members() => notedSheet<void>(context,
-      label: 'Collaborators',
-      builder: (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Collaborators',
-                    style: Theme.of(context).textTheme.titleLarge),
-                for (final id in {_note!.userId, ..._note!.liveMemberIds})
-                  FutureBuilder(
-                      future: ProfileRepository().load(id),
-                      builder: (context, snapshot) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(snapshot.data?.name ?? 'Collaborator'),
-                          subtitle: Text(id == _note!.userId
-                              ? 'Owner'
-                              : _note!.liveRoles[id] == 'edit'
-                                  ? 'Can edit'
-                                  : 'Can view'))),
-              ])));
+  Future<void> _members() => showNotedSheet<void>(context,
+      title: 'Collaborators',
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+      builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final id in {_note!.userId, ..._note!.liveMemberIds})
+              FutureBuilder(
+                  future: ProfileRepository().load(id),
+                  builder: (context, snapshot) => NotedRow(
+                      leading: NotedAvatar(
+                          name: snapshot.data?.name ?? '',
+                          uid: id,
+                          photoUrl: snapshot.data?.avatarUrl),
+                      title: snapshot.data?.name ?? 'Collaborator',
+                      subtitle: id == _note!.userId
+                          ? 'Owner'
+                          : _note!.liveRoles[id] == 'edit'
+                              ? 'Can edit'
+                              : 'Can view')),
+          ]));
 
   Future<void> _share() async {
     final snapshot = _note!.copyWith(title: _title.text, content: _body.text);
@@ -2310,15 +2093,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       notedToast(context, 'Finish saving this note before sharing.');
       return;
     }
-    final result = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => NoteShareSheet(note: _note!));
-    if (mounted && result != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(result)));
-    }
+    final result = await showNoteShare(context, _note!);
+    if (mounted && result != null) notedToast(context, result);
   }
 
   Future<void> _ai() async {
@@ -2406,8 +2182,8 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         return;
       }
       String? beforeAiEdit;
-      await notedSheet<void>(context,
-          label: 'Noted AI',
+      await showNotedSheet<void>(context,
+          title: 'Noted AI',
           tall: true,
           builder: (_) => AiPage(
                 compact: true,
@@ -2469,27 +2245,17 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final document = _rich.document;
     final canMoveUp = NoteImageDocument.lineAbove(document, index) != null;
     final canMoveDown = NoteImageDocument.lineBelow(document, index) != null;
-    final error = Theme.of(context).colorScheme.error;
-    final action = await notedSheet<String>(context, label: 'Image',
-        builder: (sheetContext) {
-      Widget row(String value, String icon, String title,
-              {bool enabled = true, Color? color}) =>
-          ListTile(
-              enabled: enabled,
-              textColor: color,
-              leading: ReferenceIcon(icon, color: color),
-              title: Text(title),
-              onTap: () => Navigator.pop(sheetContext, value));
-      return SafeArea(
-          child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-        row('view', 'eye', 'View image'),
-        if (canMoveUp) row('up', 'arrow-up', 'Move up'),
-        if (canMoveDown) row('down', 'arrow-down', 'Move down'),
-        row('replace', 'image', 'Replace image', enabled: !_photoUploading),
-        row('remove', 'trash', 'Remove image', color: error),
-      ])));
-    });
+    final picked =
+        await showNotedOptions<String>(context, title: 'Image', options: [
+      const NotedOption('view', 'View image', icon: 'eye'),
+      if (canMoveUp) const NotedOption('up', 'Move up', icon: 'arrow-up'),
+      if (canMoveDown)
+        const NotedOption('down', 'Move down', icon: 'arrow-down'),
+      NotedOption('replace', 'Replace image',
+          icon: 'image', enabled: !_photoUploading),
+      const NotedOption('remove', 'Remove image', icon: 'trash', danger: true),
+    ]);
+    final action = picked?.value;
     if (action == null || !mounted) return;
     if (action == 'view') return _viewImage(reference);
     if (!_editable) return;
@@ -2520,7 +2286,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       final place =
           DocumentInsertionAnchor(document: _rich.document, offset: at);
       // The file stays in storage: Undo and older versions still point to it.
-      notedUndoSnackBar(context, 'Image removed', onUndo: () {
+      notedToast(context, 'Image removed', undo: () {
         if (!mounted || !_editable) return;
         place.update(_rich.document);
         // The toolbar's Undo may have restored it already.
@@ -2540,21 +2306,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
   Future<void> _failedPhotoAction() async {
     final photo = _photo.value;
     if (photo == null || !photo.failed) return;
-    final retry = await notedSheet<bool>(context,
-        label: 'Image not uploaded',
-        builder: (sheetContext) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  leading: const ReferenceIcon('refresh'),
-                  title: const Text('Retry'),
-                  onTap: () => Navigator.pop(sheetContext, true)),
-              ListTile(
-                  textColor: Theme.of(sheetContext).colorScheme.error,
-                  leading: ReferenceIcon('trash',
-                      color: Theme.of(sheetContext).colorScheme.error),
-                  title: const Text('Remove image'),
-                  onTap: () => Navigator.pop(sheetContext, false)),
-            ])));
+    final retry = (await showNotedOptions<bool>(context,
+            title: 'Image not uploaded',
+            options: const [
+          NotedOption(true, 'Retry', icon: 'refresh'),
+          NotedOption(false, 'Remove image', icon: 'trash', danger: true),
+        ]))
+        ?.value;
     if (retry == null || !mounted || !identical(_photo.value, photo)) return;
     retry ? await _retryPhoto() : _dropPhoto();
   }
@@ -2713,7 +2471,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final placed = DocumentImageAnchor(
         document: _rich.document, reference: reference, index: old.index);
     setState(() {});
-    notedUndoSnackBar(context, 'Image replaced', onUndo: () {
+    notedToast(context, 'Image replaced', undo: () {
       if (!mounted || !_editable) return;
       placed.update(_rich.document);
       if (!placed.isValid) return;
@@ -2760,22 +2518,12 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     int? duration;
     try {
       if (type == 'doodle') {
-        bytes = await showModalBottomSheet<Uint8List>(
-            context: context,
-            // A drag would close the sheet without asking, and drawing is
-            // itself a drag.
-            enableDrag: false,
-            isScrollControlled: true,
-            builder: (_) => const DoodleSheet());
+        bytes = await showDoodle(context);
         if (bytes == null) return;
         name = 'doodle.png';
         mime = 'image/png';
       } else {
-        final audio = await showModalBottomSheet<RecordedAudio>(
-            context: context,
-            enableDrag: false,
-            isDismissible: false,
-            builder: (_) => const AudioRecordingSheet());
+        final audio = await showAudioRecorder(context);
         if (audio == null) return;
         bytes = audio.bytes;
         duration = audio.seconds;
@@ -2918,7 +2666,23 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     });
   }
 
+  Future<void> _moveWorkspace() async {
+    final id = _note!.noteId;
+    final workspace = await pickWorkspace(context, noteId: id);
+    if (workspace == null) return;
+    try {
+      await WorkspaceRepository().assign(id, workspace);
+      final name = await WorkspaceRepository().nameFor(workspace);
+      if (!mounted) return;
+      setState(() => _workspaceLabel = name ?? 'Default');
+      notedToast(context, 'Moved to ${name ?? 'Default'}');
+    } catch (_) {
+      if (mounted) notedToast(context, 'Could not update workspace.');
+    }
+  }
+
   Future<void> _menu(String action) async {
+    if (action == 'workspace') return _moveWorkspace();
     if (action == 'focus') {
       setState(() => _focusMode = !_focusMode);
       return;
@@ -2945,8 +2709,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
       try {
         await _duplicateDraft('copy');
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Note duplicated')));
+          notedToast(context, 'Note duplicated');
         }
       } catch (e) {
         if (mounted) setState(() => _error = 'Could not duplicate.');
@@ -2978,7 +2741,7 @@ class _AddEditNotePageState extends State<AddEditNotePage>
         _debounce?.cancel();
         final id = _note!.noteId;
         final title = _title.text.trim().isEmpty ? 'Untitled' : _title.text;
-        final messenger = ScaffoldMessenger.of(context);
+        final page = Navigator.of(context).context;
         final repository = _editorStore;
         if (id.isNotEmpty) await repository.deleteNote(id);
         if (mounted) {
@@ -2989,16 +2752,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
           if (_isRoom) unawaited(_clearRoomDraft(noteId: id));
           Navigator.pop(context);
           if (id.isNotEmpty) {
-            notedUndoSnackBar(
+            notedToast(
                 context, _isRoom ? 'Archived “$title”' : 'Moved to trash',
-                onUndo: () async {
+                undo: () async {
               try {
                 await repository.restoreNote(id);
               } catch (error) {
-                if (messenger.mounted) {
-                  messenger.showSnackBar(
-                      const SnackBar(content: Text('Could not restore.')));
-                }
+                if (page.mounted) notedToast(page, 'Could not restore.');
               }
             });
           }
@@ -3018,22 +2778,13 @@ class _AddEditNotePageState extends State<AddEditNotePage>
     final remote = _conflict!;
     final base = _baseNote;
     final mine = _note!.copyWith(title: _title.text, content: _body.text);
-    final choice = await notedSheet<String>(context,
-        label: 'Review changes',
+    final choice = await showNotedSheet<String>(context,
+        title: 'Review changes',
         tall: true,
-        builder: (ctx) => Column(children: [
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.sheetGutter, 0, AppSpacing.gutter, 8),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text('Review changes',
-                            style: Theme.of(ctx).textTheme.titleLarge)),
-                    IconButton(
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const ReferenceIcon('x'))
-                  ])),
+        builder: (ctx) => Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 12),
+            child: Column(children: [
               Expanded(
                   child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3044,38 +2795,26 @@ class _AddEditNotePageState extends State<AddEditNotePage>
                     const VerticalDivider(width: 16),
                     Expanded(child: _conflictColumn(ctx, 'Your version', mine)),
                   ])),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.sheetGutter, 8, AppSpacing.sheetGutter, 8),
-                  child: Text(
-                      'Keep mine replaces the shared version. Merge keeps changes that do not touch the same fields.',
-                      style: Theme.of(ctx).textTheme.bodySmall)),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 20),
-                  child: Wrap(spacing: 8, runSpacing: 8, children: [
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, 'mine'),
-                        child: const Text('Keep mine')),
-                    OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, 'merge'),
-                        child: const Text('Merge changes')),
-                    OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, 'latest'),
-                        child: const Text('Use latest')),
-                    if (!_isRoom)
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, 'copy'),
-                          child: const Text('Save mine as copy')),
-                    if (_isRoom)
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, 'clipboard'),
-                          child: const Text('Copy my draft')),
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Keep reviewing'))
-                  ]))
-            ]));
+              const SizedBox(height: 8),
+              Text(
+                  'Keep mine replaces the shared version. Merge keeps changes that do not touch the same fields.',
+                  style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (value, label, kind) in [
+                  ('mine', 'Keep mine', NotedButtonKind.primary),
+                  ('merge', 'Merge changes', NotedButtonKind.secondary),
+                  ('latest', 'Use latest', NotedButtonKind.secondary),
+                  _isRoom
+                      ? ('clipboard', 'Copy my draft', NotedButtonKind.quiet)
+                      : ('copy', 'Save mine as copy', NotedButtonKind.quiet),
+                ])
+                  NotedButton(label,
+                      kind: kind,
+                      expand: false,
+                      onPressed: () => Navigator.pop(ctx, value)),
+              ]),
+            ])));
     if (choice == null || !mounted) return;
     try {
       switch (choice) {

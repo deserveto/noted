@@ -293,7 +293,7 @@ void main() {
       expect(find.byTooltip('New room note'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.byTooltip('New room note'), findsOneWidget);
-      expect(find.byTooltip('Room note actions'), findsOneWidget);
+      expect(find.text('Archived notes'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -302,7 +302,7 @@ void main() {
       await _show(tester, const RoomNotesPage(roomId: _room));
       await tester.pumpAndSettle();
       expect(find.byTooltip('New room note'), findsNothing);
-      expect(find.byTooltip('Room note actions'), findsNothing);
+      expect(find.text('Archived notes'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -370,7 +370,7 @@ void main() {
           tester, const RoomTasksPage(roomId: _room, organizationId: _org));
       await tester.pumpAndSettle();
       expect(find.text('Without steps'), findsOneWidget);
-      expect(find.text('Checklist 2/3'), findsOneWidget);
+      expect(find.textContaining('Checklist 2/3'), findsOneWidget);
       expect(find.textContaining('Checklist '), findsOneWidget);
       expect(requests, 1);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -515,13 +515,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Task progress'), findsOneWidget);
       expect(find.text('25% complete'), findsOneWidget);
-      expect(find.text('1 of 4 active tasks completed'), findsOneWidget);
-      expect(find.text('Counts tasks in the 5 rooms you can access.'),
-          findsOneWidget);
+      expect(find.text('1 of 4 done'), findsOneWidget);
       expect(find.text('Support'), findsNothing);
       await tester.tap(find.text('Show progress by room'));
       await tester.pumpAndSettle();
-      expect(find.text('0/1 completed · 1 overdue'), findsOneWidget);
+      expect(find.text('0 of 1 done · 1 overdue'), findsOneWidget);
       expect(find.text('Sales'), findsOneWidget);
       expect(find.text('Rooms'), findsOneWidget);
 

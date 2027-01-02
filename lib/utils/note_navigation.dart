@@ -6,6 +6,7 @@ import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../views/add_edit_note_page.dart';
+import '../widgets/noted_ui.dart';
 import '../views/shared_note_preview_page.dart';
 import 'app_colors.dart';
 
@@ -27,7 +28,6 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) async {
   final s = context.read<SettingsViewModel>().settings;
   final vm = context.read<NoteViewModel>();
   final navigator = Navigator.of(context);
-  final messenger = ScaffoldMessenger.of(context);
   final now = DateTime.now();
   final created = date == null ||
           (date.year == now.year &&
@@ -62,16 +62,13 @@ Future<String?> createNote(BuildContext context, {DateTime? date}) async {
   }
   if (saved != null && !vm.matchesActiveFilters(saved)) {
     final note = saved;
-    messenger.showSnackBar(SnackBar(
-      content: const Text('The new note is hidden by the current filters.'),
-      action: SnackBarAction(
-          label: 'Show new note',
-          onPressed: () {
-            vm.clearFilters();
-            navigator.push(MaterialPageRoute<void>(
-                builder: (_) => AddEditNotePage(note: note)));
-          }),
-    ));
+    if (!navigator.mounted) return id;
+    notedToast(navigator.context, 'The new note is hidden by your filters.',
+        actionLabel: 'Show note', onAction: () {
+      vm.clearFilters();
+      navigator.push(
+          MaterialPageRoute<void>(builder: (_) => AddEditNotePage(note: note)));
+    });
   }
   return id;
 }

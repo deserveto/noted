@@ -306,8 +306,8 @@ void main() {
           home: Builder(
               builder: (context) => Scaffold(
                     body: TextButton(
-                      onPressed: () => notedSheet<void>(context,
-                          label: 'AI',
+                      onPressed: () => showNotedSheet<void>(context,
+                          title: 'AI',
                           tall: true,
                           builder: (_) => AiPage(
                               compact: true,
@@ -400,7 +400,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('A response from the provider.'), findsOneWidget);
     expect(find.text('Project ideas'), findsWidgets);
-    expect(find.text('Based on 1 note'), findsOneWidget);
+    expect(find.text('Sources'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('Stop aborts the request and discards a late response',
@@ -503,7 +503,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Chat history'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Rename chat'));
+    await tester.tap(find.byTooltip('Manage chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename chat'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.widgetWithText(TextField, 'Saved chat'), 'Release plan');
@@ -558,7 +560,7 @@ void main() {
 
     expect(repo.stops, 1);
     expect(find.text('Summarize this note'), findsNothing);
-    expect(find.text('What do you need from your notes?'), findsOneWidget);
+    expect(find.textContaining('Uses only the notes you choose.'), findsOneWidget);
 
     repo.answer.complete({
       'blocks': [

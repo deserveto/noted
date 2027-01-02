@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/app_release.dart';
 import '../viewmodels/update_viewmodel.dart';
+import 'noted_ui.dart';
 
 class ReleaseNotes extends StatelessWidget {
   const ReleaseNotes({super.key, required this.release});
@@ -10,7 +11,7 @@ class ReleaseNotes extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${release.version} · build ${release.build} · Beta',
+          Text('${release.version} · build ${release.build}',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Text('${release.sizeLabel} download',
@@ -25,8 +26,8 @@ class ReleaseNotes extends StatelessWidget {
       );
 }
 
-class UpdateDialog extends StatelessWidget {
-  const UpdateDialog(
+class UpdateSheet extends StatelessWidget {
+  const UpdateSheet(
       {super.key,
       required this.vm,
       required this.release,
@@ -36,68 +37,47 @@ class UpdateDialog extends StatelessWidget {
   final bool whatsNew;
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: vm,
-        builder: (context, _) => AlertDialog(
-          title: Text(whatsNew ? 'What’s new' : 'A new beta is ready'),
-          content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ReleaseNotes(release: release),
-                      if (!whatsNew) ...[
-                        const Text(
-                            'The APK opens in your browser. After downloading, open it and finish installation in Android. Your notes stay in Noted.'),
-                        if (vm.downloadError != null)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Semantics(
-                                  liveRegion: true,
-                                  child: Text(vm.downloadError!,
-                                      style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .error)))),
-                      ],
-                    ]),
-              )),
-          actions: [
-            TextButton(
-                onPressed: vm.downloading ? null : () => Navigator.pop(context),
-                child: Text(whatsNew ? 'Done' : 'Later')),
-            if (!whatsNew)
-              TextButton(
-                  onPressed: vm.downloading
-                      ? null
-                      : () async {
-                          await vm.skipBuild();
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                  child: const Text('Skip this build')),
-            if (!whatsNew)
-              FilledButton(
-                  onPressed: vm.downloading
-                      ? null
-                      : () async {
-                          if (await vm.download(release) && context.mounted) {
-                            Navigator.pop(context);
-                          }
-                        },
-                  child: Text(vm.downloading ? 'Opening…' : 'Update now')),
-          ],
-        ),
-      );
+      animation: vm,
+      builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ReleaseNotes(release: release),
+                if (!whatsNew) ...[
+                  Text(
+                      'Downloads in your browser. Open the file to install. Your notes stay.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  if (vm.downloadError != null) ...[
+                    const SizedBox(height: 12),
+                    NotedStatus.error(vm.downloadError!),
+                  ],
+                  const SizedBox(height: 20),
+                  NotedButton('Update now', busy: vm.downloading,
+                      onPressed: () async {
+                    if (await vm.download(release) && context.mounted) {
+                      Navigator.pop(context);
+                    }
+                  }),
+                  const SizedBox(height: 8),
+                  NotedButton('Skip this build',
+                      kind: NotedButtonKind.quiet,
+                      onPressed: vm.downloading
+                          ? null
+                          : () async {
+                              await vm.skipBuild();
+                              if (context.mounted) Navigator.pop(context);
+                            }),
+                ],
+              ]));
 }
 
 Future<void> showUpdateDialog(
     BuildContext context, UpdateViewModel vm, AppRelease release,
     {bool whatsNew = false}) async {
-  await showDialog<void>(
-      context: context,
+  await showNotedSheet<void>(context,
+      title: whatsNew ? 'What’s new' : 'A new beta is ready',
       builder: (_) =>
-          UpdateDialog(vm: vm, release: release, whatsNew: whatsNew));
+          UpdateSheet(vm: vm, release: release, whatsNew: whatsNew));
   if (whatsNew) {
     await vm.markWhatsNewShown();
   } else {

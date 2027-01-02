@@ -11,7 +11,6 @@ import '../viewmodels/ai_conversation_viewmodel.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/note_viewmodel.dart';
 import '../viewmodels/settings_viewmodel.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/text_controller_scope.dart';
 import '../widgets/reference_icon.dart';
@@ -256,8 +255,7 @@ class _AiPageState extends State<AiPage> {
           child: Center(
               child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.gutter),
-                  child: EmptyState(
-                      title: 'Noted AI is off',
+                  child: NotedStatus.empty('Noted AI is off',
                       message:
                           'Turn it on to ask questions across the notes you choose. Nothing is sent until you ask.',
                       actionLabel: 'Enable Noted AI',
@@ -320,8 +318,8 @@ class _AiPageState extends State<AiPage> {
                                               children: [
                                                   Text(
                                                       'Stopped. Nothing was written.',
-                                                      style: theme.textTheme
-                                                          .bodySmall),
+                                                      style: theme
+                                                          .textTheme.bodySmall),
                                                   Row(children: [
                                                     TextButton.icon(
                                                         onPressed: _conversation
@@ -329,17 +327,19 @@ class _AiPageState extends State<AiPage> {
                                                             ? _conversation
                                                                 .retryLast
                                                             : null,
-                                                        icon: const ReferenceIcon(
-                                                            'refresh',
-                                                            size: 16),
+                                                        icon:
+                                                            const ReferenceIcon(
+                                                                'refresh',
+                                                                size: 16),
                                                         label: const Text(
                                                             'Retry')),
                                                     TextButton.icon(
                                                         onPressed:
                                                             _editLastPrompt,
-                                                        icon: const ReferenceIcon(
-                                                            'edit',
-                                                            size: 16),
+                                                        icon:
+                                                            const ReferenceIcon(
+                                                                'edit',
+                                                                size: 16),
                                                         label:
                                                             const Text('Edit'))
                                                   ])
@@ -350,7 +350,7 @@ class _AiPageState extends State<AiPage> {
                               padding: const EdgeInsets.only(top: 16),
                               child: Semantics(
                                   liveRegion: true,
-                                  child: SurfacePanel(
+                                  child: NotedSection(
                                       child: Row(children: [
                                     const SizedBox(
                                         width: 16,
@@ -361,29 +361,16 @@ class _AiPageState extends State<AiPage> {
                                                 'Waiting for Noted AI')),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                        child: Text(
-                                            'Reading your notes and drafting an answer…',
+                                        child: Text('Reading your notes…',
                                             style: theme.textTheme.bodyMedium))
                                   ])))),
                         if (_conversation.error != null)
                           Padding(
                               padding: const EdgeInsets.only(top: 16),
-                              child: InlineError(_conversation.error!,
+                              child: NotedStatus.error(_conversation.error!,
                                   onRetry: _conversation.canRetry
                                       ? _conversation.retryLast
                                       : null)),
-                        if (!_conversation.isBusy &&
-                            _conversation.hasAssistantAnswer)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: Wrap(spacing: 8, runSpacing: 8, children: [
-                                for (final p in [
-                                  'Extract action items',
-                                  'Find related notes'
-                                ])
-                                  ActionChip(
-                                      label: Text(p), onPressed: () => _send(p))
-                              ])),
                       ])),
                   _composer(context, scopeLabel, scopeCount),
                 ]))));
@@ -397,53 +384,44 @@ class _AiPageState extends State<AiPage> {
 
   Widget _header(BuildContext context, List<NoteModel> notes) {
     final theme = Theme.of(context);
-    final canPop =
-        !widget.embedded && !widget.compact && Navigator.of(context).canPop();
+    final canPop = !widget.embedded && Navigator.of(context).canPop();
+    final actions = [
+      IconButton(
+          tooltip: 'Chat history',
+          onPressed: _conversation.isBusy ? null : _history,
+          icon: const ReferenceIcon('history')),
+      IconButton(
+          tooltip: 'New chat',
+          onPressed: _conversation.isBusy ? null : _newChat,
+          icon: const ReferenceIcon('plus')),
+    ];
+    // In the editor's sheet the title and close button are the sheet's.
+    if (widget.compact) {
+      return _conversation.messages.isEmpty
+          ? const SizedBox.shrink()
+          : Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                  onPressed: _conversation.isBusy ? null : _newChat,
+                  child: const Text('New chat')));
+    }
     return Padding(
-        padding: EdgeInsets.fromLTRB(
-            canPop
-                ? 8
-                : widget.compact
-                    ? AppSpacing.sheetGutter
-                    : AppSpacing.gutter,
-            widget.compact ? 0 : 12,
-            12,
-            8),
-        child: Row(children: [
-          if (canPop)
-            IconButton(
-                tooltip: 'Back',
-                onPressed: () => Navigator.pop(context),
-                icon: const ReferenceIcon('back')),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Semantics(
-                    header: true,
-                    child: Text('Noted AI',
-                        style: widget.compact
-                            ? theme.textTheme.titleMedium
-                            : theme.textTheme.titleLarge)),
-                if (widget.compact)
-                  Text(_conversation.scopeLabel(notes, compact: true),
-                      style: theme.textTheme.bodySmall)
-              ])),
-          if (!widget.compact)
-            IconButton(
-                tooltip: 'Chat history',
-                onPressed: _conversation.isBusy ? null : _history,
-                icon: const ReferenceIcon('history')),
-          IconButton(
-              tooltip: 'New chat',
-              onPressed: _conversation.isBusy ? null : _newChat,
-              icon: const ReferenceIcon('plus')),
-          if (widget.compact)
-            IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(context),
-                icon: const ReferenceIcon('x'))
-        ]));
+        padding: EdgeInsets.fromLTRB(canPop ? 8 : AppSpacing.gutter,
+            widget.embedded ? 24 : 8, AppSpacing.gutter, 8),
+        child: canPop
+            ? Row(children: [
+                IconButton(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const ReferenceIcon('back')),
+                Expanded(
+                    child: Semantics(
+                        header: true,
+                        child: Text('Noted AI',
+                            style: theme.textTheme.titleLarge))),
+                ...actions,
+              ])
+            : NotedHeading('Noted AI', actions: actions));
   }
 
   Widget _question(BuildContext context, Map<String, dynamic> m) {
@@ -475,7 +453,7 @@ class _AiPageState extends State<AiPage> {
     return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(children: [
-          SurfacePanel(
+          NotedSection(
               padding: const EdgeInsets.all(6),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -502,86 +480,71 @@ class _AiPageState extends State<AiPage> {
                                 const EdgeInsets.fromLTRB(10, 10, 10, 8))),
                     Row(children: [
                       Flexible(
-                        child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Align(
-                                    alignment:
-                                        AlignmentDirectional.centerStart,
-                                    child: Tooltip(
-                                        message:
-                                            'Choose which notes Noted AI reads',
-                                        child: TextButton(
-                                            onPressed:
-                                                _conversation.isBusy
-                                                    ? null
-                                                    : _pickScope,
-                                            style: TextButton.styleFrom(
-                                                backgroundColor: theme
-                                                    .colorScheme
-                                                    .surfaceContainerHighest,
-                                                foregroundColor: theme
-                                                    .colorScheme.onSurface,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 10)),
-                                            child: Row(
-                                                mainAxisSize:
-                                                    MainAxisSize.min,
-                                                children: [
-                                                  const ReferenceIcon('doc',
-                                                      size: 14),
-                                                  const SizedBox(width: 6),
-                                                  Flexible(
-                                                      child: Text(
-                                                          scopeCount == null
-                                                              ? scopeLabel
-                                                              : '$scopeLabel · $scopeCount',
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: theme
-                                                              .textTheme
-                                                              .labelSmall
-                                                              ?.copyWith(
-                                                                  color: theme
-                                                                      .colorScheme
-                                                                      .onSurface))),
-                                                  const SizedBox(width: 2),
-                                                  const ReferenceIcon(
-                                                      'chevronDown',
-                                                      size: 14),
-                                                ])))),
-                              ),
-                              if (!_conversation.historyEnabled) ...[
-                                const SizedBox(width: 6),
-                                Semantics(
-                                    liveRegion: true,
-                                    label:
-                                        'Chat history is off. New messages are not saved.',
-                                    excludeSemantics: true,
-                                    child: Tooltip(
-                                        message:
-                                            'Chat history is off. New messages are not saved.',
-                                        child: Container(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(
+                            child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Tooltip(
+                                    message:
+                                        'Choose which notes Noted AI reads',
+                                    child: TextButton(
+                                        onPressed: _conversation.isBusy
+                                            ? null
+                                            : _pickScope,
+                                        style: TextButton.styleFrom(
+                                            backgroundColor: theme.colorScheme
+                                                .surfaceContainerHighest,
+                                            foregroundColor:
+                                                theme.colorScheme.onSurface,
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 5),
-                                            decoration: BoxDecoration(
-                                                color: theme.colorScheme
-                                                    .surfaceContainerHighest,
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                        AppRadii.pill)),
-                                            child: Text('Not saving',
-                                                style: theme
-                                                    .textTheme.labelSmall
-                                                    ?.copyWith(
-                                                        color: theme
-                                                            .colorScheme
-                                                            .onSurfaceVariant))))),
-                              ],
-                            ]),
+                                                horizontal: 10)),
+                                        child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                  child: Text(
+                                                      scopeCount == null
+                                                          ? scopeLabel
+                                                          : '$scopeLabel · $scopeCount',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: theme
+                                                          .textTheme.labelSmall
+                                                          ?.copyWith(
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .onSurface))),
+                                              const SizedBox(width: 2),
+                                              const ReferenceIcon('chevronDown',
+                                                  size: 14),
+                                            ])))),
+                          ),
+                          if (!_conversation.historyEnabled) ...[
+                            const SizedBox(width: 6),
+                            Semantics(
+                                liveRegion: true,
+                                label:
+                                    'Chat history is off. New messages are not saved.',
+                                excludeSemantics: true,
+                                child: Tooltip(
+                                    message:
+                                        'Chat history is off. New messages are not saved.',
+                                    child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 5),
+                                        decoration: BoxDecoration(
+                                            color: theme.colorScheme
+                                                .surfaceContainerHighest,
+                                            borderRadius: BorderRadius.circular(
+                                                AppRadii.pill)),
+                                        child: Text('Not saving',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant))))),
+                          ],
+                        ]),
                       ),
                       const SizedBox(width: 8),
                       SizedBox.square(
@@ -596,8 +559,9 @@ class _AiPageState extends State<AiPage> {
                                       ? null
                                       : () => _send(_text.text),
                               style: IconButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: theme.colorScheme.onPrimary),
+                                  backgroundColor: theme.colorScheme.onSurface,
+                                  foregroundColor:
+                                      theme.scaffoldBackgroundColor),
                               icon: ReferenceIcon(
                                   _conversation.isBusy ? 'stop' : 'arrow',
                                   size: 16))),
@@ -615,49 +579,37 @@ class _AiPageState extends State<AiPage> {
 
   Widget _welcome(BuildContext context) {
     final theme = Theme.of(context);
-    if (widget.compact) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (widget.selection?.isNotEmpty == true) ...[
-          Text('Edit selection', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final action in AiPromptCatalog.selectionActions)
-              ActionChip(
-                  label: Text(action),
-                  onPressed: () => _send(
-                      AiPromptCatalog.selectionPrompt(action),
-                      inline: true)),
-          ]),
-          const SizedBox(height: 16),
-        ],
-        Text('For this note', style: theme.textTheme.titleSmall),
-        for (final (label, prompt) in _noteActions)
-          NotedListTile(title: label, onTap: () => _send(prompt)),
-      ]);
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SizedBox(height: 8),
-      Text('What do you need from your notes?',
-          style: theme.textTheme.headlineSmall),
-      const SizedBox(height: 6),
-      Text(
-          'Answers use only the notes you choose and cite them. Nothing changes until you save it.',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-      const SizedBox(height: 20),
-      SurfacePanel(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(children: [
-            for (final (i, a) in _actions.indexed) ...[
-              if (i > 0) const Divider(indent: 56),
-              NotedListTile(
-                  leading: ReferenceIcon(a.$4,
-                      size: 20, color: theme.colorScheme.onSurfaceVariant),
-                  title: a.$1,
-                  subtitle: a.$2,
-                  onTap: () => _send(a.$3)),
-            ],
-          ])),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!widget.compact)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+                'Uses only the notes you choose. Nothing is saved until you save it.',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)))
+      else if (widget.selection?.isNotEmpty == true) ...[
+        const NotedLabel('Edit selection'),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final action in AiPromptCatalog.selectionActions)
+            NotedChip(action,
+                onTap: () => _send(AiPromptCatalog.selectionPrompt(action),
+                    inline: true)),
+        ]),
+        const SizedBox(height: 16),
+      ],
+      NotedSection(children: [
+        if (widget.compact)
+          for (final (label, prompt) in _noteActions)
+            NotedRow(title: label, chevron: false, onTap: () => _send(prompt))
+        else
+          for (final (label, prompt, icon) in _actions)
+            NotedRow(
+                leading: ReferenceIcon(icon, size: 20),
+                title: label,
+                chevron: false,
+                onTap: () => _send(prompt)),
+      ]),
     ]);
   }
 
@@ -671,9 +623,9 @@ class _AiPageState extends State<AiPage> {
     final hasCards =
         blocks.whereType<Map>().any((block) => block['t'] == 'cards');
     final showSources = context.watch<SettingsViewModel>().settings.aiSources;
-    return SurfacePanel(
+    return NotedSection(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Draft answer · not saved', style: theme.textTheme.bodySmall),
+      Text('Not saved', style: theme.textTheme.bodySmall),
       const SizedBox(height: 10),
       if (m['inline'] == true && widget.selection != null) ...[
         Text('Before', style: theme.textTheme.labelLarge),
@@ -719,8 +671,7 @@ class _AiPageState extends State<AiPage> {
         const Divider(),
         const SizedBox(height: 12),
         if (visibleSources.isNotEmpty)
-          Text('Based on ${pluralize(visibleSources.length, 'note')}',
-              style: theme.textTheme.bodySmall),
+          Text('Sources', style: theme.textTheme.bodySmall),
         if (visibleSources.length < sources.length) ...[
           const SizedBox(height: 4),
           Text('Some cited notes are no longer available.',
@@ -739,23 +690,10 @@ class _AiPageState extends State<AiPage> {
       ],
       if (widget.onInsert != null && m['inline'] != true && !hasCards) ...[
         const SizedBox(height: 12),
-        SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-                onPressed: () async {
-                  final ok = await notedConfirm(context,
-                      title: 'Insert into note?',
-                      message: 'This answer is added to the end of your note.',
-                      confirmLabel: 'Insert');
-                  if (ok) {
-                    widget.onInsert!(blocksMarkdown(blocks));
-                    if (context.mounted) {
-                      notedToast(context, 'Added to your note',
-                          undo: widget.onUndoEdit);
-                    }
-                  }
-                },
-                child: const Text('Insert into note')))
+        NotedButton('Insert into note', onPressed: () {
+          widget.onInsert!(blocksMarkdown(blocks));
+          notedToast(context, 'Added to your note', undo: widget.onUndoEdit);
+        })
       ],
       const SizedBox(height: 8),
       Wrap(
@@ -815,285 +753,189 @@ class _AiPageState extends State<AiPage> {
     final notes = context.read<NoteViewModel>().notes;
     final selected = Set<String>.from(
         (_conversation.scope['ids'] as List? ?? []).whereType<String>());
-    bool specific = false;
-    final result = await notedSheet<Map<String, dynamic>>(context,
-        label: 'Choose context',
-        tall: true,
-        builder: (context) => StatefulBuilder(
-            builder: (context, setSheet) => Padding(
-                padding: AppSpacing.sheet,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Expanded(
-                            child: Text(
-                                specific
-                                    ? 'Choose notes'
-                                    : 'What should Noted AI read?',
-                                style: Theme.of(context).textTheme.titleLarge)),
-                        IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.pop(context),
-                            icon: const ReferenceIcon('x'))
-                      ]),
-                      Semantics(
-                          liveRegion: true,
-                          child: Text(
-                              specific && selected.length >= 5
-                                  ? 'You can choose up to 5 notes. Clear one to pick another.'
-                                  : 'Noted AI only uses the notes you pick here.',
-                              style: Theme.of(context).textTheme.bodySmall)),
-                      const SizedBox(height: 12),
-                      Expanded(
-                          child: ListView(
-                              children: specific
-                                  ? [
-                                      for (final n in notes)
-                                        CheckboxListTile(
-                                            value: selected.contains(n.noteId),
-                                            title: Text(n.title.isEmpty
-                                                ? 'Untitled'
-                                                : n.title),
-                                            subtitle: Text(n.category),
-                                            onChanged: !selected
-                                                        .contains(n.noteId) &&
-                                                    selected.length >= 5
-                                                ? null
-                                                : (on) => setSheet(() {
-                                                      if (on == true) {
-                                                        selected.add(n.noteId);
-                                                      } else {
-                                                        selected
-                                                            .remove(n.noteId);
-                                                      }
-                                                    }))
-                                    ]
-                                  : [
-                                      ListTile(
-                                          leading: const ReferenceIcon('notes'),
-                                          title: const Text('All notes'),
-                                          subtitle: Text(
-                                              pluralize(notes.length, 'note')),
-                                          onTap: () => Navigator.pop(
-                                              context, {'kind': 'all'})),
-                                      ListTile(
-                                          leading:
-                                              const ReferenceIcon('layers'),
-                                          title: const Text('Workspace'),
-                                          onTap: () => Navigator.pop(context,
-                                              {'kind': 'workspace_pick'})),
-                                      ListTile(
-                                          leading: const ReferenceIcon('star'),
-                                          title: const Text('Favorites'),
-                                          subtitle: Text(pluralize(
-                                              notes
-                                                  .where((n) => n.isFavorite)
-                                                  .length,
-                                              'note')),
-                                          onTap: () => Navigator.pop(
-                                              context, {'kind': 'fav'})),
-                                      ListTile(
-                                          leading: const ReferenceIcon('check'),
-                                          title: const Text('Specific notes'),
-                                          subtitle: const Text('Pick up to 5'),
-                                          onTap: () =>
-                                              setSheet(() => specific = true)),
-                                      Padding(
-                                          padding: const EdgeInsets.only(
-                                              top: 16, bottom: 8),
-                                          child: Text('By category',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleSmall)),
-                                      for (final cat in notes
-                                          .map((n) => n.category)
-                                          .toSet())
-                                        ListTile(
-                                            title: Text(cat),
-                                            onTap: () => Navigator.pop(context,
-                                                {'kind': 'cat', 'cat': cat}))
-                                    ])),
-                      if (specific)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 24, top: 12),
-                            child: SizedBox(
-                                width: double.infinity,
-                                child: FilledButton(
-                                    onPressed: selected.isEmpty
-                                        ? null
-                                        : () => Navigator.pop(context, {
-                                              'kind': 'notes',
-                                              'ids': selected.toList()
-                                            }),
-                                    child: Text(
-                                        'Use ${pluralize(selected.length, 'note')}'))))
-                    ]))));
-    if (result?['kind'] == 'workspace_pick' && mounted) {
-      final id = await pickWorkspace(context);
-      if (id != null && mounted) {
-        _conversation.setScope({'kind': 'workspace', 'id': id});
-      }
-    } else if (result != null && mounted) {
-      _conversation.setScope(result);
+    final picked = await showNotedOptions<Map<String, dynamic>>(context,
+        title: 'What should Noted AI read?',
+        options: [
+          NotedOption(const {'kind': 'all'}, 'All notes',
+              detail: pluralize(notes.length, 'note')),
+          NotedOption(const {'kind': 'fav'}, 'Favorites',
+              detail:
+                  pluralize(notes.where((n) => n.isFavorite).length, 'note')),
+          const NotedOption({'kind': 'workspace_pick'}, 'A workspace'),
+          const NotedOption({'kind': 'notes_pick'}, 'Specific notes',
+              detail: 'Up to 5'),
+          for (final cat in notes.map((n) => n.category).toSet())
+            NotedOption({'kind': 'cat', 'cat': cat}, 'Category: $cat'),
+        ]);
+    if (picked == null || !mounted) return;
+    switch (picked.value['kind']) {
+      case 'workspace_pick':
+        final id = await pickWorkspace(context);
+        if (id != null && mounted) {
+          _conversation.setScope({'kind': 'workspace', 'id': id});
+        }
+      case 'notes_pick':
+        final ids = await _pickNotes(notes, selected);
+        if (ids != null && mounted) {
+          _conversation.setScope({'kind': 'notes', 'ids': ids});
+        }
+      default:
+        _conversation.setScope(picked.value);
     }
   }
+
+  Future<List<String>?> _pickNotes(
+          List<NoteModel> notes, Set<String> selected) =>
+      showNotedSheet<List<String>>(context,
+          title: 'Choose notes',
+          tall: true,
+          builder: (context) => StatefulBuilder(
+              builder: (context, setSheet) => Column(children: [
+                    Expanded(
+                        child: ListView(children: [
+                      for (final n in notes)
+                        CheckboxListTile(
+                            value: selected.contains(n.noteId),
+                            title: Text(n.title.isEmpty ? 'Untitled' : n.title),
+                            subtitle: Text(n.category),
+                            onChanged: !selected.contains(n.noteId) &&
+                                    selected.length >= 5
+                                ? null
+                                : (on) => setSheet(() => on == true
+                                    ? selected.add(n.noteId)
+                                    : selected.remove(n.noteId)))
+                    ])),
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.sheetGutter,
+                            12,
+                            AppSpacing.sheetGutter,
+                            12),
+                        child: Column(children: [
+                          if (selected.length >= 5)
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                        'You can choose up to 5 notes. Clear one to pick another.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall))),
+                          NotedButton(
+                              selected.isEmpty
+                                  ? 'Choose notes'
+                                  : 'Use ${pluralize(selected.length, 'note')}',
+                              onPressed: selected.isEmpty
+                                  ? null
+                                  : () => Navigator.pop(
+                                      context, selected.toList())),
+                        ])),
+                  ])));
 
   Future<void> _history() async {
     if (_conversation.boundUserId == null) return;
     final history = _conversation.watchHistory();
-    await notedSheet<void>(context,
-        label: 'Chat history',
+    await showNotedSheet<void>(context,
+        title: 'Chat history',
         tall: true,
-        builder: (context) =>
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                  padding: AppSpacing.page,
-                  child: Text('Chat history',
-                      style: Theme.of(context).textTheme.titleLarge)),
-              Expanded(
-                  child: StreamBuilder<List<Map<String, dynamic>>>(
-                      stream: history,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasError) {
-                          return const Padding(
-                              padding: EdgeInsets.all(AppSpacing.gutter),
-                              child:
-                                  InlineError('Couldn’t load chat history.'));
-                        }
-                        if (!snapshot.hasData) {
-                          return const Center(
-                              child: CircularProgressIndicator(
-                                  semanticsLabel: 'Loading chats'));
-                        }
-                        final docs = snapshot.data!;
-                        if (docs.isEmpty) {
-                          return const Padding(
-                              padding: EdgeInsets.all(AppSpacing.gutter),
-                              child: EmptyState(
-                                  title: 'No saved chats yet',
-                                  message:
-                                      'Chats with Noted AI are saved here while chat history is on.'));
-                        }
-                        return ListView(children: [
-                          for (final d in docs)
-                            ListTile(
-                                title: Text(d['title'] as String? ?? 'New chat',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis),
-                                subtitle: (d['scope'] is Map &&
-                                        (d['scope'] as Map)['inline'] == true)
-                                    ? const Text('From the editor')
-                                    : null,
-                                leading:
-                                    const ReferenceIcon('history', size: 18),
-                                trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                          tooltip: 'Rename chat',
-                                          onPressed: () async {
-                                            final title =
-                                                await showDialog<String>(
-                                                    context: context,
-                                                    builder: (_) =>
-                                                        TextControllerScope(
-                                                        text: d['title']
-                                                                as String? ??
-                                                            '',
-                                                        builder: (context,
-                                                                edit) =>
-                                                            AlertDialog(
-                                                            title: const Text(
-                                                                'Rename chat'),
-                                                            content: TextField(
-                                                                controller: edit,
-                                                                decoration: const InputDecoration(
-                                                                    labelText:
-                                                                        'Chat name'),
-                                                                maxLength: 200,
-                                                                autofocus: true),
-                                                            actions: [
-                                                              TextButton(
-                                                                  onPressed: () =>
-                                                                      Navigator.pop(
-                                                                          context),
-                                                                  child: const Text(
-                                                                      'Cancel')),
-                                                              FilledButton(
-                                                                  onPressed: () =>
-                                                                      Navigator.pop(
-                                                                          context,
-                                                                          edit.text.trim()),
-                                                                  child: const Text(
-                                                                      'Save'))
-                                                            ])));
-                                            if (title?.isNotEmpty == true) {
-                                              final renamed = await _conversation
-                                                  .renameChat(
-                                                      d['id'] as String? ?? '',
-                                                      title!);
-                                              if (!renamed &&
-                                                  context.mounted) {
-                                                notedToast(
-                                                    context, 'Couldn’t rename.');
-                                              }
-                                            }
-                                          },
-                                          icon: const ReferenceIcon('edit',
-                                              size: 16)),
-                                      IconButton(
-                                          tooltip: 'Delete chat',
-                                          onPressed: () async {
-                                            final confirmed = await notedConfirm(
-                                                context,
-                                                title: 'Delete this chat?',
-                                                message:
-                                                    'This permanently removes this conversation from your saved chat history.',
-                                                confirmLabel: 'Delete',
-                                                destructive: true);
-                                            if (!confirmed ||
-                                                !context.mounted) {
-                                              return;
-                                            }
-                                            final deleted = await _conversation
-                                                .deleteChat(
-                                                    d['id'] as String? ?? '');
-                                            if (!deleted &&
-                                                context.mounted) {
-                                              notedToast(context,
-                                                  'Couldn’t delete chat.');
-                                            }
-                                          },
-                                          icon:
-                                              const ReferenceIcon('trash', size: 16))
-                                    ]),
-                                onTap: () async {
-                                  final route = ModalRoute.of(context);
-                                  final result = await _conversation.openChat(
-                                    isSelectionActive: () =>
-                                        mounted && route?.isCurrent == true,
-                                    chatId: d['id'] as String? ?? '',
-                                    scope: d['scope'] is Map
-                                        ? Map<String, dynamic>.from(
-                                            d['scope'] as Map)
-                                        : null,
-                                  );
-                                  if (!mounted ||
-                                      !context.mounted ||
-                                      route?.isCurrent != true) {
-                                    return;
-                                  }
-                                  if (result == AiHistoryOpenResult.opened) {
-                                    Navigator.pop(context);
-                                    _toBottom();
-                                  } else if (result ==
-                                      AiHistoryOpenResult.failed) {
-                                    notedToast(context, 'Couldn’t open chat.');
-                                  }
-                                })
-                        ]);
-                      }))
-            ]));
+        builder: (context) => StreamBuilder<List<Map<String, dynamic>>>(
+            stream: history,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Padding(
+                    padding: EdgeInsets.all(AppSpacing.gutter),
+                    child: NotedStatus.error('Couldn’t load chat history.'));
+              }
+              final chats = snapshot.data;
+              if (chats == null) {
+                return const NotedStatus.loading('Loading chats');
+              }
+              if (chats.isEmpty) {
+                return const NotedStatus.empty('No saved chats yet',
+                    message: 'Chats are saved here while chat history is on.');
+              }
+              return ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  children: [
+                    for (final chat in chats)
+                      NotedRow(
+                          title: chat['title'] as String? ?? 'New chat',
+                          chevron: false,
+                          trailing: NotedMenuButton<bool>(
+                              tooltip: 'Manage chat',
+                              options: const [
+                                NotedOption(false, 'Rename chat'),
+                                NotedOption(true, 'Delete chat', danger: true),
+                              ],
+                              onSelected: (delete) => delete
+                                  ? _deleteChat(context, chat)
+                                  : _renameChat(context, chat)),
+                          onTap: () => _openChat(context, chat)),
+                  ]);
+            }));
+  }
+
+  Future<void> _renameChat(
+      BuildContext context, Map<String, dynamic> chat) async {
+    final title = await showDialog<String>(
+        context: context,
+        builder: (_) => TextControllerScope(
+            text: chat['title'] as String? ?? '',
+            builder: (context, edit) => AlertDialog(
+                    title: const Text('Rename chat'),
+                    content: NotedField(
+                        controller: edit,
+                        label: 'Chat name',
+                        maxLength: 200,
+                        autofocus: true),
+                    actions: [
+                      NotedButton('Cancel',
+                          kind: NotedButtonKind.quiet,
+                          expand: false,
+                          onPressed: () => Navigator.pop(context)),
+                      NotedButton('Save',
+                          expand: false,
+                          onPressed: () =>
+                              Navigator.pop(context, edit.text.trim())),
+                    ])));
+    if (title == null || title.isEmpty) return;
+    final renamed =
+        await _conversation.renameChat(chat['id'] as String? ?? '', title);
+    if (!renamed && context.mounted) notedToast(context, 'Couldn’t rename.');
+  }
+
+  Future<void> _deleteChat(
+      BuildContext context, Map<String, dynamic> chat) async {
+    final confirmed = await notedConfirm(context,
+        title: 'Delete this chat?',
+        message:
+            'This permanently removes this conversation from your saved chat history.',
+        confirmLabel: 'Delete',
+        destructive: true);
+    if (!confirmed || !context.mounted) return;
+    final deleted = await _conversation.deleteChat(chat['id'] as String? ?? '');
+    if (!deleted && context.mounted) {
+      notedToast(context, 'Couldn’t delete chat.');
+    }
+  }
+
+  Future<void> _openChat(
+      BuildContext context, Map<String, dynamic> chat) async {
+    final route = ModalRoute.of(context);
+    final result = await _conversation.openChat(
+      isSelectionActive: () => mounted && route?.isCurrent == true,
+      chatId: chat['id'] as String? ?? '',
+      scope: chat['scope'] is Map
+          ? Map<String, dynamic>.from(chat['scope'] as Map)
+          : null,
+    );
+    if (!mounted || !context.mounted || route?.isCurrent != true) return;
+    if (result == AiHistoryOpenResult.opened) {
+      Navigator.pop(context);
+      _toBottom();
+    } else if (result == AiHistoryOpenResult.failed) {
+      notedToast(context, 'Couldn’t open chat.');
+    }
   }
 }

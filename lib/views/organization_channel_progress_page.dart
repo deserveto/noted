@@ -9,11 +9,9 @@ import '../repositories/organization_repository.dart';
 import '../repositories/organization_task_repository.dart';
 import '../services/organization_realtime.dart';
 import '../viewmodels/auth_viewmodel.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
-import '../widgets/reference_icon.dart';
 import '../utils/app_tokens.dart';
 import 'organization_task_page.dart';
 import 'organization_workspaces_page.dart';
@@ -175,52 +173,13 @@ class _OrganizationChannelProgressPageState
     required Map<T, String> choices,
     required ValueChanged<T?> onSelected,
   }) async {
-    var picked = false;
-    T? selection;
-    await notedSheet<void>(
-      context,
-      label: title,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 24),
-          children: [
-            Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 10),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text(allLabel),
-              trailing: current == null
-                  ? ReferenceIcon('check',
-                      color: Theme.of(ctx).colorScheme.primary)
-                  : null,
-              onTap: () {
-                picked = true;
-                selection = null;
-                Navigator.pop(ctx);
-              },
-            ),
-            for (final entry in choices.entries)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: Text(entry.value),
-                trailing: current == entry.key
-                    ? ReferenceIcon('check',
-                        color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  picked = true;
-                  selection = entry.key;
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked && mounted) {
-      _changeFilter(() => onSelected(selection));
+    final picked = await showNotedOptions<T?>(context, title: title, options: [
+      NotedOption(null, allLabel, selected: current == null),
+      for (final entry in choices.entries)
+        NotedOption(entry.key, entry.value, selected: entry.key == current),
+    ]);
+    if (picked != null && mounted) {
+      _changeFilter(() => onSelected(picked.value));
     }
   }
 
@@ -228,12 +187,9 @@ class _OrganizationChannelProgressPageState
   Widget build(BuildContext context) {
     context.watch<AuthViewModel>();
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Task progress')),
-      body: Center(
-          child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700),
-        child: !_tasks.sameAccount
+    return NotedPage(
+        title: 'Task progress',
+        body: !_tasks.sameAccount
             ? const Padding(
                 padding: EdgeInsets.all(AppSpacing.gutter),
                 child: Text('Sign in to view task progress.'),
@@ -244,24 +200,20 @@ class _OrganizationChannelProgressPageState
                   if (snapshot.hasError) {
                     return Padding(
                         padding: const EdgeInsets.all(AppSpacing.gutter),
-                        child: InlineError('Couldn’t load task progress.',
+                        child: NotedStatus.error('Couldn’t load task progress.',
                             onRetry: () => setState(_refresh)));
                   }
                   if (!snapshot.hasData &&
                       snapshot.connectionState != ConnectionState.done) {
-                    return const Center(
-                        child: CircularProgressIndicator(
-                            semanticsLabel: 'Loading task progress'));
+                    return const NotedStatus.loading('Loading task progress');
                   }
                   final data = snapshot.data;
                   if (data == null) {
                     return const Padding(
                       padding: EdgeInsets.all(AppSpacing.gutter),
-                      child: EmptyState(
-                        title: 'Tasks unavailable',
-                        message:
-                            'These rooms are archived or no longer available to your account.',
-                      ),
+                      child: NotedStatus.empty('Tasks unavailable',
+                          message:
+                              'These rooms are archived or no longer available to your account.'),
                     );
                   }
                   final progress = data.data.progress;
@@ -282,7 +234,8 @@ class _OrganizationChannelProgressPageState
                     },
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter,
+                          AppSpacing.sm, AppSpacing.gutter, 40),
                       children: [
                         if (widget.organizationName != null &&
                             widget.organizationName!.trim().isNotEmpty)
@@ -290,68 +243,67 @@ class _OrganizationChannelProgressPageState
                             (
                               label: widget.organizationName!,
                               onTap: () => navigateToOrgLevel(
-                                context,
-                                routeName:
-                                    orgOrganizationRouteName(widget.organizationId),
-                                fallback: (_) => OrganizationWorkspacesPage(
-                                  repository: _organizations,
-                                  organizationId: widget.organizationId,
-                                ),
-                              ),
+                                    context,
+                                    routeName: orgOrganizationRouteName(
+                                        widget.organizationId),
+                                    fallback: (_) => OrganizationWorkspacesPage(
+                                      repository: _organizations,
+                                      organizationId: widget.organizationId,
+                                    ),
+                                  ),
                             ),
+                            if (widget.channelName != 'All rooms')
+                              (label: data.channelName, onTap: null),
                           ]),
-                        PageHeading(title: data.channelName),
-                        const SizedBox(height: 16),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            OrgFilterChip(
-                              label: _room == null
-                                  ? 'All rooms'
-                                  : (rooms[_room] ?? 'Room'),
-                              selected: _room != null,
-                              trailingCaret: true,
-                              onTap: () => _pickFilter<String>(
-                                title: 'Filter by room',
-                                allLabel: 'All rooms',
-                                current: _room,
-                                choices: rooms,
-                                onSelected: (v) => _room = v,
-                              ),
-                            ),
-                            OrgFilterChip(
-                              label: _assignee == null
-                                  ? 'All assignees'
-                                  : (data.members[_assignee] ?? 'Assignee'),
-                              selected: _assignee != null,
-                              trailingCaret: true,
-                              onTap: () => _pickFilter<String>(
-                                title: 'Filter by assignee',
-                                allLabel: 'All assignees',
-                                current: _assignee,
-                                choices: data.members,
-                                onSelected: (v) => _assignee = v,
-                              ),
-                            ),
-                            OrgFilterChip(
-                              label: _status == null
-                                  ? 'All statuses'
-                                  : _status!.label,
-                              selected: _status != null,
-                              trailingCaret: true,
-                              onTap: () => _pickFilter<OrganizationTaskStatus>(
-                                title: 'Filter by status',
-                                allLabel: 'All statuses',
-                                current: _status,
-                                choices: {
-                                  for (final s in OrganizationTaskStatus.values)
-                                    s: s.label,
-                                },
-                                onSelected: (v) => _status = v,
-                              ),
-                            ),
+                            NotedChip(
+                                _room == null
+                                    ? 'All rooms'
+                                    : (rooms[_room] ?? 'Room'),
+                                selected: _room != null,
+                                caret: true,
+                                onTap: () => _pickFilter<String>(
+                                      title: 'Filter by room',
+                                      allLabel: 'All rooms',
+                                      current: _room,
+                                      choices: rooms,
+                                      onSelected: (v) => _room = v,
+                                    )),
+                            NotedChip(
+                                _assignee == null
+                                    ? 'All assignees'
+                                    : (data.members[_assignee] ?? 'Assignee'),
+                                selected: _assignee != null,
+                                caret: true,
+                                onTap: () => _pickFilter<String>(
+                                      title: 'Filter by assignee',
+                                      allLabel: 'All assignees',
+                                      current: _assignee,
+                                      choices: data.members,
+                                      onSelected: (v) => _assignee = v,
+                                    )),
+                            NotedChip(
+                                _status == null
+                                    ? 'All statuses'
+                                    : _status!.label,
+                                selected: _status != null,
+                                caret: true,
+                                onTap: () =>
+                                    _pickFilter<OrganizationTaskStatus>(
+                                      title: 'Filter by status',
+                                      allLabel: 'All statuses',
+                                      current: _status,
+                                      choices: {
+                                        for (final s
+                                            in OrganizationTaskStatus.values)
+                                          s: s.label,
+                                      },
+                                      onSelected: (v) => _status = v,
+                                    )),
                             if (hasFilters)
                               TextButton(
                                 onPressed: () => _changeFilter(() {
@@ -367,82 +319,37 @@ class _OrganizationChannelProgressPageState
                         OrgProgressPanel(
                             progress: progress, overdue: data.data.overdue),
                         if (_room == null && roomSummaries.length > 1) ...[
-                          const SectionHeader('Rooms'),
-                          OrgSectionCard(
-                            children: [
-                              for (final summary in roomSummaries)
-                                OrgRoomProgressTile(
-                                  name: rooms[summary.roomId] ?? 'Room',
-                                  summary: summary,
-                                  onTap: () => _changeFilter(
-                                      () => _room = summary.roomId),
-                                ),
-                            ],
-                          ),
+                          NotedSection(title: 'Rooms', children: [
+                            for (final summary in roomSummaries)
+                              OrgRoomProgressTile(
+                                name: rooms[summary.roomId] ?? 'Room',
+                                summary: summary,
+                                onTap: () =>
+                                    _changeFilter(() => _room = summary.roomId),
+                              ),
+                          ]),
                         ],
-                        const SectionHeader('Tasks'),
+                        const NotedSection(title: 'Tasks'),
                         if (data.data.tasks.isEmpty)
-                          EmptyState(
-                            title: 'No tasks match',
-                            message: hasFilters
-                                ? 'Clear or adjust your filters to see more tasks.'
-                                : 'Tasks added to these rooms will appear here.',
-                            actionLabel: hasFilters ? 'Reset filters' : null,
-                            onAction: hasFilters
-                                ? () => _changeFilter(() {
-                                      _room = null;
-                                      _assignee = null;
-                                      _status = null;
-                                    })
-                                : null,
-                          )
+                          NotedStatus.empty('No tasks match',
+                              actionLabel: hasFilters ? 'Reset filters' : null,
+                              onAction: hasFilters
+                                  ? () => _changeFilter(() {
+                                        _room = null;
+                                        _assignee = null;
+                                        _status = null;
+                                      })
+                                  : null)
                         else
-                          OrgSectionCard(
+                          NotedSection(
                             children: [
                               for (final task in data.data.tasks)
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 6),
-                                  title: Text(
-                                    task.title,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Wrap(
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        OrgStatusBadge(task.status),
-                                        Text(
-                                          rooms[task.roomId] ?? 'Room',
-                                          style: theme.textTheme.bodySmall,
-                                        ),
-                                        if (task.assigneeId != null &&
-                                            data.members[task.assigneeId!] !=
-                                                null)
-                                          Text(
-                                            data.members[task.assigneeId!]!,
-                                            style: theme.textTheme.bodySmall,
-                                          ),
-                                        if (task.dueOn != null)
-                                          OrgDueDateChip(
-                                            dueOn: task.dueOn!,
-                                            completed: task.status ==
-                                                OrganizationTaskStatus
-                                                    .completed,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing:
-                                      const ReferenceIcon('next', size: 16),
-                                  onTap: () => _open(task),
-                                ),
+                                TaskRow(task,
+                                    details: [
+                                      rooms[task.roomId],
+                                      data.members[task.assigneeId],
+                                    ],
+                                    onTap: () => _open(task)),
                             ],
                           ),
                         if (data.start > 0 ||
@@ -465,14 +372,13 @@ class _OrganizationChannelProgressPageState
                                 style: theme.textTheme.bodySmall,
                               ),
                               TextButton(
-                                onPressed:
-                                    data.start + _pageSize >=
-                                            data.data.taskCount
-                                        ? null
-                                        : () => setState(() {
-                                              _start = data.start + _pageSize;
-                                              _refresh();
-                                            }),
+                                onPressed: data.start + _pageSize >=
+                                        data.data.taskCount
+                                    ? null
+                                    : () => setState(() {
+                                          _start = data.start + _pageSize;
+                                          _refresh();
+                                        }),
                                 child: const Text('Next'),
                               ),
                             ],
@@ -482,8 +388,6 @@ class _OrganizationChannelProgressPageState
                     ),
                   );
                 },
-              ),
-      )),
-    );
+              ));
   }
 }

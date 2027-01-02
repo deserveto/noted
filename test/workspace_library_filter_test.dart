@@ -12,6 +12,7 @@ import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/notes_page.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -414,22 +415,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All workspaces'), findsOneWidget);
     expect(find.text('Default'), findsOneWidget);
-    await tester.ensureVisible(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.ensureVisible(find.widgetWithText(NotedChip, 'Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Alpha'));
+    await tester.tap(find.widgetWithText(NotedChip, 'Alpha'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsNothing);
-    expect(find.text('1 note matches'), findsOneWidget);
+    expect(find.text('1 note'), findsOneWidget);
 
     await tester.tap(find.textContaining('Filters'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('All workspaces'));
     await tester.tap(find.text('All workspaces'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     expect(find.text('Project note'), findsOneWidget);
     expect(find.text('Default note'), findsOneWidget);

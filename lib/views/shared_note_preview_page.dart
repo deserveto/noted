@@ -73,10 +73,7 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
       _stream ??=
           context.read<NoteViewModel>().watchSharedPreview(widget.noteId);
     }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Shared note preview')),
-      body: _buildBody(uid),
-    );
+    return NotedPage(title: 'Preview', body: _buildBody(uid));
   }
 
   Widget _buildBody(String? uid) {
@@ -112,14 +109,12 @@ class _SharedNotePreviewPageState extends State<SharedNotePreviewPage>
             return Center(
                 child: Padding(
               padding: const EdgeInsets.all(AppSpacing.gutter),
-              child: InlineError('Couldn’t load this shared note.',
+              child: NotedStatus.error('Couldn’t load this shared note.',
                   onRetry: () => setState(_resetStream)),
             ));
           }
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-                child: CircularProgressIndicator(
-                    semanticsLabel: 'Loading shared note'));
+            return const NotedStatus.loading('Loading shared note');
           }
           final note = snapshot.data;
           if (note == null ||
@@ -205,8 +200,6 @@ class _SharedDocumentState extends State<_SharedDocument> {
         const SizedBox(height: 8),
         Text(
             'From ${note.ownerName.isEmpty ? note.ownerEmail : note.ownerName}'),
-        const SizedBox(height: 8),
-        const Text('Read-only · Accept to save an independent copy'),
         const SizedBox(height: 20),
         if (controller == null)
           const Text('This document could not be displayed.')

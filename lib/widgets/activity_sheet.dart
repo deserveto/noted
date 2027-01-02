@@ -14,7 +14,6 @@ import '../utils/app_tokens.dart';
 import '../utils/note_navigation.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../views/connections_page.dart';
-import 'empty_state.dart';
 import 'noted_ui.dart';
 import 'reference_icon.dart';
 
@@ -43,11 +42,8 @@ class _ActivityBellState extends State<ActivityBell> {
           final unread = snapshot.data ?? false;
           return IconButton(
               tooltip: unread ? 'Notifications, new activity' : 'Notifications',
-              onPressed: () => notedSheet<void>(context,
-                  label: 'Activity',
-                  tall: true,
-                  builder: (_) => ActivitySheet(
-                      uid: uid, onConnections: widget.onConnections)),
+              onPressed: () => showActivity(context,
+                  uid: uid, onConnections: widget.onConnections),
               icon: Stack(clipBehavior: Clip.none, children: [
                 const ReferenceIcon('bell'),
                 if (unread)
@@ -68,6 +64,18 @@ class _ActivityBellState extends State<ActivityBell> {
         });
   }
 }
+
+Future<void> showActivity(BuildContext context,
+        {required String uid,
+        String? organizationId,
+        VoidCallback? onConnections}) =>
+    showNotedSheet<void>(context,
+        title: 'Activity',
+        tall: true,
+        builder: (_) => ActivitySheet(
+            uid: uid,
+            organizationId: organizationId,
+            onConnections: onConnections));
 
 class ActivitySheet extends StatefulWidget {
   const ActivitySheet(
@@ -185,9 +193,8 @@ class _ActivitySheetState extends State<ActivitySheet> {
         widget.onConnections!();
       } else {
         Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Connections')),
-                body: const ConnectionsPage())));
+            builder: (_) =>
+                Scaffold(appBar: AppBar(), body: const ConnectionsPage())));
       }
     }
   }
@@ -201,203 +208,126 @@ class _ActivitySheetState extends State<ActivitySheet> {
     return _activityContent();
   }
 
-  Widget _activityContent() =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, 16, 16),
-            child: Row(children: [
-              Expanded(
-                  child: Text('Activity',
-                      style: Theme.of(context).textTheme.titleLarge)),
-              IconButton(
-                  tooltip: 'Close Activity',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const ReferenceIcon('x'))
-            ])),
-        Expanded(
-            child: StreamBuilder<List<Map<String, dynamic>>>(
-                stream: _stream,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Padding(
-                        padding: const EdgeInsets.all(AppSpacing.gutter),
-                        child: InlineError('Couldn’t load activity.',
-                            onRetry: () => setState(() {
-                                  _stream = _watch();
-                                })));
-                  }
-                  if (!snapshot.hasData) {
-                    return const Padding(
-                        padding: EdgeInsets.all(AppSpacing.gutter),
-                        child: NoteSkeleton());
-                  }
-                  final docs = snapshot.data!;
-                  final unreadIds = docs
-                      .where((d) =>
-                          d['read'] != true &&
-                          (d['id'] as String? ?? '').isNotEmpty)
-                      .map((d) => d['id'] as String)
-                      .toList();
-                  if (docs.isEmpty) {
-                    return Padding(
-                        padding: const EdgeInsets.all(AppSpacing.gutter),
-                        child: EmptyState(
-                            title: 'All caught up',
-                            message: widget.organizationId == null
-                                ? 'Connection requests and shared-note activity will appear here.'
-                                : 'Organization activity will appear here.'));
-                  }
-                  final hasOrg = docs.any((d) => d['type'] == 'organization');
-                  final hasPersonal =
-                      docs.any((d) => d['type'] != 'organization');
-                  final showFilter =
-                      widget.organizationId == null && hasOrg && hasPersonal;
-                  final filtered = !showFilter || _filter == 'all'
-                      ? docs
-                      : docs
-                          .where((d) => _filter == 'org'
-                              ? d['type'] == 'organization'
-                              : d['type'] != 'organization')
-                          .toList();
-                  return Column(
+  Widget _activityContent() => StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Padding(
+              padding: const EdgeInsets.all(AppSpacing.gutter),
+              child: NotedStatus.error('Couldn’t load activity.',
+                  onRetry: () => setState(() {
+                        _stream = _watch();
+                      })));
+        }
+        if (!snapshot.hasData) {
+          return const NotedStatus.loading('Loading activity');
+        }
+        final docs = snapshot.data!;
+        final unreadIds = docs
+            .where((d) =>
+                d['read'] != true && (d['id'] as String? ?? '').isNotEmpty)
+            .map((d) => d['id'] as String)
+            .toList();
+        if (docs.isEmpty) {
+          return const Padding(
+              padding: EdgeInsets.all(AppSpacing.gutter),
+              child: NotedStatus.empty('All caught up'));
+        }
+        final hasOrg = docs.any((d) => d['type'] == 'organization');
+        final hasPersonal = docs.any((d) => d['type'] != 'organization');
+        final showFilter =
+            widget.organizationId == null && hasOrg && hasPersonal;
+        final filtered = !showFilter || _filter == 'all'
+            ? docs
+            : docs
+                .where((d) => _filter == 'org'
+                    ? d['type'] == 'organization'
+                    : d['type'] != 'organization')
+                .toList();
+        return Column(
+          children: [
+            if (unreadIds.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.gutter, 4),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () async {
+                      try {
+                        await ActivityRepository()
+                            .markAsRead(widget.uid, unreadIds);
+                      } catch (_) {
+                        if (context.mounted) {
+                          notedToast(context, 'Couldn’t mark activity read.');
+                        }
+                      }
+                    },
+                    child: const Text('Mark all read'),
+                  ),
+                ),
+              ),
+            if (showFilter)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetGutter, 0, AppSpacing.sheetGutter, 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      if (unreadIds.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.sheetGutter, 0, AppSpacing.gutter, 4),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: () async {
-                                try {
-                                  await ActivityRepository()
-                                      .markAsRead(widget.uid, unreadIds);
-                                } catch (_) {
-                                  if (context.mounted) {
-                                    notedToast(context,
-                                        'Couldn’t mark activity read.');
-                                  }
-                                }
-                              },
-                              icon: const ReferenceIcon('check', size: 16),
-                              label: const Text('Mark all read'),
-                            ),
-                          ),
-                        ),
-                      if (showFilter)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.sheetGutter,
-                              0,
-                              AppSpacing.sheetGutter,
-                              10),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                ChoiceChip(
-                                  label: const Text('All'),
-                                  selected: _filter == 'all',
-                                  onSelected: (_) =>
-                                      setState(() => _filter = 'all'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Organizations'),
-                                  selected: _filter == 'org',
-                                  onSelected: (_) =>
-                                      setState(() => _filter = 'org'),
-                                ),
-                                ChoiceChip(
-                                  label: const Text('Personal'),
-                                  selected: _filter == 'personal',
-                                  onSelected: (_) =>
-                                      setState(() => _filter = 'personal'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      Expanded(
-                        child: ListView.builder(
-                            padding: AppSpacing.sheet,
-                            itemCount: filtered.length,
-                            itemBuilder: (context, i) {
-                              final data = filtered[i],
-                                  title = data['title'] as String? ??
-                                      'Noted activity',
-                                  body = data['body'] as String? ?? '',
-                                  unread = data['read'] != true,
-                                  rawDate = data['createdAt'],
-                                  date = rawDate is DateTime
-                                      ? rawDate
-                                      : DateTime.tryParse('${rawDate ?? ''}');
-                              return ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 8, horizontal: 4),
-                                  leading: NotedAvatar(
-                                      name:
-                                          data['actorName'] as String? ?? title,
-                                      uid: data['actorId'] as String? ??
-                                          (data['id'] as String? ?? '$i')),
-                                  title: Row(
-                                    children: [
-                                      if (unread)
-                                        Container(
-                                          width: 7,
-                                          height: 7,
-                                          margin:
-                                              const EdgeInsets.only(right: 6),
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .primary,
-                                          ),
-                                        ),
-                                      Expanded(
-                                        child: Text(title,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium
-                                                ?.copyWith(
-                                                    fontWeight: unread
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w600)),
-                                      ),
-                                    ],
-                                  ),
-                                  subtitle: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (data['type'] == 'organization' &&
-                                            (data['actorName'] as String? ?? '')
-                                                .trim()
-                                                .isNotEmpty)
-                                          Text(data['actorName'] as String,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyMedium),
-                                        if (body.isNotEmpty)
-                                          Text(body,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyMedium),
-                                        if (date != null)
-                                          Text(relativeTime(date),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall)
-                                      ]),
-                                  trailing:
-                                      const ReferenceIcon('next', size: 16),
-                                  onTap: () => _open(data));
-                            }),
-                      ),
+                      NotedChip('All',
+                          selected: _filter == 'all',
+                          onTap: () => setState(() => _filter = 'all')),
+                      NotedChip('Organizations',
+                          selected: _filter == 'org',
+                          onTap: () => setState(() => _filter = 'org')),
+                      NotedChip('Personal',
+                          selected: _filter == 'personal',
+                          onTap: () => setState(() => _filter = 'personal')),
                     ],
-                  );
-                }))
-      ]);
+                  ),
+                ),
+              ),
+            Expanded(
+              child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, i) {
+                    final data = filtered[i],
+                        title = data['title'] as String? ?? 'Noted activity',
+                        body = data['body'] as String? ?? '',
+                        unread = data['read'] != true,
+                        rawDate = data['createdAt'],
+                        date = rawDate is DateTime
+                            ? rawDate
+                            : DateTime.tryParse('${rawDate ?? ''}');
+                    final actor = (data['actorName'] as String? ?? '').trim();
+                    return NotedRow(
+                        leading: NotedAvatar(
+                            name: actor.isEmpty ? title : actor,
+                            uid: data['actorId'] as String? ??
+                                (data['id'] as String? ?? '$i')),
+                        title: title,
+                        subtitle: [
+                          if (data['type'] == 'organization') actor,
+                          body,
+                          if (date != null) relativeTime(date),
+                        ].where((part) => part.isNotEmpty).join(' · '),
+                        trailing: unread
+                            ? Semantics(
+                                label: 'New',
+                                child: CircleAvatar(
+                                    radius: 4,
+                                    backgroundColor:
+                                        Theme.of(context).colorScheme.primary))
+                            : null,
+                        chevron: false,
+                        onTap: () => _open(data));
+                  }),
+            ),
+          ],
+        );
+      });
 }

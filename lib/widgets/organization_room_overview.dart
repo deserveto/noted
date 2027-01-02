@@ -10,7 +10,7 @@ import '../services/organization_realtime.dart';
 import '../utils/app_tokens.dart';
 import 'noted_ui.dart';
 import 'organization_ui.dart';
-import 'reference_icon.dart';
+import 'note_card.dart';
 
 /// The room's next tasks and latest notes. The links to the full lists stay
 /// even when a request fails.
@@ -105,22 +105,6 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
     }
   }
 
-  String _taskDetails(BuildContext context, OrganizationTask task) {
-    final due = task.dueOn;
-    final today = DateUtils.dateOnly(DateTime.now());
-    return [
-      if (due != null)
-        DateUtils.dateOnly(due).isBefore(today)
-            ? 'Overdue'
-            : DateUtils.isSameDay(due, today)
-                ? 'Due today'
-                : 'Due ${MaterialLocalizations.of(context).formatShortMonthDay(due)}',
-      task.status.label,
-      if (task.checklistTotal > 0)
-        'Checklist ${task.checklistDone}/${task.checklistTotal}',
-    ].join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,12 +116,8 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             failure: 'Couldn’t load tasks. Trying again shortly.',
             allLabel: 'All tasks',
             onAll: widget.onAllTasks,
-            itemBuilder: (task) => OrgNavTile(
-              leading: const ReferenceIcon('checkSquare'),
-              title: task.title,
-              subtitle: _taskDetails(context, task),
-              onTap: () => widget.onOpenTask(task),
-            ),
+            itemBuilder: (task) =>
+                TaskRow(task, onTap: () => widget.onOpenTask(task)),
           ),
           _Preview<NoteModel>(
             title: 'Notes',
@@ -146,12 +126,8 @@ class _OrgRoomOverviewState extends State<OrgRoomOverview>
             failure: 'Couldn’t load notes. Trying again shortly.',
             allLabel: 'All notes',
             onAll: widget.onAllNotes,
-            itemBuilder: (note) => OrgNavTile(
-              leading: const ReferenceIcon('notes'),
-              title: note.title.trim().isEmpty ? 'Untitled note' : note.title,
-              subtitle: '${note.category} · ${relativeTime(note.updatedAt)}',
-              onTap: () => widget.onOpenNote(note),
-            ),
+            itemBuilder: (note) =>
+                NoteRow(note, onTap: () => widget.onOpenNote(note)),
           ),
         ],
       );
@@ -192,19 +168,19 @@ class _Preview<T> extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SectionHeader(title),
+              NotedSection(title: title),
               if (message != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: Text(message,
                       style: Theme.of(context).textTheme.bodySmall),
                 ),
-              OrgSectionCard(
+              NotedSection(
                 children: [
                   if (!snapshot.hasError)
                     for (final item in data ?? List<T>.empty())
                       itemBuilder(item),
-                  OrgNavTile(title: allLabel, onTap: onAll),
+                  NotedRow(title: allLabel, onTap: onAll),
                 ],
               ),
             ],

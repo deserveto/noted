@@ -85,48 +85,20 @@ class _NoteCardState extends State<NoteCard> {
                                 children: [
                                   Padding(
                                       padding: const EdgeInsets.only(right: 22),
-                                      child: Row(children: [
-                                        Flexible(
-                                            child: Text(
-                                                note.category.toUpperCase(),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme.labelMedium
-                                                    ?.copyWith(
-                                                        letterSpacing: .88,
-                                                        color: text.withValues(
-                                                            alpha: theme.brightness ==
-                                                                    Brightness
-                                                                        .dark
-                                                                ? .72
-                                                                : .78)))),
-                                        if (workspace != null) ...[
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                              child: Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                      color: text.withValues(
-                                                          alpha: .08),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              AppRadii.pill)),
-                                                  child:
-                                                      Text(workspace,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: theme.textTheme
-                                                              .labelSmall
-                                                              ?.copyWith(
-                                                                  color:
-                                                                      text))))
-                                        ]
-                                      ])),
+                                      child: Text(
+                                          [
+                                            note.category,
+                                            if (workspace != null) workspace
+                                          ].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                  color: text.withValues(
+                                                      alpha: theme.brightness ==
+                                                              Brightness.dark
+                                                          ? .72
+                                                          : .78)))),
                                   const SizedBox(height: 6),
                                   Padding(
                                       padding: const EdgeInsets.only(right: 16),
@@ -143,23 +115,22 @@ class _NoteCardState extends State<NoteCard> {
                                                   height: 1.25,
                                                   letterSpacing: -.16,
                                                   color: text))),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                      preview.isEmpty
-                                          ? 'No content yet'
-                                          : preview,
-                                      maxLines: widget.list
-                                          ? 1
-                                          : compact
-                                              ? 2
-                                              : widget.tall
-                                                  ? 5
-                                                  : 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                              color:
-                                                  text.withValues(alpha: .74))),
+                                  if (preview.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(preview,
+                                        maxLines: widget.list
+                                            ? 1
+                                            : compact
+                                                ? 2
+                                                : widget.tall
+                                                    ? 5
+                                                    : 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                                color: text.withValues(
+                                                    alpha: .74))),
+                                  ],
                                   const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
@@ -200,6 +171,38 @@ class _NoteCardState extends State<NoteCard> {
                       ]))),
             )));
   }
+}
+
+/// A note as one line of a list: its colour, title and when it was edited.
+class NoteRow extends StatelessWidget {
+  const NoteRow(this.note, {super.key, required this.onTap, this.detail});
+  final NoteModel note;
+  final VoidCallback? onTap;
+
+  /// Shown before the time, such as who wrote it.
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) => NotedRow(
+      title: note.title.trim().isEmpty ? 'Untitled' : note.title,
+      subtitle: [
+        if (detail != null && detail!.isNotEmpty) detail!,
+        relativeTime(note.updatedAt),
+      ].join(' · '),
+      leading: Builder(builder: (context) {
+        final ink = Theme.of(context).colorScheme.onSurface;
+        return DecoratedBox(
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                // The light paper colour in both themes: the dark one is made
+                // for large areas and disappears at this size.
+                color: AppColors.noteColor(Brightness.light, note.color),
+                border: Border.all(color: ink.withValues(alpha: .25))),
+            child: const SizedBox.square(dimension: 12));
+      }),
+      trailing: note.isLive ? LiveAvatarStack(note: note, size: 24) : null,
+      chevron: false,
+      onTap: onTap);
 }
 
 /// The library as a two-column masonry or a list. It is a sliver, so only the

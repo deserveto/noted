@@ -12,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../services/media_url_resolver.dart';
-import 'noted_ui.dart' show notedConfirm;
+import 'noted_ui.dart';
 import 'reference_icon.dart';
 
 class NoteAttachment extends StatefulWidget {
@@ -202,6 +202,20 @@ class RecordedAudio {
   final int seconds;
 }
 
+Future<RecordedAudio?> showAudioRecorder(BuildContext context) =>
+    showNotedSheet<RecordedAudio>(context,
+        title: 'Record audio',
+        guarded: true,
+        builder: (_) => const AudioRecordingSheet());
+
+Future<Uint8List?> showDoodle(BuildContext context) =>
+    showNotedSheet<Uint8List>(context,
+        title: 'Doodle',
+        guarded: true,
+        // Drawing is a drag.
+        scrolls: false,
+        builder: (_) => const DoodleSheet());
+
 class AudioRecordingSheet extends StatefulWidget {
   const AudioRecordingSheet({super.key});
   @override
@@ -314,42 +328,32 @@ class _AudioRecordingSheetState extends State<AudioRecordingSheet> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _close();
         },
-        child: SafeArea(
-            child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.sheetGutter, 26, AppSpacing.sheetGutter, 24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_recording ? 'Recording' : 'Record audio',
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text('Up to 5 minutes',
-                      style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 8),
-                  Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
-                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                          fontWeight: FontWeight.w400,
-                          fontFeatures: const [
-                            ui.FontFeature.tabularFigures()
-                          ])),
-                  if (_error != null)
-                    Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Text(_error!,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error))),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(
-                        child: OutlinedButton(
-                            onPressed: _stopping ? null : _close,
-                            child: const Text('Discard'))),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        child: FilledButton(
-                            onPressed: _recording && !_stopping ? _stop : null,
-                            child: Text(_stopping ? 'Adding…' : 'Stop & add'))),
-                  ]),
-                ]))));
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Up to 5 minutes', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                  fontWeight: FontWeight.w400,
+                  fontFeatures: const [ui.FontFeature.tabularFigures()])),
+          if (_error != null)
+            Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Text(_error!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
+          const SizedBox(height: 20),
+          Row(children: [
+            Expanded(
+                child: OutlinedButton(
+                    onPressed: _stopping ? null : _close,
+                    child: const Text('Discard'))),
+            const SizedBox(width: 12),
+            Expanded(
+                child: FilledButton(
+                    onPressed: _recording && !_stopping ? _stop : null,
+                    child: Text(_stopping ? 'Adding…' : 'Stop & add'))),
+          ]),
+        ]));
   }
 }
 
@@ -389,98 +393,81 @@ class _DoodleSheetState extends State<DoodleSheet> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close();
       },
-      child: SafeArea(
-          child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sheetGutter, 14, AppSpacing.sheetGutter, 20),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  Expanded(
-                      child: Text('Doodle',
-                          style: Theme.of(context).textTheme.titleMedium)),
-                  IconButton(
-                      tooltip: 'Close doodle',
-                      onPressed: _close,
-                      icon: const ReferenceIcon('x'))
-                ]),
-                DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.darkControlOutline
-                            : AppColors.controlOutline,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: RepaintBoundary(
-                        key: _key,
-                        child: GestureDetector(
-                          onPanStart: (e) => setState(() =>
-                              _strokes.add(_Stroke(_ink, [e.localPosition]))),
-                          onPanUpdate: (e) => setState(
-                              () => _strokes.last.points.add(e.localPosition)),
-                          child: AspectRatio(
-                              aspectRatio: 700 / 480,
-                              child: CustomPaint(
-                                  painter: _DoodlePainter(_strokes),
-                                  child: const SizedBox.expand())),
-                        ))),
-                const SizedBox(height: 12),
-                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  for (final (c, label) in const [
-                    (Color(0xff2f2f2f), 'Charcoal ink'),
-                    (Color(0xff4f7e6c), 'Sage ink'),
-                    (Color(0xffb83b3b), 'Coral ink'),
-                    (Color(0xff375da9), 'Blue ink'),
-                  ])
-                    Semantics(
-                        selected: _ink == c,
-                        child: IconButton(
-                            tooltip: label,
-                            onPressed: () => setState(() => _ink = c),
-                            icon: Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                    color: c,
-                                    shape: BoxShape.circle,
-                                    border: _ink == c
-                                        ? Border.all(
-                                            color: Colors.white, width: 3)
-                                        : null)))),
-                  IconButton(
-                      tooltip: 'Undo last stroke',
-                      onPressed: _strokes.isEmpty
-                          ? null
-                          : () => setState(_strokes.removeLast),
-                      icon: const ReferenceIcon('undo', size: 18)),
-                  TextButton(
-                      onPressed: _strokes.isEmpty
-                          ? null
-                          : () => setState(_strokes.clear),
-                      child: const Text('Clear')),
-                  FilledButton(
-                      onPressed: _strokes.isEmpty || _busy
-                          ? null
-                          : () async {
-                              setState(() => _busy = true);
-                              final image = await (_key.currentContext!
-                                          .findRenderObject()!
-                                      as RenderRepaintBoundary)
-                                  .toImage(pixelRatio: 2);
-                              final data = await image.toByteData(
-                                  format: ui.ImageByteFormat.png);
-                              image.dispose();
-                              if (context.mounted) {
-                                Navigator.pop(
-                                    context, data!.buffer.asUint8List());
-                              }
-                            },
-                      child: Text(_busy ? 'Adding…' : 'Add')),
-                ]),
-              ]))));
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.darkControlOutline
+                    : AppColors.controlOutline,
+                width: 1.5,
+              ),
+            ),
+            child: RepaintBoundary(
+                key: _key,
+                child: GestureDetector(
+                  onPanStart: (e) => setState(
+                      () => _strokes.add(_Stroke(_ink, [e.localPosition]))),
+                  onPanUpdate: (e) =>
+                      setState(() => _strokes.last.points.add(e.localPosition)),
+                  child: AspectRatio(
+                      aspectRatio: 700 / 480,
+                      child: CustomPaint(
+                          painter: _DoodlePainter(_strokes),
+                          child: const SizedBox.expand())),
+                ))),
+        const SizedBox(height: 12),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final (c, label) in const [
+            (Color(0xff2f2f2f), 'Charcoal ink'),
+            (Color(0xff4f7e6c), 'Sage ink'),
+            (Color(0xffb83b3b), 'Coral ink'),
+            (Color(0xff375da9), 'Blue ink'),
+          ])
+            Semantics(
+                selected: _ink == c,
+                child: IconButton(
+                    tooltip: label,
+                    onPressed: () => setState(() => _ink = c),
+                    icon: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: _ink == c
+                                ? Border.all(color: Colors.white, width: 3)
+                                : null)))),
+          IconButton(
+              tooltip: 'Undo last stroke',
+              onPressed:
+                  _strokes.isEmpty ? null : () => setState(_strokes.removeLast),
+              icon: const ReferenceIcon('undo', size: 18)),
+          TextButton(
+              onPressed:
+                  _strokes.isEmpty ? null : () => setState(_strokes.clear),
+              child: const Text('Clear')),
+        ]),
+        const SizedBox(height: 12),
+        NotedButton('Add',
+            busy: _busy,
+            onPressed: _strokes.isEmpty
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    final image = await (_key.currentContext!
+                            .findRenderObject()! as RenderRepaintBoundary)
+                        .toImage(pixelRatio: 2);
+                    final data =
+                        await image.toByteData(format: ui.ImageByteFormat.png);
+                    image.dispose();
+                    if (context.mounted) {
+                      Navigator.pop(context, data!.buffer.asUint8List());
+                    }
+                  }),
+      ]));
 }
 
 class _DoodlePainter extends CustomPainter {

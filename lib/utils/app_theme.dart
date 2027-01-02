@@ -57,7 +57,10 @@ class AppTheme {
             (dark ? AppColors.darkError : AppColors.error)
                 .withValues(alpha: .1),
             surface),
-        onErrorContainer: dark ? AppColors.darkError : AppColors.error,
+        // Lighter than the error colour in dark, to stay readable on its tint.
+        onErrorContainer: dark
+            ? Color.lerp(AppColors.darkError, Colors.white, .25)
+            : AppColors.error,
         surface: surface,
         onSurface: text,
         onSurfaceVariant: muted,
@@ -130,6 +133,7 @@ class AppTheme {
             elevation: 0,
             scrolledUnderElevation: 0,
             centerTitle: false,
+            titleSpacing: AppSpacing.xs,
             systemOverlayStyle: overlay,
             titleTextStyle: tt.titleMedium),
         filledButtonTheme: FilledButtonThemeData(
@@ -185,8 +189,9 @@ class AppTheme {
               RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
         )),
         floatingActionButtonTheme: FloatingActionButtonThemeData(
-            backgroundColor: sage,
-            foregroundColor: dark ? bg : Colors.white,
+            // Black is the main action; green means done or live.
+            backgroundColor: text,
+            foregroundColor: bg,
             elevation: 3,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadii.surface))),
@@ -228,7 +233,7 @@ class AppTheme {
             surfaceTintColor: Colors.transparent,
             indicatorColor: AppColors.noteColorFor(brightness, 2),
             // 11px is the one exception to the 12px floor: every label sits
-            // under an icon, and "Connections" must fit five tabs at 360dp.
+            // under an icon.
             labelTextStyle: WidgetStateProperty.resolveWith((s) => tt.labelSmall?.copyWith(
                 fontSize: 11,
                 fontVariations: const [FontVariation('opsz', 11)],
@@ -245,7 +250,7 @@ class AppTheme {
         dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
         textSelectionTheme: TextSelectionThemeData(cursorColor: sage, selectionHandleColor: sage, selectionColor: sage.withValues(alpha: .25)),
         snackBarTheme: SnackBarThemeData(backgroundColor: text, behavior: SnackBarBehavior.floating, actionTextColor: dark ? AppColors.primary : AppColors.darkPrimary, contentTextStyle: tt.bodyMedium?.copyWith(color: bg), shape: const RoundedRectangleBorder(borderRadius: AppRadii.controlAll)),
-        progressIndicatorTheme: ProgressIndicatorThemeData(color: sage),
+        progressIndicatorTheme: ProgressIndicatorThemeData(color: sage, linearTrackColor: soft, linearMinHeight: 6, borderRadius: BorderRadius.circular(AppRadii.pill)),
         checkboxTheme: CheckboxThemeData(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
           side: WidgetStateBorderSide.resolveWith((states) =>

@@ -2,14 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../repositories/auth_repository.dart' show AuthLinkFailure;
 import '../utils/app_routes.dart';
-import '../utils/app_tokens.dart';
 import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../utils/validators.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/auth_page.dart';
-import '../widgets/custom_button.dart';
-import '../widgets/custom_text_field.dart';
 import '../widgets/noted_ui.dart';
 import 'verify_email_page.dart';
 
@@ -67,7 +64,7 @@ class _SignInPageState extends State<SignInPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CustomTextField(
+                NotedField(
                     controller: _email,
                     label: 'Email',
                     keyboardType: TextInputType.emailAddress,
@@ -76,23 +73,23 @@ class _SignInPageState extends State<SignInPage> {
                     onChanged: _changed,
                     validator: Validators.email),
                 const SizedBox(height: 10),
-                CustomTextField(
+                NotedField(
                     controller: _password,
                     label: 'Password',
                     labelAction: TextButton(
                         onPressed: () => showPasswordResetSheet(context,
                             initialEmail: _email.text),
                         child: const Text('Forgot password?')),
-                    obscureText: true,
+                    secret: true,
                     autofillHints: const [AutofillHints.password],
                     textInputAction: TextInputAction.done,
                     onChanged: _changed,
-                    onFieldSubmitted: (_) => _submit(),
+                    onSubmitted: (_) => _submit(),
                     validator: (v) =>
                         v == null || v.isEmpty ? 'Enter your password.' : null),
                 if (auth.errorMessage != null) ...[
                   const SizedBox(height: 16),
-                  InlineError(auth.errorMessage!)
+                  NotedStatus.error(auth.errorMessage!)
                 ],
                 if (auth.needsEmailVerification) ...[
                   const SizedBox(height: 8),
@@ -101,10 +98,8 @@ class _SignInPageState extends State<SignInPage> {
                       child: const Text('Enter 6-digit verification code')),
                 ],
                 const SizedBox(height: 24),
-                CustomButton(
-                    label: auth.isLoading ? 'Signing in…' : 'Sign in',
-                    isLoading: auth.isLoading,
-                    onPressed: _submit),
+                NotedButton(auth.isLoading ? 'Signing in…' : 'Sign in',
+                    busy: auth.isLoading, onPressed: _submit),
               ],
             ),
           ),
@@ -148,13 +143,11 @@ const linkFailureRouteName = '/link-failure';
 /// just opened did not work.
 Future<void> showPasswordResetSheet(BuildContext context,
     {String initialEmail = '', AuthLinkFailure? failure}) async {
-  final sent = await showModalBottomSheet<bool>(
-      context: context,
+  final sent = await showNotedSheet<bool>(context,
+      title: failure == null ? 'Reset your password' : 'This link didn’t work',
       routeSettings: failure == null
           ? null
           : const RouteSettings(name: linkFailureRouteName),
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) =>
           _PasswordResetForm(initialEmail: initialEmail, failure: failure));
   if (sent == true && context.mounted) {
@@ -183,51 +176,35 @@ class _PasswordResetFormState extends State<_PasswordResetForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-      child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter,
-              0,
-              AppSpacing.sheetGutter,
-              24 + MediaQuery.viewInsetsOf(context).bottom),
-          child: Form(
-              key: _form,
-              child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        widget.failure == null
-                            ? 'Reset your password'
-                            : 'This link didn’t work',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    if (widget.failure case final failure?) ...[
-                      const SizedBox(height: 8),
-                      Text(switch (failure) {
-                        AuthLinkFailure.expired =>
-                          'It may have expired or been used. Request a new one.',
-                        AuthLinkFailure.otherDevice =>
-                          'It may be used, or from another device. Request a new one here.',
-                        AuthLinkFailure.connection =>
-                          'Noted couldn’t reach the server. Check your connection, then request a new link.',
-                      }),
-                    ],
-                    const SizedBox(height: 20),
-                    CustomTextField(
-                        controller: _email,
-                        label: 'Email',
-                        keyboardType: TextInputType.emailAddress,
-                        validator: Validators.email),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      InlineError(_error!)
-                    ],
-                    const SizedBox(height: 20),
-                    CustomButton(
-                        label: 'Send reset link',
-                        isLoading: _busy,
-                        onPressed: _send)
-                  ]))));
+  Widget build(BuildContext context) => Form(
+      key: _form,
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.failure case final failure?) ...[
+              Text(switch (failure) {
+                AuthLinkFailure.expired =>
+                  'It may have expired or been used. Request a new one.',
+                AuthLinkFailure.otherDevice =>
+                  'It may be used, or from another device. Request a new one here.',
+                AuthLinkFailure.connection =>
+                  'Noted couldn’t reach the server. Check your connection, then request a new link.',
+              }),
+              const SizedBox(height: 20),
+            ],
+            NotedField(
+                controller: _email,
+                label: 'Email',
+                keyboardType: TextInputType.emailAddress,
+                validator: Validators.email),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              NotedStatus.error(_error!)
+            ],
+            const SizedBox(height: 20),
+            NotedButton('Send reset link', busy: _busy, onPressed: _send)
+          ]));
 
   Future<void> _send() async {
     if (!_form.currentState!.validate()) return;

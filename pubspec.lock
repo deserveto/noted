@@ -1323,7 +1323,7 @@ packages:
     source: hosted
     version: "3.1.4"
   yet_another_json_isolate:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: yet_another_json_isolate
       sha256: eaa26beb5990b25a49d942374fd5a0c5aa67a837e03b14b4c26134aaa1ed01a9

@@ -7,7 +7,6 @@ import '../utils/app_routes.dart';
 import '../utils/app_tokens.dart';
 import '../utils/error_messages.dart';
 import '../viewmodels/auth_viewmodel.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/reference_icon.dart';
 
@@ -51,10 +50,7 @@ class _RecentlyDeletedButtonState extends State<RecentlyDeletedButton> {
                   context,
                   MaterialPageRoute<void>(
                       builder: (_) => const RecentlyDeletedPage())),
-              icon: Badge.count(
-                  count: count,
-                  isLabelVisible: count > 0,
-                  child: const ReferenceIcon('trash')));
+              icon: const ReferenceIcon('trash'));
         });
   }
 }
@@ -87,8 +83,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
     return (30 - elapsed).clamp(0, 30);
   }
 
-  Future<void> _emptyTrash(
-      NoteRepository repo, List<NoteModel> notes) async {
+  Future<void> _emptyTrash(NoteRepository repo, List<NoteModel> notes) async {
     final confirmed = await notedConfirm(
       context,
       title: 'Empty Recently deleted?',
@@ -123,10 +118,9 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
   Widget build(BuildContext context) {
     final uid = context.watch<AuthViewModel>().user?.uid;
     if (uid == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Recently deleted')),
-        body: Center(
-          child: Padding(
+      return NotedPage(
+          title: 'Recently deleted',
+          body: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text(
@@ -140,9 +134,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                 child: const Text('Sign in'),
               ),
             ]),
-          ),
-        ),
-      );
+          ));
     }
 
     final repo = widget.repository ?? NoteRepository();
@@ -151,155 +143,126 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
       _stream = repo.watchDeletedNotes(uid);
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Recently deleted')),
-      body: StreamBuilder<List<NoteModel>>(
-        stream: _stream,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Padding(
-              padding: const EdgeInsets.all(20),
-              child: InlineError(
-                friendlyError(snapshot.error!,
-                    fallback: "Couldn't load recently deleted notes."),
-                onRetry: () => setState(() => _streamUid = null),
-              ),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(
-                child: CircularProgressIndicator(
-                    semanticsLabel: 'Loading deleted notes'));
-          }
-          final notes = snapshot.data!;
-          final query = _query.trim().toLowerCase();
-          final filtered = query.isEmpty
-              ? notes
-              : notes
-                  .where((n) =>
-                      n.title.toLowerCase().contains(query) ||
-                      n.plainText.toLowerCase().contains(query) ||
-                      n.category.toLowerCase().contains(query))
-                  .toList();
-          return Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Text(
-                'Deleted notes stay here for 30 days, then they are '
-                'permanently deleted.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ),
-            if (notes.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: Column(children: [
-                  TextField(
-                    controller: _search,
-                    onChanged: (value) => setState(() => _query = value),
-                    decoration: InputDecoration(
-                      labelText: 'Search recently deleted',
-                      isDense: true,
-                      prefixIcon: const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: ReferenceIcon('search', size: 18)),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _search.clear();
-                                setState(() => _query = '');
-                              },
-                              icon: const ReferenceIcon('x', size: 16)),
+    return NotedPage(
+        title: 'Recently deleted',
+        body: StreamBuilder<List<NoteModel>>(
+          stream: _stream,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Padding(
+                padding: const EdgeInsets.all(20),
+                child: NotedStatus.error(
+                  friendlyError(snapshot.error!,
+                      fallback: "Couldn't load recently deleted notes."),
+                  onRetry: () => setState(() => _streamUid = null),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const NotedStatus.loading('Loading deleted notes');
+            }
+            final notes = snapshot.data!;
+            final query = _query.trim().toLowerCase();
+            final filtered = query.isEmpty
+                ? notes
+                : notes
+                    .where((n) =>
+                        n.title.toLowerCase().contains(query) ||
+                        n.plainText.toLowerCase().contains(query) ||
+                        n.category.toLowerCase().contains(query))
+                    .toList();
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                    child: Text(
+                      'Notes are permanently deleted after 30 days.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
-                  Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed:
-                            _emptying ? null : () => _emptyTrash(repo, filtered),
-                        style: TextButton.styleFrom(
-                            foregroundColor:
-                                Theme.of(context).colorScheme.error),
-                        child: Text(_emptying
-                            ? 'Emptying…'
-                            : query.isEmpty
-                                ? 'Empty trash'
-                                : 'Empty shown (${filtered.length})'),
-                      )),
-                ]),
-              ),
-            Expanded(
-              child: notes.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: EmptyState(
-                          title: 'Nothing in trash',
-                          message:
-                              'Notes you delete show up here for 30 days '
-                              'before they are gone for good.',
-                        ),
-                      ),
-                    )
-                  : filtered.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.gutter),
-                            child: EmptyState(
-                              title: 'No deleted notes match',
-                              message: _query.trim().isEmpty
-                                  ? 'Try a different search.'
-                                  : 'Nothing matches “${_query.trim()}”.',
-                              actionLabel: 'Clear search',
-                              onAction: () {
-                                _search.clear();
-                                setState(() => _query = '');
-                              },
+                  if (notes.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Column(children: [
+                        NotedSearchField(
+                            controller: _search,
+                            label: 'Search recently deleted',
+                            onChanged: (value) =>
+                                setState(() => _query = value)),
+                        Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _emptying
+                                  ? null
+                                  : () => _emptyTrash(repo, filtered),
+                              style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      Theme.of(context).colorScheme.error),
+                              child: Text(_emptying
+                                  ? 'Emptying…'
+                                  : query.isEmpty
+                                      ? 'Empty trash'
+                                      : 'Empty shown (${filtered.length})'),
+                            )),
+                      ]),
+                    ),
+                  Expanded(
+                    child: notes.isEmpty
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: NotedStatus.empty('Nothing in trash'),
                             ),
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(20),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, index) =>
-                              const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final note = filtered[index];
-                            final days = _daysLeft(note.deletedAt);
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(note.title.isEmpty
-                                  ? 'Untitled note'
-                                  : note.title),
-                              subtitle: Text(
-                                '${note.category} · ${days == 0 ? 'Deletes today' : '$days ${days == 1 ? 'day' : 'days'} left'}',
+                          )
+                        : filtered.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.all(AppSpacing.gutter),
+                                  child: NotedStatus.empty(
+                                      'Nothing matches “${_query.trim()}”',
+                                      actionLabel: 'Clear search',
+                                      onAction: () {
+                                    _search.clear();
+                                    setState(() => _query = '');
+                                  }),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 8),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, index) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final note = filtered[index];
+                                  final days = _daysLeft(note.deletedAt);
+                                  return NotedRow(
+                                      title: note.title.isEmpty
+                                          ? 'Untitled note'
+                                          : note.title,
+                                      subtitle: days == 0
+                                          ? 'Deletes today'
+                                          : '${pluralize(days, 'day')} left',
+                                      trailing: NotedMenuButton<String>(
+                                          tooltip: 'Deleted note actions',
+                                          options: const [
+                                            NotedOption('restore', 'Restore'),
+                                            NotedOption(
+                                                'delete', 'Delete permanently',
+                                                danger: true),
+                                          ],
+                                          onSelected: (action) => _handleAction(
+                                              context, repo, note, action)));
+                                },
                               ),
-                              trailing: PopupMenuButton<String>(
-                                tooltip: 'Deleted note actions',
-                                icon: const ReferenceIcon('more'),
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(
-                                      value: 'restore',
-                                      child: Text('Restore')),
-                                  PopupMenuItem(
-                                    value: 'delete',
-                                    child: Text('Delete permanently'),
-                                  ),
-                                ],
-                                onSelected: (action) =>
-                                    _handleAction(context, repo, note, action),
-                              ),
-                            );
-                          },
-                        ),
-            ),
-          ]);
-        },
-      ),
-    );
+                  ),
+                ]);
+          },
+        ));
   }
 
   Future<void> _handleAction(

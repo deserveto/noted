@@ -10,7 +10,6 @@ import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/auth_page.dart';
-import '../widgets/custom_button.dart';
 import '../widgets/noted_ui.dart';
 
 class VerifyEmailPage extends StatefulWidget {
@@ -226,14 +225,11 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
           ),
           if (errorMessage != null) ...[
             const SizedBox(height: 16),
-            InlineError(errorMessage),
+            NotedStatus.error(errorMessage),
           ],
           const SizedBox(height: 24),
-          CustomButton(
-            label: auth.isLoading ? 'Verifying…' : 'Verify email',
-            isLoading: auth.isLoading,
-            onPressed: _submit,
-          ),
+          NotedButton(auth.isLoading ? 'Verifying…' : 'Verify email',
+              busy: auth.isLoading, onPressed: _submit),
           const SizedBox(height: 12),
           Center(
             child: SizedBox(

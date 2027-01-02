@@ -32,7 +32,10 @@ class MarkdownFormatter {
 
   /// The opening words of [note], prepared once per note instance.
   static String preview(NoteModel note) => _previews[note] ??= () {
-        final text = toPlainText(note.content).trim();
+        // Blank lines would use up the few lines a card has.
+        final text = toPlainText(note.content)
+            .trim()
+            .replaceAll(RegExp(r'\n\s*\n'), '\n');
         return text.length > 400 ? text.substring(0, 400) : text;
       }();
 

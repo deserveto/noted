@@ -228,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favorites'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(vm.filter, LibraryFilter.favorites);
     await tester.pumpWidget(harness(
@@ -302,14 +302,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Favorites'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Done'));
+        await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         expect(vm.filteredNotes.length, 1);
         await tester.tap(find.textContaining('Filters').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('All').first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Done'));
+        await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'quiet');
         await tester.pump(const Duration(milliseconds: 221));
@@ -321,7 +321,7 @@ void main() {
             dark));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text('3 notes · 2 active days'), findsOneWidget);
+        expect(find.byType(NoteRow), findsWidgets);
         if (width == 390) {
           await expectLater(
               find.byKey(const ValueKey('screen')),
@@ -330,7 +330,7 @@ void main() {
         }
         await tester.tap(find.byTooltip('Next month'));
         await tester.pumpAndSettle();
-        expect(find.text('0 notes · 0 active days'), findsOneWidget);
+        expect(find.textContaining('November'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

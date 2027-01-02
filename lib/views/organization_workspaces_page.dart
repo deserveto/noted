@@ -9,7 +9,6 @@ import '../models/organization_scope.dart';
 import '../repositories/organization_repository.dart';
 import '../utils/organization_links.dart';
 import '../widgets/activity_sheet.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/noted_ui.dart';
 import '../widgets/organization_progress.dart';
 import '../widgets/organization_ui.dart';
@@ -211,10 +210,9 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   }
 
   Future<void> _respondToInvitation() async {
-    final token = await showDialog<String>(
-      context: context,
-      builder: (_) => const _OrganizationInvitationDialog(),
-    );
+    final token = await showNotedSheet<String>(context,
+        title: 'Enter invitation code',
+        builder: (_) => const _InvitationCodeForm());
     if (token == null || !mounted || !_sameAccount) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -299,22 +297,17 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   Future<void> _createRoom(
       Organization organization, List<OrganizationScope> choices) async {
     if (!_sameAccount) return;
-    final request = await showDialog<OrgNameRequest>(
-      context: context,
-      builder: (_) => OrgNameDialog(
+    final request = await askOrgName(context,
         title: 'New room',
         label: 'Room name',
         confirmLabel: 'Create',
         choiceLabel: 'Channel',
-        choices: {for (final channel in choices) channel.id: channel.name},
-      ),
-    );
+        choices: {for (final channel in choices) channel.id: channel.name});
     if (request == null || !mounted || !_sameAccount) return;
     ({String channelId, String roomId})? created;
     await _run(() async {
       created = await _repository.createRoom(organization.id, request.name,
           channelId: request.choice);
-      if (mounted) notedToast(context, 'Room created.');
     });
     final room = created;
     if (room == null || !mounted) return;
@@ -323,18 +316,16 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   }
 
   Future<void> _edit([Organization? organization]) async {
-    final profile = await showDialog<({String name, String description})>(
-      context: context,
-      builder: (context) => _OrganizationProfileDialog(organization),
-    );
+    final profile = await showNotedSheet<({String name, String description})>(
+        context,
+        title:
+            organization == null ? 'New organization' : 'Organization settings',
+        builder: (_) => _OrganizationProfileForm(organization));
     if (profile == null || !mounted || !_sameAccount) return;
     await _run(() async {
       if (organization == null) {
         final id = await _repository.create(profile.name, profile.description);
-        if (mounted) {
-          notedToast(context, 'Organization created.');
-          await _open(id);
-        }
+        if (mounted) await _open(id);
       } else {
         await _repository.update(
             organization.id, profile.name, profile.description);
@@ -420,79 +411,62 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Text(_isList ? 'Organizations' : 'Organization'),
-          actions: [
-            if (_isList && _sameAccount)
-              IconButton(
-                tooltip: 'New organization',
-                onPressed: _busy ? null : _edit,
-                icon: const ReferenceIcon('plus'),
-              ),
-          ],
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: _sameAccount
-                ? FutureBuilder<_DirectoryOrHome>(
-                    future: _items,
-                    builder: (context, snapshot) {
-                      // A refresh keeps the page on screen; only the first load
-                        // has nothing to show.
-                        if (snapshot.connectionState != ConnectionState.done &&
-                            !snapshot.hasData) {
-                        return const Center(
-                            child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading organizations',
-                        ));
-                      }
-                      if (snapshot.hasError) {
-                        return Padding(
-                          padding: const EdgeInsets.all(AppSpacing.gutter),
-                          child: InlineError(
-                            'Couldn’t load organization information.',
-                            onRetry: () => setState(_refresh),
-                          ),
-                        );
-                      }
-                      final data = snapshot.data!;
-                      final items = data.organizations;
-                      return RefreshIndicator(
-                        onRefresh: () async {
-                          setState(_refresh);
-                          try {
-                            await _items;
-                          } catch (_) {
-                            // FutureBuilder displays the refresh error.
-                          }
-                        },
-                        child: ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(AppSpacing.gutter),
-                          children: _isList
-                              ? _directory(items)
-                              : items.isEmpty
-                                  ? const [
-                                      EmptyState(
-                                        title: 'Organization unavailable',
-                                        message:
-                                            'This organization is no longer available to your account.',
-                                      ),
-                                    ]
-                                  : _details(items.single, data),
-                        ),
-                      );
-                    },
-                  )
-                : const Padding(
-                    padding: EdgeInsets.all(AppSpacing.gutter),
-                    child: Text('Sign in to open organization workspaces.'),
-                  ),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => FutureBuilder<_DirectoryOrHome>(
+      future: _sameAccount ? _items : null,
+      builder: (context, snapshot) {
+        final items = snapshot.data?.organizations;
+        return NotedPage(
+            title: _isList
+                ? 'Organizations'
+                : items?.firstOrNull?.name ?? 'Organization',
+            actions: [
+              if (_isList && _sameAccount)
+                IconButton(
+                    tooltip: 'New organization',
+                    onPressed: _busy ? null : _edit,
+                    icon: const ReferenceIcon('plus')),
+            ],
+            body: _body(snapshot));
+      });
+
+  Widget _body(AsyncSnapshot<_DirectoryOrHome> snapshot) {
+    if (!_sameAccount) {
+      return const NotedStatus.empty('Sign in to open organizations');
+    }
+    if (snapshot.hasError) {
+      return Padding(
+          padding: const EdgeInsets.all(AppSpacing.gutter),
+          child: NotedStatus.error('Couldn’t load organization information.',
+              onRetry: () => setState(_refresh)));
+    }
+    // A refresh keeps the page on screen; only the first load has nothing to
+    // show.
+    final data = snapshot.data;
+    if (data == null) return const NotedStatus.loading('Loading organizations');
+    final items = data.organizations;
+    return RefreshIndicator(
+        onRefresh: () async {
+          setState(_refresh);
+          try {
+            await _items;
+          } catch (_) {
+            // The page shows the refresh error.
+          }
+        },
+        child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 40),
+            children: _isList
+                ? _directory(items)
+                : items.isEmpty
+                    ? const [
+                        NotedStatus.empty('Organization unavailable',
+                            message:
+                                'This organization is no longer available to your account.'),
+                      ]
+                    : _details(items.single, data)));
+  }
 
   List<Widget> _directory(List<Organization> items) {
     final active = items.where((o) => !o.isArchived).toList();
@@ -501,82 +475,42 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     final recentValid =
         recent != null && active.any((o) => o.id == recent.organizationId);
 
+    Widget row(Organization item) => NotedRow(
+        leading: NotedAvatar(name: item.name, uid: item.id, size: 38),
+        title: item.name,
+        subtitle: item.description,
+        onTap: _busy ? null : () => _open(item.id));
     return [
-      PageHeading(
-        title: 'Organizations',
-        metadata: items.isEmpty
-            ? null
-            : '${pluralize(active.length, 'active organization')}${archived.isEmpty ? '' : ' · ${archived.length} archived'}',
-      ),
-      const SizedBox(height: 18),
       if (recentValid) ...[
-        OrgSectionCard(
-          children: [
-            OrgNavTile(
-              leading: const ReferenceIcon('clock'),
+        NotedSection(children: [
+          NotedRow(
               title:
                   'Continue in ${recent.roomName ?? recent.channelName ?? recent.organizationName}',
               subtitle: [
-                recent.organizationName,
+                if (recent.roomName != null || recent.channelName != null)
+                  recent.organizationName,
                 if (recent.channelName != null && recent.roomName != null)
                   recent.channelName!,
               ].join(' / '),
-              onTap: _busy ? null : () => _openRecent(recent),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
+              onTap: _busy ? null : () => _openRecent(recent)),
+        ]),
+        const SizedBox(height: 16),
       ],
-      OrgSectionCard(
-        children: [
-          OrgNavTile(
-            leading: const ReferenceIcon('mail'),
-            title: 'Enter invitation code',
-            subtitle: 'Paste the code or link you received',
-            onTap: _busy ? null : _respondToInvitation,
-          ),
-        ],
-      ),
-      const SectionHeader('Your organizations'),
-      if (active.isEmpty && archived.isEmpty)
-        EmptyState(
-          title: 'No organizations yet',
-          message:
-              'Create an organization for your team or join with an invitation code.',
-          actionLabel: 'New organization',
-          onAction: _busy ? null : _edit,
-        )
-      else if (active.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text('No active organizations.'),
-        )
-      else
-        OrgSectionCard(
-          children: [
-            for (final item in active)
-              OrgNavTile(
-                leading: NotedAvatar(name: item.name, uid: item.id, size: 38),
-                title: item.name,
-                subtitle: item.description.isEmpty ? null : item.description,
-                onTap: _busy ? null : () => _open(item.id),
-              ),
-          ],
-        ),
-      if (archived.isNotEmpty) ...[
-        const SectionHeader('Archived'),
-        OrgSectionCard(
-          children: [
-            for (final item in archived)
-              OrgNavTile(
-                leading: NotedAvatar(name: item.name, uid: item.id, size: 38),
-                title: item.name,
-                subtitle: 'Archived',
-                onTap: _busy ? null : () => _open(item.id),
-              ),
-          ],
-        ),
-      ],
+      if (items.isEmpty)
+        NotedStatus.empty('No organizations yet',
+            message: 'Create one for your team, or join with a code.',
+            actionLabel: 'New organization',
+            onAction: _busy ? null : _edit),
+      if (active.isNotEmpty)
+        NotedSection(children: [for (final item in active) row(item)]),
+      if (archived.isNotEmpty)
+        NotedSection(
+            title: 'Archived',
+            children: [for (final item in archived) row(item)]),
+      const SizedBox(height: 16),
+      NotedButton('Enter invitation code',
+          kind: NotedButtonKind.quiet,
+          onPressed: _busy ? null : _respondToInvitation),
     ];
   }
 
@@ -591,37 +525,18 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
             .where((channel) => data.managedChannels.contains(channel.id))
             .toList();
     final managesAreas = managesAll || data.managedChannels.isNotEmpty;
-    final channelOf = {
-      for (final room in data.rooms) room.id: room.channelId
-    };
+    final channelOf = {for (final room in data.rooms) room.id: room.channelId};
 
     return [
-      PageHeading(title: organization.name),
-      if (role != null) ...[
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OrgRolePill(role.label, accent: true),
-        ),
-      ],
       if (organization.description.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            organization.description,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ),
-      if (organization.isArchived) ...[
-        const SizedBox(height: 16),
-        const OrgNoticeBanner(
-          icon: 'lock',
-          message:
-              'Archived. Members cannot access rooms, notes or tasks until the owner restores it.',
-        ),
-      ],
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(organization.description,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant))),
+      if (organization.isArchived)
+        const NotedStatus.notice(
+            'Archived. Members can’t open it until the owner restores it.'),
       if (!organization.isArchived) ...[
         if (activeChannels.isNotEmpty)
           OrgTaskProgressSection(
@@ -662,78 +577,50 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
         ),
       ],
       const SizedBox(height: AppSpacing.gutter),
-      OrgSectionCard(
-        children: [
-          if (!organization.isArchived)
-            OrgNavTile(
-              leading: const ReferenceIcon('bell'),
+      NotedSection(children: [
+        if (!organization.isArchived)
+          NotedRow(
               title: 'Activity',
-              subtitle: 'Updates across rooms, notes and tasks',
               onTap: _busy || !_sameAccount
                   ? null
-                  : () => notedSheet<void>(
-                        context,
-                        label: 'Organization activity',
-                        tall: true,
-                        builder: (_) => ActivitySheet(
-                            uid: _userId!, organizationId: organization.id),
-                      ),
-            ),
-          OrgNavTile(
-            leading: const ReferenceIcon('people'),
+                  : () => showActivity(context,
+                      uid: _userId!, organizationId: organization.id)),
+        NotedRow(
             title: 'Members',
-            subtitle: data.memberCount == null
-                ? 'Roles and invitations'
-                : pluralize(data.memberCount!, 'member'),
-            onTap: _busy ? null : () => _showMembers(organization, data),
-          ),
-        ],
-      ),
+            value: data.memberCount == null ? null : '${data.memberCount}',
+            onTap: _busy ? null : () => _showMembers(organization, data)),
+      ]),
       if (organization.ownerId == _userId ||
-          (managesAreas && !organization.isArchived)) ...[
-        const SectionHeader('Administration'),
-        OrgSectionCard(
-          children: [
-            if (!organization.isArchived && managesAreas)
-              OrgNavTile(
-                leading: const ReferenceIcon('layers'),
+          (managesAreas && !organization.isArchived))
+        NotedSection(title: 'Administration', children: [
+          if (!organization.isArchived && managesAreas)
+            NotedRow(
                 title: 'Channels',
-                subtitle: 'Group rooms and manage shared access',
-                onTap: _busy ? null : () => _openArea(organization),
-              ),
-            if (organization.ownerId == _userId) ...[
-              if (!organization.isArchived)
-                OrgNavTile(
-                  leading: const ReferenceIcon('gear'),
+                onTap: _busy ? null : () => _openArea(organization)),
+          if (organization.ownerId == _userId) ...[
+            if (!organization.isArchived)
+              NotedRow(
                   title: 'Organization settings',
-                  subtitle: 'Edit name and description',
-                  onTap: _busy ? null : () => _edit(organization),
-                ),
-              OrgNavTile(
-                leading: const ReferenceIcon('lock'),
+                  onTap: _busy ? null : () => _edit(organization)),
+            NotedRow(
                 title: organization.isArchived
                     ? 'Restore organization'
                     : 'Archive organization',
                 subtitle: organization.isArchived
-                    ? 'Reopen rooms and content for members'
+                    ? null
                     : 'Pause member access without deleting content',
-                onTap: _busy ? null : () => _archive(organization),
-              ),
-              if (organization.isArchived)
-                OrgNavTile(
-                  leading: ReferenceIcon(
-                    'trash',
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                chevron: false,
+                onTap: _busy ? null : () => _archive(organization)),
+            if (organization.isArchived)
+              NotedRow(
                   title: 'Delete organization',
-                  subtitle: 'Permanently delete after removing all other members',
+                  subtitle:
+                      'Permanently delete after removing all other members',
                   danger: true,
-                  onTap: _busy ? null : () => _delete(organization),
-                ),
-            ],
+                  chevron: false,
+                  onTap: _busy ? null : () => _delete(organization)),
           ],
-        ),
-      ],
+        ]),
     ];
   }
 
@@ -768,37 +655,31 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
     };
     final active = data.rooms.where((room) => !room.archived).toList();
     final archived = data.rooms.where((room) => room.archived).toList();
-    Widget card(List<OrganizationScope> rooms) => OrgSectionCard(
+    Widget card(List<OrganizationScope> rooms) => NotedSection(
           children: [
             for (final room in rooms)
-              OrgNavTile(
-                title: room.name,
-                subtitle: !room.archived
-                    ? null
-                    : [
-                        if (grouped && names[room.channelId] != null)
-                          names[room.channelId]!,
-                        'Archived',
-                      ].join(' · '),
-                onTap: _busy
-                    ? null
-                    : () => _openArea(organization,
-                        channelId: room.channelId, roomId: room.id),
-              ),
+              NotedRow(
+                  title: room.name,
+                  subtitle:
+                      room.archived && grouped ? names[room.channelId] : null,
+                  onTap: _busy
+                      ? null
+                      : () => _openArea(organization,
+                          channelId: room.channelId, roomId: room.id)),
           ],
         );
 
     return [
-      SectionHeader(
-        'Rooms',
-        action: onNewRoom == null ? null : 'New room',
-        onAction: _busy ? null : onNewRoom,
-      ),
+      NotedSection(
+          title: 'Rooms',
+          action: onNewRoom == null ? null : 'New room',
+          onAction: _busy ? null : onNewRoom),
       if (grouped)
         for (final channel in activeChannels) ...[
           _ChannelHeading(
             channel.name,
-            onTap: _busy ? null : () => _openArea(organization, channel: channel),
+            onTap:
+                _busy ? null : () => _openArea(organization, channel: channel),
           ),
           if (active.any((room) => room.channelId == channel.id))
             card([
@@ -806,31 +687,26 @@ class _OrganizationWorkspacesPageState extends State<OrganizationWorkspacesPage>
                 if (room.channelId == channel.id) room
             ])
           else
-            Text('No rooms yet.',
-                style: Theme.of(context).textTheme.bodySmall),
+            Text('No rooms yet.', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: AppSpacing.md),
         ]
       else if (active.isNotEmpty)
         card(active)
       else if (activeChannels.isEmpty && data.channels.isNotEmpty)
-        EmptyState(
-          title: 'Rooms are archived',
-          message:
-              'They belong to an archived channel. Restore it to bring its rooms, notes and tasks back.',
-          actionLabel: 'Open channels',
-          onAction: _busy ? null : () => _openArea(organization),
-        )
+        NotedStatus.empty('Rooms are archived',
+            message:
+                'They belong to an archived channel. Restore it to bring its rooms, notes and tasks back.',
+            actionLabel: 'Open channels',
+            onAction: _busy ? null : () => _openArea(organization))
       else if (archived.isEmpty || onNewRoom != null)
-        EmptyState(
-          title: 'No rooms yet',
-          message: onNewRoom == null
-              ? 'Rooms you are invited to will appear here.'
-              : 'Create a room for each team or project. It holds their notes and tasks.',
-          actionLabel: onNewRoom == null ? null : 'New room',
-          onAction: _busy ? null : onNewRoom,
-        ),
+        NotedStatus.empty('No rooms yet',
+            message: onNewRoom == null
+                ? 'Rooms you are invited to will appear here.'
+                : 'A room holds a team’s notes and tasks.',
+            actionLabel: onNewRoom == null ? null : 'New room',
+            onAction: _busy ? null : onNewRoom),
       if (archived.isNotEmpty) ...[
-        const SectionHeader('Archived rooms'),
+        const NotedSection(title: 'Archived rooms'),
         card(archived),
       ],
     ];
@@ -868,23 +744,20 @@ class _ChannelHeading extends StatelessWidget {
       );
 }
 
-class _OrganizationProfileDialog extends StatefulWidget {
-  const _OrganizationProfileDialog(this.organization);
+class _OrganizationProfileForm extends StatefulWidget {
+  const _OrganizationProfileForm(this.organization);
 
   final Organization? organization;
 
   @override
-  State<_OrganizationProfileDialog> createState() =>
-      _OrganizationProfileDialogState();
+  State<_OrganizationProfileForm> createState() =>
+      _OrganizationProfileFormState();
 }
 
-class _OrganizationProfileDialogState
-    extends State<_OrganizationProfileDialog> {
-  final _form = GlobalKey<FormState>();
+class _OrganizationProfileFormState extends State<_OrganizationProfileForm> {
   late final _name = TextEditingController(text: widget.organization?.name);
   late final _description =
       TextEditingController(text: widget.organization?.description);
-  late bool _valid = _name.text.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -894,102 +767,69 @@ class _OrganizationProfileDialogState
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.organization == null
-            ? 'New organization'
-            : 'Organization settings'),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OrgField(
-                controller: _name,
-                label: 'Organization name',
-                autofocus: true,
-                maxLength: 100,
-                onChanged: (value) =>
-                    setState(() => _valid = value.trim().isNotEmpty),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? 'Enter an organization name.'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              OrgField(
-                controller: _description,
-                label: 'Description',
-                minLines: 2,
-                maxLines: 4,
-                maxLength: 1000,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: !_valid
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        NotedField(
+            controller: _name,
+            label: 'Organization name',
+            autofocus: true,
+            maxLength: 100,
+            onChanged: (_) => setState(() {})),
+        const SizedBox(height: 16),
+        NotedField(
+            controller: _description,
+            label: 'Description',
+            minLines: 2,
+            maxLines: 4,
+            maxLength: 1000),
+        const SizedBox(height: 20),
+        NotedButton(widget.organization == null ? 'Create' : 'Save',
+            onPressed: _name.text.trim().isEmpty
                 ? null
-                : () {
-                    if (!_form.currentState!.validate()) return;
-                    Navigator.pop(context,
-                        (name: _name.text, description: _description.text));
-                  },
-            child: Text(widget.organization == null ? 'Create' : 'Save'),
-          ),
-        ],
-      );
+                : () => Navigator.pop(context,
+                    (name: _name.text, description: _description.text))),
+      ]);
 }
 
-class _OrganizationInvitationDialog extends StatefulWidget {
-  const _OrganizationInvitationDialog();
+class _InvitationCodeForm extends StatefulWidget {
+  const _InvitationCodeForm();
 
   @override
-  State<_OrganizationInvitationDialog> createState() =>
-      _OrganizationInvitationDialogState();
+  State<_InvitationCodeForm> createState() => _InvitationCodeFormState();
 }
 
-class _OrganizationInvitationDialogState
-    extends State<_OrganizationInvitationDialog> {
-  final _form = GlobalKey<FormState>();
-  String _input = '';
+class _InvitationCodeFormState extends State<_InvitationCodeForm> {
+  final _input = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
 
   void _submit() {
-    if (_form.currentState!.validate()) {
-      final token = organizationInviteTokenFromLink(_input, allowRawCode: true);
-      if (token != null) Navigator.pop(context, token);
+    final token =
+        organizationInviteTokenFromLink(_input.text.trim(), allowRawCode: true);
+    if (token == null) {
+      setState(() => _error = 'Paste the full invitation code or link.');
+    } else {
+      Navigator.pop(context, token);
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Organization invitation'),
-        scrollable: true,
-        content: Form(
-          key: _form,
-          child: TextFormField(
-            decoration: const InputDecoration(
-              labelText: 'Invitation code or link',
-            ),
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        NotedField(
+            controller: _input,
+            label: 'Invitation code or link',
+            error: _error,
             autofocus: true,
             autocorrect: false,
-            onChanged: (value) => _input = value.trim(),
-            validator: (value) =>
-                organizationInviteTokenFromLink(_input, allowRawCode: true) !=
-                        null
-                    ? null
-                    : 'Paste the full invitation code or link.',
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: _submit, child: const Text('Review invitation')),
-        ],
-      );
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) => _submit()),
+        const SizedBox(height: 20),
+        NotedButton('Review invitation', onPressed: _submit),
+      ]);
 }

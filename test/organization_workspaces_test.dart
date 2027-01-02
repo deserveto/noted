@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/room_note_repository.dart';
 import 'package:noted/views/organization_workspaces_page.dart';
+import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/widgets/organization_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // ignore: depend_on_referenced_packages
@@ -261,7 +262,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Publish'), findsOneWidget);
     expect(find.text('New task'), findsNothing);
-    await tester.tap(find.widgetWithText(OrgFilterChip, 'Completed'));
+    await tester.tap(find.widgetWithText(NotedChip, 'Completed'));
     await tester.pumpAndSettle();
     expect(filter, 'eq.completed');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -393,9 +394,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // Back on the organization list: the app bar and the page heading both
-    // use the one canonical name, "Organizations".
-    expect(find.text('Organizations'), findsNWidgets(2));
+    // Back on the organization list, which says its name once.
+    expect(find.text('Organizations'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

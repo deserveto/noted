@@ -105,11 +105,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-        find.text('The new note is hidden by the current filters.'),
+        find.text('The new note is hidden by your filters.'),
         findsOneWidget);
     expect(notes.cleared, isFalse);
 
-    await tester.tap(find.text('Show new note'));
+    await tester.tap(find.text('Show note'));
     await tester.pumpAndSettle();
     expect(notes.cleared, isTrue);
   });

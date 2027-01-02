@@ -3,6 +3,12 @@
 ## Unreleased
 
 - New first screens: one welcome screen instead of a three-page tour, and sign-in, sign-up and code pages that look like coloured note paper. Sign-up asks for your password once, a complete email code submits by itself, and the main button stays above the keyboard.
+- Every screen is quieter: one title per page, far fewer descriptions, icons and boxes, and the same buttons, rows, menus and sheets everywhere.
+- Your profile, workspaces and settings are now one page. Tap your picture on Home. The Profile tab and its writing statistics are gone.
+- The + button is black. Black marks the main action; green means done, on or live.
+- Every sheet has a title and a close button, and messages no longer hide behind an open sheet.
+- Archiving a task happens right away with Undo. Transferring ownership has a red button, because only the new owner can reverse it.
+- Error messages are easier to read in dark mode.
 - Photos in a note: a picked photo shows right away while it uploads, and you can keep writing. Hold a photo to drag it, with a line that shows where it will land, or tap it for Move up and Move down.
 - Text no longer jumps when a photo loads. Photos added from this version on keep their exact space; older ones keep a close estimate.
 - A photo that could not upload stays in the note with Retry, and Noted asks before you leave without it. Viewing a photo fills the screen and has a close button.

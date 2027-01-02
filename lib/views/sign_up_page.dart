@@ -6,8 +6,6 @@ import '../utils/organization_links.dart';
 import '../utils/validators.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/auth_page.dart';
-import '../widgets/custom_button.dart';
-import '../widgets/custom_text_field.dart';
 import '../widgets/noted_ui.dart';
 import 'verify_email_page.dart';
 
@@ -73,7 +71,7 @@ class _SignUpPageState extends State<SignUpPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CustomTextField(
+                NotedField(
                     controller: _name,
                     label: 'Name',
                     autofillHints: const [AutofillHints.name],
@@ -83,7 +81,7 @@ class _SignUpPageState extends State<SignUpPage> {
                         ? null
                         : 'Tell us what to call you.'),
                 const SizedBox(height: 16),
-                CustomTextField(
+                NotedField(
                     controller: _email,
                     label: 'Email',
                     keyboardType: TextInputType.emailAddress,
@@ -94,27 +92,26 @@ class _SignUpPageState extends State<SignUpPage> {
                 const SizedBox(height: 16),
                 // One password field: the eye button lets people check it, so
                 // typing it twice is not needed.
-                CustomTextField(
+                NotedField(
                     controller: _password,
                     label: 'Password',
                     hint: 'At least 8 characters',
-                    obscureText: true,
+                    secret: true,
                     autofillHints: const [AutofillHints.newPassword],
                     textInputAction: TextInputAction.done,
                     onChanged: _changed,
-                    onFieldSubmitted: (_) => _submit(),
+                    onSubmitted: (_) => _submit(),
                     validator: (v) => v == null || v.length < 8
                         ? 'Use at least 8 characters.'
                         : null),
                 if (auth.errorMessage != null) ...[
                   const SizedBox(height: 16),
-                  InlineError(auth.errorMessage!)
+                  NotedStatus.error(auth.errorMessage!)
                 ],
                 const SizedBox(height: 24),
-                CustomButton(
-                    label:
-                        auth.isLoading ? 'Creating account…' : 'Create account',
-                    isLoading: auth.isLoading,
+                NotedButton(
+                    auth.isLoading ? 'Creating account…' : 'Create account',
+                    busy: auth.isLoading,
                     onPressed: _submit),
               ],
             ),

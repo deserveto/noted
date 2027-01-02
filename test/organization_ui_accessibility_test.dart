@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noted/models/organization_model.dart';
-import 'package:noted/models/organization_task.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
 import 'package:noted/repositories/organization_repository.dart';
@@ -141,25 +140,22 @@ void main() {
     });
   }
 
-  testWidgets(
-      'OrgStatusBadge and OrgDueDateChip render accessible non-color-only cues',
+  testWidgets('a task row says it is overdue in words, not only in red',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.light,
-      home: Scaffold(
-        body: Column(
-          children: [
-            const OrgStatusBadge(OrganizationTaskStatus.inProgress),
-            OrgDueDateChip(dueOn: DateTime(2020, 1, 5), completed: false),
-            OrgDueDateChip(dueOn: DateTime(2020, 1, 5), completed: true),
-          ],
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('In Progress'), findsOneWidget);
+    Future<void> show(DateTime due, {bool completed = false}) =>
+        tester.pumpWidget(MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+                builder: (context) =>
+                    Text(dueLabel(context, due, completed: completed)))));
+    await show(DateTime(2020, 1, 5));
     expect(find.textContaining('Overdue ·'), findsOneWidget);
+    await show(DateTime(2020, 1, 5), completed: true);
+    expect(find.textContaining('Overdue'), findsNothing);
+    await show(DateTime.now());
+    expect(find.text('Due today'), findsOneWidget);
+    expect(isOverdue(DateTime.now()), isFalse);
+    expect(isOverdue(null), isFalse);
   });
 
   for (final (width, scale, dark) in [
@@ -367,14 +363,14 @@ void main() {
           );
 
       Future<void> checkScrolled(String text) async {
-        if (find.text(text).evaluate().isEmpty) {
+        if (find.textContaining(text).evaluate().isEmpty) {
           await tester.scrollUntilVisible(
-            find.text(text),
+            find.textContaining(text),
             200,
             scrollable: find.byType(Scrollable).first,
           );
         }
-        expect(find.text(text), findsAtLeastNWidgets(1));
+        expect(find.textContaining(text), findsAtLeastNWidgets(1));
         expect(tester.takeException(), isNull);
       }
 
@@ -431,7 +427,7 @@ void main() {
         roomId: _roomId,
       )));
       await tester.pumpAndSettle();
-      await checkScrolled('View-only access');
+      await checkScrolled('View only');
       expect(find.text('Room access'), findsNothing);
       expect(find.text('Invite to room'), findsNothing);
 

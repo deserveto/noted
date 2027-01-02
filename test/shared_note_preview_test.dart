@@ -25,7 +25,6 @@ import 'package:noted/views/add_edit_note_page.dart';
 import 'package:noted/views/notes_page.dart';
 import 'package:noted/views/shared_note_preview_page.dart';
 import 'package:noted/widgets/activity_sheet.dart';
-import 'package:noted/widgets/noted_ui.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'library_calendar_layout_test.dart' show LayoutSettings;
@@ -232,11 +231,7 @@ void main() {
               body: activity
                   ? Builder(
                       builder: (context) => TextButton(
-                          onPressed: () => notedSheet<void>(context,
-                              label: 'Activity',
-                              tall: true,
-                              builder: (_) =>
-                                  const ActivitySheet(uid: recipient)),
+                          onPressed: () => showActivity(context, uid: recipient),
                           child: const Text('Activity')))
                   : const NotesPage())),
     );

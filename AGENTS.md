@@ -17,6 +17,7 @@ Toolchain: Flutter 3.41.6 / Dart 3.11.4 and Node.js 22+ on Windows. Remote `http
 - Repositories resolve `SupabaseService.maybeClient` lazily, so widget and golden tests run without network credentials.
 - Supabase only: no Firebase packages (`firebase_*`, `cloud_*`) and no heavyweight DI framework.
 - API keys, `SUPABASE_SERVICE_ROLE_KEY` and database credentials stay out of Flutter code, logs, Git and chat. AI and email credentials live only in Edge Functions.
+- Build screens from the twelve parts in `lib/widgets/noted_*.dart` (listed in `DESIGN.md`), not from raw Material rows, sheets, dialogs or snack bars.
 - For UI work, read `DESIGN.md` first and keep the golden tests in `test/goldens/` passing. The logo is `NotedMark`; its rules are in `DESIGN.md`.
 - When a change alters what a person sees or how the backend is deployed, update `CHANGELOG.md` under Unreleased and the affected guide in the same PR. Move Unreleased entries under the new version when preparing a beta.
 

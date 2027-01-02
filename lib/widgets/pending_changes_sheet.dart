@@ -5,9 +5,7 @@ import '../repositories/note_repository.dart';
 import '../services/offline_note_store.dart';
 import '../utils/app_tokens.dart';
 import '../utils/error_messages.dart';
-import 'empty_state.dart';
 import 'noted_ui.dart';
-import 'reference_icon.dart';
 
 /// Every durable write the server has not accepted yet, including rejected
 /// deletes whose note is no longer in the library. Reached from the sync
@@ -110,8 +108,7 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
 
   Future<void> _retry(String noteId) async {
     await _run(
-        () => NoteRepository()
-            .retryRejectedOutbox(widget.uid, noteId: noteId),
+        () => NoteRepository().retryRejectedOutbox(widget.uid, noteId: noteId),
         'Couldn’t retry these changes.');
   }
 
@@ -162,16 +159,15 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
         destructive: true);
     if (!confirmed || !mounted) return;
     NoteModel? original;
-    for (final op in await const OfflineNoteStore()
-        .opsForNote(widget.uid, noteId)) {
+    for (final op
+        in await const OfflineNoteStore().opsForNote(widget.uid, noteId)) {
       if (op.base case final base? when !base.isUnconfirmed) {
         original = base;
         break;
       }
     }
     final discarded = await _run(
-        () => const OfflineNoteStore()
-            .removeOpsForNote(widget.uid, noteId),
+        () => const OfflineNoteStore().removeOpsForNote(widget.uid, noteId),
         'Couldn’t discard these changes.');
     if (discarded && mounted) notedToast(context, 'Pending changes discarded');
     if (discarded) {
@@ -183,121 +179,117 @@ class _PendingChangesSheetState extends State<PendingChangesSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpacing.sheetGutter, 0, AppSpacing.gutter, 8),
-          child: Row(children: [
-            Expanded(
-                child: Text('Pending changes',
-                    style: theme.textTheme.titleLarge)),
-            IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(context),
-                icon: const ReferenceIcon('x'))
-          ])),
       if (_error != null)
         Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.sheetGutter, 0, AppSpacing.gutter, 8),
-            child: InlineError(_error!, onRetry: _load)),
+            child: NotedStatus.error(_error!, onRetry: _load)),
       Expanded(
           child: _loading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                      semanticsLabel: 'Loading pending changes'))
+              ? const NotedStatus.loading('Loading pending changes')
               : _groups.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.all(AppSpacing.gutter),
                       child: _error != null
-                          ? InlineError(_error!, onRetry: _load)
-                          : const EmptyState(
-                              title: 'Nothing waiting',
-                              message: 'Every change has reached the server.'))
-                  : ListView(padding: const EdgeInsets.all(AppSpacing.gutter), children: [
-                      for (final entry in _groups.entries)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: SurfacePanel(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(children: [
-                                        const ReferenceIcon('clock', size: 16),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                            child: Text(
-                                                _title(entry.key, entry.value),
-                                                maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme.titleSmall)),
-                                        Text(
-                                            entry.value.any(
-                                                    (op) => op.rejected)
-                                                ? 'Needs attention'
-                                                : 'Waiting to sync',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                    color: entry.value.any((op) =>
-                                                            op.rejected)
-                                                        ? theme
-                                                            .colorScheme.error
-                                                        : theme.colorScheme
-                                                            .onSurfaceVariant))
-                                      ]),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                          entry.value
-                                              .map(_kind)
-                                              .toSet()
-                                              .join(' · '),
-                                          style: theme.textTheme.bodySmall),
-                                      if (entry.value
-                                          .any((op) => op.lastError != null)) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                            entry.value
-                                                .map((op) => op.lastError)
-                                                .whereType<String>()
-                                                .first,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                    color: theme
-                                                        .colorScheme.error))
-                                      ],
-                                      const SizedBox(height: 8),
-                                      Wrap(spacing: 8, runSpacing: 6, children: [
-                                        FilledButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _retry(entry.key),
-                                            child: const Text('Retry')),
-                                        if (entry.value.any((op) =>
-                                            op.local != null &&
-                                            op.kind !=
-                                                PendingNoteOpKind.softDelete &&
-                                            op.kind !=
-                                                PendingNoteOpKind.restore))
-                                          OutlinedButton(
-                                              onPressed: _busy
-                                                  ? null
-                                                  : () => _copy(entry.key),
-                                              child:
-                                                  const Text('Save as copy')),
-                                        TextButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _discard(entry.key),
-                                            style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    theme.colorScheme.error),
-                                            child: const Text('Discard'))
-                                      ])
-                                    ])))
-                    ]))
+                          ? NotedStatus.error(_error!, onRetry: _load)
+                          : const NotedStatus.empty('Nothing waiting'))
+                  : ListView(
+                      padding: const EdgeInsets.all(AppSpacing.gutter),
+                      children: [
+                          for (final entry in _groups.entries)
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: NotedSection(
+                                    padding:
+                                        const EdgeInsets.all(AppSpacing.md),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(children: [
+                                            Expanded(
+                                                child: Text(
+                                                    _title(
+                                                        entry.key, entry.value),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: theme
+                                                        .textTheme.titleSmall)),
+                                            Text(
+                                                entry.value.any(
+                                                        (op) => op.rejected)
+                                                    ? 'Needs attention'
+                                                    : 'Waiting to sync',
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                        color: entry.value.any(
+                                                                (op) =>
+                                                                    op.rejected)
+                                                            ? theme.colorScheme
+                                                                .error
+                                                            : theme.colorScheme
+                                                                .onSurfaceVariant))
+                                          ]),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                              entry.value
+                                                  .map(_kind)
+                                                  .toSet()
+                                                  .join(' · '),
+                                              style: theme.textTheme.bodySmall),
+                                          if (entry.value.any((op) =>
+                                              op.lastError != null)) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                                entry.value
+                                                    .map((op) => op.lastError)
+                                                    .whereType<String>()
+                                                    .first,
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme.error))
+                                          ],
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                              spacing: 8,
+                                              runSpacing: 6,
+                                              children: [
+                                                FilledButton(
+                                                    onPressed: _busy
+                                                        ? null
+                                                        : () =>
+                                                            _retry(entry.key),
+                                                    child: const Text('Retry')),
+                                                if (entry.value.any((op) =>
+                                                    op.local != null &&
+                                                    op.kind !=
+                                                        PendingNoteOpKind
+                                                            .softDelete &&
+                                                    op.kind !=
+                                                        PendingNoteOpKind
+                                                            .restore))
+                                                  OutlinedButton(
+                                                      onPressed: _busy
+                                                          ? null
+                                                          : () =>
+                                                              _copy(entry.key),
+                                                      child: const Text(
+                                                          'Save as copy')),
+                                                TextButton(
+                                                    onPressed: _busy
+                                                        ? null
+                                                        : () =>
+                                                            _discard(entry.key),
+                                                    style: TextButton.styleFrom(
+                                                        foregroundColor: theme
+                                                            .colorScheme.error),
+                                                    child:
+                                                        const Text('Discard'))
+                                              ])
+                                        ])))
+                        ]))
     ]);
   }
 }
