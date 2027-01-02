@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noted/models/user_model.dart';
 import 'package:noted/repositories/auth_repository.dart';
+import 'package:noted/utils/app_colors.dart';
 import 'package:noted/utils/app_theme.dart';
 import 'package:noted/viewmodels/auth_viewmodel.dart';
 import 'package:noted/views/sign_in_page.dart';
 import 'package:noted/views/sign_up_page.dart';
 import 'package:noted/views/verify_email_page.dart';
+import 'package:noted/widgets/pen_line.dart';
 import 'package:provider/provider.dart';
+
+import 'support/fonts.dart';
 
 class _StubAuthRepository extends AuthRepository {
   final _changes = StreamController<String?>.broadcast(sync: true);
@@ -42,6 +46,8 @@ class _StubAuthRepository extends AuthRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // Real glyph sizes, so the keyboard check measures the real layout.
+  setUpAll(loadNotedFonts);
 
   Future<void> mountPage(
     WidgetTester tester,
@@ -100,58 +106,84 @@ void main() {
     expect(editable().obscureText, isTrue);
   });
 
-  testWidgets(
-      'SignUpPage validates confirm password and toggles both password fields independently',
+  testWidgets('SignUpPage checks its three fields and creates the account',
       (tester) async {
     final repo = _StubAuthRepository();
     addTearDown(repo.close);
     await mountPage(tester, const SignUpPage(), repo: repo);
 
-    final showButtons = find.byTooltip('Show password');
-    expect(showButtons, findsNWidgets(2));
-
-    await tester.tap(showButtons.first);
-    await tester.pump();
-
-    final editables =
-        tester.widgetList<EditableText>(find.byType(EditableText)).toList();
-    expect(editables[2].obscureText, isFalse);
-    expect(editables[3].obscureText, isTrue);
-    expect(find.byTooltip('Hide password'), findsOneWidget);
-    expect(find.byTooltip('Show password'), findsOneWidget);
-
+    // The eye button replaces typing the password twice.
     final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(3));
+    expect(find.byTooltip('Show password'), findsOneWidget);
+    double progress() => tester.widget<PenLine>(find.byType(PenLine)).value;
+    expect(progress(), 0);
+
+    await tester.tap(find.text('Create account'));
+    await tester.pump();
+    expect(find.text('Tell us what to call you.'), findsOneWidget);
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    expect(repo.signUpCalls, 0);
+
     await tester.enterText(fields.at(0), 'Fikri');
     await tester.enterText(fields.at(1), 'fikri@notedapp.online');
-    await tester.enterText(fields.at(2), 'password123');
+    await tester.enterText(fields.at(2), 'short');
     await tester.pump();
-
-    await tester.ensureVisible(find.text('Create account'));
+    expect(progress(), closeTo(2 / 3, .001));
     await tester.tap(find.text('Create account'));
     await tester.pump();
-    expect(find.text('Confirm your password.'), findsOneWidget);
     expect(repo.signUpCalls, 0);
-
-    await tester.enterText(fields.at(3), 'different123');
-    await tester.pump();
-    await tester.tap(find.text('Create account'));
-    await tester.pump();
-    expect(find.text('Passwords do not match.'), findsOneWidget);
-    expect(repo.signUpCalls, 0);
-
-    // Fixing the primary password after a mismatch clears the confirm error immediately.
-    await tester.enterText(fields.at(2), 'different123');
-    await tester.pump();
-    expect(find.text('Passwords do not match.'), findsNothing);
 
     await tester.enterText(fields.at(2), 'password123');
-    await tester.enterText(fields.at(3), 'password123');
     await tester.pump();
+    expect(progress(), 1);
+    expect(find.text('Use at least 8 characters.'), findsNothing);
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
-
     expect(repo.signUpCalls, 1);
     expect(find.byType(VerifyEmailPage), findsOneWidget);
+  });
+
+  testWidgets('the main button stays above the keyboard', (tester) async {
+    final repo = _StubAuthRepository();
+    addTearDown(repo.close);
+    for (final (page, label) in [
+      (const SignInPage(), 'Sign in'),
+      (const SignUpPage(), 'Create account'),
+    ]) {
+      await mountPage(tester, page, repo: repo);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(FilledButton, label);
+      expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(844 - 310));
+      expect(tester.takeException(), isNull);
+      tester.view.resetViewInsets();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('text stays readable on every note-coloured page', () {
+    double ratio(Color a, Color b) {
+      final x = a.computeLuminance() + .05, y = b.computeLuminance() + .05;
+      return x > y ? x / y : y / x;
+    }
+
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final scheme = theme.colorScheme;
+      for (final key in ['blue', 'yellow', 'mint']) {
+        final paper = AppColors.paperTint(theme.brightness, key);
+        for (final ink in [
+          scheme.onSurface,
+          scheme.onSurfaceVariant,
+          scheme.primary,
+          scheme.error,
+        ]) {
+          expect(ratio(ink, paper), greaterThanOrEqualTo(4.5),
+              reason: '$ink on $key ${theme.brightness.name}');
+        }
+      }
+    }
   });
 
   for (final width in [360.0, 390.0, 430.0]) {

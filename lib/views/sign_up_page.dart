@@ -5,10 +5,10 @@ import '../utils/note_links.dart';
 import '../utils/organization_links.dart';
 import '../utils/validators.dart';
 import '../viewmodels/auth_viewmodel.dart';
+import '../widgets/auth_page.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/noted_ui.dart';
-import '../widgets/reference_icon.dart';
 import 'verify_email_page.dart';
 
 class SignUpPage extends StatefulWidget {
@@ -22,8 +22,7 @@ class _SignUpPageState extends State<SignUpPage> {
   bool _hasSubmitted = false;
   final _name = TextEditingController(),
       _email = TextEditingController(),
-      _password = TextEditingController(),
-      _confirmPassword = TextEditingController();
+      _password = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -37,143 +36,92 @@ class _SignUpPageState extends State<SignUpPage> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
-    _confirmPassword.dispose();
     super.dispose();
   }
+
+  double get _progress =>
+      ((_name.text.trim().isNotEmpty ? 1 : 0) +
+          (Validators.email(_email.text) == null ? 1 : 0) +
+          (_password.text.length >= 8 ? 1 : 0)) /
+      3;
+
+  void _changed(String _) => setState(() {});
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
-    return Scaffold(
-        body: SafeArea(
-            child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(28, 12, 28, 24),
-                    child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight - 36),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Transform.translate(
-                                  offset: const Offset(-12, 0),
-                                  child: IconButton(
-                                      tooltip: 'Back',
-                                      onPressed: () => Navigator.pop(context),
-                                      icon: const ReferenceIcon('back'))),
-                              const SizedBox(height: 24),
-                              Text('Start your notebook',
-                                  style: Theme.of(context).textTheme.headlineMedium),
-                              const SizedBox(height: 4),
-                              Text('It takes less than a minute.',
-                                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant)),
-                              const SizedBox(height: 32),
-                              AutofillGroup(
-                                  child: Form(
-                                      key: _formKey,
-                                      autovalidateMode: _hasSubmitted
-                                          ? AutovalidateMode.onUserInteraction
-                                          : AutovalidateMode.disabled,
-                                      child: Column(children: [
-                                        CustomTextField(
-                                            controller: _name,
-                                            label: 'Name',
-                                            hint: 'Your name',
-                                            autofillHints: const [
-                                              AutofillHints.name
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.next,
-                                            validator: (v) => v
-                                                        ?.trim()
-                                                        .isNotEmpty ==
-                                                    true
-                                                ? null
-                                                : 'Tell us what to call you.'),
-                                        const SizedBox(height: 16),
-                                        CustomTextField(
-                                            controller: _email,
-                                            label: 'Email',
-                                            hint: 'Your email address',
-                                            keyboardType:
-                                                TextInputType.emailAddress,
-                                            autofillHints: const [
-                                              AutofillHints.email
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.next,
-                                            validator: Validators.email),
-                                        const SizedBox(height: 16),
-                                        CustomTextField(
-                                            controller: _password,
-                                            label: 'Password',
-                                            hint: 'At least 8 characters',
-                                            obscureText: true,
-                                            autofillHints: const [
-                                              AutofillHints.newPassword
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.next,
-                                            onChanged: (_) {
-                                              if (_hasSubmitted) {
-                                                _formKey.currentState
-                                                    ?.validate();
-                                              }
-                                            },
-                                            validator: (v) => v == null ||
-                                                    v.length < 8
-                                                ? 'Use at least 8 characters.'
-                                                : null),
-                                        const SizedBox(height: 16),
-                                        CustomTextField(
-                                            controller: _confirmPassword,
-                                            label: 'Confirm password',
-                                            hint: 'Re-enter your password',
-                                            obscureText: true,
-                                            autofillHints: const [
-                                              AutofillHints.newPassword
-                                            ],
-                                            textInputAction:
-                                                TextInputAction.done,
-                                            onFieldSubmitted: (_) => _submit(),
-                                            validator: (v) {
-                                              if (v == null || v.isEmpty) {
-                                                return 'Confirm your password.';
-                                              }
-                                              if (v != _password.text) {
-                                                return 'Passwords do not match.';
-                                              }
-                                              return null;
-                                            }),
-                                        if (auth.errorMessage != null) ...[
-                                          const SizedBox(height: 16),
-                                          InlineError(auth.errorMessage!)
-                                        ],
-                                        const SizedBox(height: 24),
-                                        CustomButton(
-                                            label: auth.isLoading
-                                                ? 'Creating account…'
-                                                : 'Create account',
-                                            isLoading: auth.isLoading,
-                                            onPressed: _submit),
-                                      ]))),
-                              Center(
-                                  child: TextButton(
-                                      onPressed: () {
-                                        auth.clearError();
-                                        Navigator.pushReplacementNamed(
-                                            context, AppRoutes.signIn);
-                                      },
-                                      child: Text(
-                                          'Already have an account? Sign in',
-                                          style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant)))),
-                            ]))))));
+    return AuthPage(
+      color: 'yellow',
+      title: 'Create your account',
+      progress: _progress,
+      onBack: () => Navigator.pop(context),
+      footer: AuthSwitch(
+        question: 'Have an account?',
+        action: 'Sign in',
+        onPressed: () {
+          auth.clearError();
+          Navigator.pushReplacementNamed(context, AppRoutes.signIn);
+        },
+      ),
+      children: [
+        AutofillGroup(
+          child: Form(
+            key: _formKey,
+            autovalidateMode: _hasSubmitted
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomTextField(
+                    controller: _name,
+                    label: 'Name',
+                    autofillHints: const [AutofillHints.name],
+                    textInputAction: TextInputAction.next,
+                    onChanged: _changed,
+                    validator: (v) => v?.trim().isNotEmpty == true
+                        ? null
+                        : 'Tell us what to call you.'),
+                const SizedBox(height: 16),
+                CustomTextField(
+                    controller: _email,
+                    label: 'Email',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    onChanged: _changed,
+                    validator: Validators.email),
+                const SizedBox(height: 16),
+                // One password field: the eye button lets people check it, so
+                // typing it twice is not needed.
+                CustomTextField(
+                    controller: _password,
+                    label: 'Password',
+                    hint: 'At least 8 characters',
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.done,
+                    onChanged: _changed,
+                    onFieldSubmitted: (_) => _submit(),
+                    validator: (v) => v == null || v.length < 8
+                        ? 'Use at least 8 characters.'
+                        : null),
+                if (auth.errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  InlineError(auth.errorMessage!)
+                ],
+                const SizedBox(height: 24),
+                CustomButton(
+                    label:
+                        auth.isLoading ? 'Creating account…' : 'Create account',
+                    isLoading: auth.isLoading,
+                    onPressed: _submit),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _submit() async {

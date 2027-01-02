@@ -67,7 +67,7 @@ class HomePage extends StatelessWidget {
                 AppSpacing.gutter, 10, AppSpacing.gutter, bottomPadding),
             children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const NotedBrand(),
+                const NotedMark(),
                 Row(children: [
                   ActivityBell(onConnections: onConnections),
                   IconButton(

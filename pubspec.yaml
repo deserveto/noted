@@ -40,8 +40,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - docs/Logo.png
   fonts:
     - family: DM Sans
       fonts:

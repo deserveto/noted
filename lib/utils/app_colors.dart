@@ -23,6 +23,11 @@ class AppColors {
     return noteColorFor(brightness, index);
   }
 
+  /// The page colour of an open note: its own colour, softened into the paper.
+  static Color paperTint(Brightness brightness, String key) => Color.alphaBlend(
+      noteColor(brightness, key).withValues(alpha: .34),
+      brightness == Brightness.dark ? darkBackground : background);
+
   static const background = Color(0xFFF8F7F2);
   static const surface = Color(0xFFFFFFFF);
   static const searchFill = Color(0xFFEFEDE5);

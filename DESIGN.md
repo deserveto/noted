@@ -1,10 +1,26 @@
 # Noted design system
 
-The approved reference is `C:/dev/NotedUIRevised`, supplied on 2026-10-26. Its layout, typography and interaction direction replace the former Roboto/pin/circular-FAB design. Keep the original `docs/Logo.png` and the Noted name.
+The approved reference is `C:/dev/NotedUIRevised`, supplied on 2026-10-26. Its layout, typography and interaction direction replace the former Roboto/pin/circular-FAB design. The Noted name stays; the logo is described below.
 
 Noted is a professional tool for individuals and teams at work: meetings, projects, decisions, tasks and shared knowledge. Copy, examples and AI actions speak to that use; education framing (lectures, study decks, flashcards, exams) is out of scope.
 
 Dial: ENERGY 1 / RHYTHM 2 / MOTION 1. Calm and quiet, with one sage accent per screen.
+
+## Logo
+
+The logo is an "n" written in one line, chosen on 2027-01-02. Sources: `docs/assets/logo/noted-mark.svg` and `noted-icon.svg`.
+
+- Inside the app, use `NotedMark`: the bare "n" in the theme's text colour, with no tile, border or wordmark beside it.
+- The app icon is the same "n" in #F8F7F2 on a #2F2F2F tile. Android resources are `drawable-anydpi-v26/app_icon.xml` (adaptive and themed icons), `drawable/app_icon.xml` (Android 7) and `drawable/splash_icon.xml` (bare mark per theme).
+- Do not add effects, outlines or a second colour, and do not redraw the stroke at another weight.
+
+## First screens
+
+Welcome is one screen, not a tour. Note cards fall into place, then one pen stroke writes the "n" and runs on through the cards. It plays once (2.4 s), both buttons work from the first frame, and Reduce motion shows the finished picture. The headline is "Write it down. Work on it together."
+
+Sign in, sign up and email verification all use `AuthPage`: a sheet of note paper (`AppColors.paperTint`: blue, yellow, mint) with the form low on the page, the logo large behind the title, and a `PenLine` that fills as fields become valid. With the keyboard open, the main button stays visible and the large logo and the bottom link step aside. Ask for a password once; the eye button is how people check it. A complete 6-digit code submits by itself.
+
+`PenLine` means progress towards done. Use it for that only, never as decoration.
 
 ## Tokens
 
@@ -61,9 +77,9 @@ Tabs: Home, Notes, AI, Teams, Profile. AI can be disabled in Settings. Favorites
 
 Where things live: editors and settings are routes; multi-field forms (task editor, note editor) are routes; calendar, share, AI, recording, drawing and pick-one flows are sheets through `notedSheet`; dialogs hold at most a title, one or two fields or a confirmation.
 
-One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `NotesMasonry`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
+One widget per concept: `NotedListTile` for every navigation/settings row, `NotedAvatar` for every avatar, `CustomTextField` (visible label above the field) for forms, themed `SegmentedButton` for segmented choices, themed chips (selected = text-colour fill), `EmptyState` for empty states, `InlineError` for errors, plus `NoteCard`, `SliverNotesMasonry`, `SectionHeader`, `PageHeading`, `SurfacePanel`. Extend these before writing a new variant.
 
-Cards show category, title, plain-text preview, relative edit time, favorite star, workspace badge, and real collaborator avatars. The coloured edge on "Continue where you left off" is the note's own colour. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. Onboarding may show explicitly labeled examples of existing features, drawn from work (meetings, launches, reviews); card metadata starts with “Example”.
+Cards show category, title, plain-text preview, relative edit time, favorite star, workspace badge, and real collaborator avatars. The coloured edge on "Continue where you left off" is the note's own colour. Presence dots reflect expiring server records. Do not add hardcoded users, note content, notifications or AI answers to production. The welcome screen shows example note cards as decoration: they name no real people or companies, make no claims, and screen readers skip them.
 
 Destructive actions: anything reversible (delete note, remove attachment or checklist item, apply an AI edit) completes immediately and offers Undo through `notedUndoSnackBar`; anything irreversible or affecting other people (permanent delete, stop live sharing, revoke access, delete organization, leave organization) asks first through `notedConfirm(destructive: true)` naming the consequence. Error text comes from `friendlyError`; raw exception text never reaches the UI.
 

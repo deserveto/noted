@@ -166,8 +166,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Image.asset('docs/Logo.png',
-                                      height: 64, excludeFromSemantics: true),
+                                  const NotedMark(height: 44),
                                   const SizedBox(height: 24),
                                   const ReferenceIcon('lock', size: 36),
                                   const SizedBox(height: 16),

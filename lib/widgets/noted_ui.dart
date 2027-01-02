@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../services/media_url_resolver.dart';
 import '../utils/app_tokens.dart';
 import '../utils/app_colors.dart';
@@ -51,24 +52,26 @@ String relativeTime(DateTime date, {DateTime? now}) {
   return '${months[date.month - 1]} ${date.day}';
 }
 
-class NotedBrand extends StatelessWidget {
-  const NotedBrand({super.key, this.size = 30});
-  final double size;
+/// The Noted logo: an "n" written in one line, with no tile or border. It uses
+/// the theme's text colour, so it is dark on light and light on dark. The
+/// source drawing is docs/assets/logo/noted-mark.svg.
+class NotedMark extends StatelessWidget {
+  const NotedMark({super.key, this.height = 24});
+  final double height;
+
+  static const _svg = '<svg xmlns="http://www.w3.org/2000/svg" '
+      'viewBox="6.75 24.71 82.5 53.54"><path fill="none" stroke="#000" '
+      'stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round" '
+      'd="M12 42C20 28 32 25 31 40L26 73C31 48 42 29 54 30C66 31 59 50 57 60'
+      'C55 73 66 75 84 56"/></svg>';
+
   @override
-  Widget build(BuildContext context) =>
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Image.asset('docs/Logo.png',
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            excludeFromSemantics: true),
-        const SizedBox(width: 7),
-        Text('noted',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(letterSpacing: -.3)),
-      ]);
+  Widget build(BuildContext context) => SvgPicture.string(_svg,
+      width: height * 82.5 / 53.54,
+      height: height,
+      semanticsLabel: 'Noted',
+      colorFilter: ColorFilter.mode(
+          Theme.of(context).colorScheme.onSurface, BlendMode.srcIn));
 }
 
 class NotedAvatar extends StatelessWidget {

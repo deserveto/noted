@@ -383,7 +383,7 @@ void main() {
       addTearDown(repo.close);
       await mountVerifyPage(tester, repo: repo);
 
-      expect(find.text('Verify your email'), findsOneWidget);
+      expect(find.text('Check your email'), findsOneWidget);
       expect(
         find.text('Enter the 6-digit code sent to fikri@notedapp.online.'),
         findsOneWidget,
@@ -403,14 +403,14 @@ void main() {
       // Decorative digit boxes must not expose duplicate semantics nodes.
       expect(find.bySemanticsLabel('4'), findsNothing);
 
-      await tester.tap(find.text('Verify email'));
+      // The sixth digit submits by itself; no tap is needed.
       await tester.pumpAndSettle();
 
       expect(repo.lastVerifyEmail, 'fikri@notedapp.online');
       expect(repo.lastVerifyToken, '482910');
       expect(repo.lastVerifyName, 'Fikri');
 
-      expect(find.text('Resend code in 60s'), findsOneWidget);
+      expect(find.textContaining('Resend code in '), findsOneWidget);
       await tester.pump(const Duration(seconds: 60));
       expect(find.text('Resend code'), findsOneWidget);
 
