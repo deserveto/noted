@@ -67,13 +67,14 @@ A JSON export does not include attachment files, and the app cannot restore note
 
 ## Get the app
 
-The latest beta is **2.0.11 (build 14)**, for Android 7 or later.
+The latest beta is **2.1.0 (build 15)**, for Android 7 or later.
 
-1. Download the APK from the [2.0.1 beta release](https://github.com/deserveto/noted/releases/tag/v2.0.1-beta.4) and install it. This is the newest build on GitHub.
+1. Download the APK from the [2.1.0 beta release](https://github.com/deserveto/noted/releases/tag/v2.1.0-beta.15) and install it.
 2. Create an account or sign in.
-3. Open **Settings**, choose **Check for updates** and install the latest beta.
 
-Newer betas are delivered only inside the app, to signed-in accounts. Android asks you to confirm each installation. Install updates over the current app; uninstalling first deletes notes that have not synced.
+Already have a beta? Tap your picture on Home, open **Support & about** and choose **Check for updates**. On 2.0.11 and older, it is in **Settings**.
+
+New betas always arrive inside the app, for signed-in accounts. Not every beta is also on GitHub. Android asks you to confirm each installation. Install updates over the current app; uninstalling first deletes notes that have not synced.
 
 ## Run it locally
 
