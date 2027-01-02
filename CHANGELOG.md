@@ -3,6 +3,9 @@
 ## Unreleased
 
 - New first screens: one welcome screen instead of a three-page tour, and sign-in, sign-up and code pages that look like coloured note paper. Sign-up asks for your password once, a complete email code submits by itself, and the main button stays above the keyboard.
+- Photos in a note: a picked photo shows right away while it uploads, and you can keep writing. Hold a photo to drag it, with a line that shows where it will land, or tap it for Move up and Move down.
+- Text no longer jumps when a photo loads. Photos added from this version on keep their exact space; older ones keep a close estimate.
+- A photo that could not upload stays in the note with Retry, and Noted asks before you leave without it. Viewing a photo fills the screen and has a close button.
 - Notes stays fast with a large library: only the cards near the screen are built, and the regular refresh no longer redraws notes that did not change.
 - Organization, room and member pages keep their content on screen while they refresh.
 - A voice recording or drawing is no longer lost by swiping the sheet down or pressing Back; Noted asks first.

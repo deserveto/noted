@@ -1,4 +1,5 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member, prefer_const_constructors
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:noted/models/app_release.dart';
 import 'package:noted/models/organization_model.dart';
 import 'package:noted/models/settings_model.dart';
@@ -20,6 +22,7 @@ import 'package:noted/repositories/organization_repository.dart';
 import 'package:noted/repositories/settings_repository.dart';
 import 'package:noted/repositories/update_repository.dart';
 import 'package:noted/services/app_lock_gate.dart';
+import 'package:noted/services/attachment_service.dart';
 import 'package:noted/services/recently_deleted_page.dart';
 import 'package:noted/services/supabase_service.dart';
 import 'package:noted/services/update_service.dart';
@@ -49,7 +52,9 @@ import 'package:noted/views/welcome_page.dart';
 import 'package:noted/views/workspaces_page.dart';
 import 'package:noted/widgets/note_attachments.dart';
 import 'package:noted/widgets/note_share_sheet.dart';
+import 'package:noted/widgets/note_photo.dart';
 import 'package:noted/widgets/noted_ui.dart';
+import 'package:noted/widgets/rich_note_embed.dart';
 import 'package:noted/widgets/update_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -65,11 +70,15 @@ class Shot {
       this.signedIn = true,
       this.empty = false,
       this.lock = false,
-      this.motion = false});
+      this.motion = false,
+      this.settle = true});
   final String name;
   final Widget Function() page;
   final Steps? steps;
   final bool signedIn, empty, lock;
+
+  /// False for a moment that keeps moving, such as an upload or a drag.
+  final bool settle;
 
   /// Runs with animations on. AiPage scrolls with Duration.zero when motion is
   /// reduced, which fails a Flutter debug assertion.
@@ -176,6 +185,45 @@ const _organization = Organization(
 
 Widget _editor() => AddEditNotePage(note: notes.first);
 
+final _photo = File('tools/screenshots/photo.jpg').readAsBytesSync();
+
+/// Uploads the example photo, never finishes, or fails.
+class _Uploads extends AttachmentService {
+  _Uploads(this._result);
+  final Future<Map<String, dynamic>> Function() _result;
+  @override
+  Future<Map<String, dynamic>> upload(
+          {required String noteId,
+          required Uint8List bytes,
+          required String type,
+          required String name,
+          required String contentType,
+          int? duration}) =>
+      _result();
+}
+
+Widget _photoEditor(Future<Map<String, dynamic>> Function() result) =>
+    AddEditNotePage(
+        note: notes.first,
+        attachmentService: _Uploads(result),
+        pickImage: () async => XFile.fromData(_photo, name: 'photo.jpg'));
+
+Widget _photoAdded() => _photoEditor(
+    () async => {'type': 'image', 'path': 'users/$me/notes/n1/photo.jpg'});
+
+/// Adds the photo under "Before launch".
+Future<void> _addPhoto(WidgetTester t) async {
+  final editor = t.widget<QuillEditor>(find.byType(QuillEditor));
+  final text = editor.controller.document.toPlainText();
+  editor.controller.updateSelection(
+      TextSelection.collapsed(offset: text.indexOf('Before launch')),
+      ChangeSource.local);
+  await t.tap(find.byTooltip('Add image'));
+  for (var i = 0; i < 12; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
 final shots = <Shot>[
   Shot('01-welcome', () => const WelcomePage(), signedIn: false),
   Shot('04-sign-up', () => const SignUpPage(), signedIn: false),
@@ -246,6 +294,37 @@ final shots = <Shot>[
           both(tapTip('Chat history'),
               tapText('Action items from the launch plan')))),
   Shot('20-editor', _editor),
+  Shot('20b-photo-uploading',
+      () => _photoEditor(() => Completer<Map<String, dynamic>>().future),
+      steps: _addPhoto, settle: false),
+  Shot('20c-photo-failed',
+      () => _photoEditor(() async => throw StateError('offline')),
+      steps: _addPhoto),
+  Shot('20d-photo', _photoAdded, steps: _addPhoto),
+  Shot('20e-photo-menu', _photoAdded, steps: (t) async {
+    await _addPhoto(t);
+    await t.tap(find.byType(NoteImageEmbed));
+    await t.pumpAndSettle();
+  }),
+  Shot('20f-photo-drag', _photoAdded, steps: (t) async {
+    await _addPhoto(t);
+    final hold = await t.startGesture(t.getCenter(find.byType(PhotoFrame)));
+    await t.pump(const Duration(milliseconds: 400));
+    await hold.moveBy(const Offset(20, 10));
+    await hold.moveTo(t
+            .getTopLeft(find.byWidgetPredicate((w) =>
+                w is RichText && w.text.toPlainText().contains('Review')))
+            .translate(150, 2));
+    await t.pump();
+    addTearDown(hold.cancel);
+  }, settle: false),
+  Shot('20g-photo-view', _photoAdded, steps: (t) async {
+    await _addPhoto(t);
+    await t.tap(find.byType(NoteImageEmbed));
+    await t.pumpAndSettle();
+    await t.tap(find.text('View image'));
+    await t.pumpAndSettle();
+  }),
   Shot('21-editor-new', () => const AddEditNotePage()),
   Shot('22-editor-more', _editor, steps: tapTip('More actions')),
   Shot('23-share', _editor,
@@ -447,7 +526,7 @@ void captureAll({required bool dark, required int shard}) {
           await precacheImage((image.widget as Image).image, image);
         }
       });
-      await tester.pumpAndSettle();
+      shot.settle ? await tester.pumpAndSettle() : await tester.pump();
       note(tester.takeException());
       await tester.runAsync(() async {
         final boundary =

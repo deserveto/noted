@@ -171,8 +171,8 @@ class _NoteAttachmentState extends State<NoteAttachment> {
                     if (widget.onMove != null)
                       IconButton.filledTonal(
                           tooltip: a['type'] == 'doodle'
-                              ? 'Move drawing into note'
-                              : 'Move image into note',
+                              ? 'Place drawing in the text'
+                              : 'Place image in the text',
                           onPressed: widget.onMove,
                           style: IconButton.styleFrom(
                               minimumSize: const Size(44, 44)),

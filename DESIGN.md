@@ -69,7 +69,7 @@ Functional text is never below 12px; the one exception is the 11px bottom naviga
 
 Use `lib/utils/app_tokens.dart`: `AppSpacing` (gutter 24, sheet gutter 20, `fabClearance`, `maxContentWidth` 700), `AppRadii` (icon button 12, control and note 16, surface 18, dialog 20, sheet top 28), `AppMotion`. Pills are fully rounded. Targets are 44px minimum. The shell FAB is 56px with radius 18px, and scrolling content under it ends with `AppSpacing.fabClearance`.
 
-Icons come from `widgets/reference_icon.dart`; Live always uses the broadcast path. `chevronDown` marks dropdowns; `up`/`down` are feedback thumbs only. The sparkle marks Noted AI entry points (tab, editor button) and nothing else. The back button icon is set once in the theme.
+Icons come from `widgets/reference_icon.dart`; Live always uses the broadcast path. `chevronDown` marks dropdowns; `up`/`down` are feedback thumbs only; direction uses `arrow-up`/`arrow-down`. The sparkle marks Noted AI entry points (tab, editor button) and nothing else. The back button icon is set once in the theme.
 
 ## Navigation and components
 
@@ -88,6 +88,14 @@ Organizations: the feature is "Organizations"; rooms sit directly in the organiz
 Noted AI: always named "Noted AI". The screen has a plain title, history and new-chat actions, an intro line, and business actions (summary, action items, decisions, risks and open questions, status update, related notes). Answers are labelled as unsaved drafts, cite their source notes, and change nothing until the person saves, inserts or replaces.
 
 Sheets rely on Flutter modal focus, dismissal and back behavior. All icon controls have tooltips; counts, save status, errors and streamed AI answers use live semantics. Respect MediaQuery.disableAnimations and the user's Reduce motion setting. Prefer quiet 200–240ms motion; skeleton pulses use 1200ms. The calendar supports tab traversal and arrow keys. Library results use a two-column masonry layout or a list.
+
+## Photos in notes
+
+A photo takes a full line in the text (`PhotoFrame`, at most 280px tall, radius 16) and nothing is drawn on top of it except upload state. Its width and height are stored as attributes on the image, so the space is right before the file loads; unknown sizes start at 4:3.
+
+A picked photo appears at once through `PhotoUpload`, as an embed that `DocumentCodec.encode` always leaves out. It is never saved, synced or part of Undo. Deleting it cancels the upload, and a failed one stays with Retry.
+
+Tap opens the actions, hold drags. Every drag has a button equivalent (Move up, Move down). Moves go through `NoteImageDocument.moveToLine`: one undoable change that gives the photo its own line and leaves the text, lists and headings around it as they were.
 
 ## Rich documents and persistence
 

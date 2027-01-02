@@ -55,7 +55,7 @@ The app renders these screens from its own code with example data. They follow y
 
 | | |
 |---|---|
-| **Write** | Rich text with headings, lists, checklists and quotes. Add images, drawings and voice memos. |
+| **Write** | Rich text with headings, lists, checklists and quotes. Add photos and drag them where you want, draw, or record voice memos. |
 | **Find** | Search titles and text, filter by category, favorites or workspace, and browse by date. Deleted notes stay in Recently deleted for 30 days. |
 | **Work offline** | Keep writing without a connection. The app shows what is waiting to sync and lets you resolve conflicts side by side. |
 | **Share** | Edit a note together with edit or view access, or send someone their own copy. |

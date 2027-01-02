@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import 'package:noted/viewmodels/note_viewmodel.dart';
 import 'package:noted/viewmodels/settings_viewmodel.dart';
 import 'package:noted/views/add_edit_note_page.dart';
 import 'package:noted/widgets/note_attachments.dart';
+import 'package:noted/widgets/note_photo.dart';
 import 'package:noted/widgets/rich_note_embed.dart';
 
 import 'support/draft_attachment_cases.dart';
@@ -212,6 +214,10 @@ Future<void> _addImage(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// A real 60 x 40 picture, so its size is known.
+final _png = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAXElEQVR4nNXOQREAIAzAsFL1aEELovCwD9coyNrnUiNBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEuTvwMQD3jwCTibBDM4AAAAASUVORK5CYII=');
+
 XFile _file() => XFile.fromData(
       Uint8List.fromList([1, 2, 3]),
       name: 'photo.png',
@@ -282,51 +288,6 @@ void main() {
     }
   });
 
-  testWidgets('new image move is one undoable document change', (tester) async {
-    final note = NoteModel.empty('owner')
-        .copyWith(noteId: 'note', content: _twoParagraphs());
-    final harness = _harness(note);
-    harness.picker.file = _file();
-    addTearDown(harness.dispose);
-    await _pumpEditor(tester, harness, note);
-    final controller = _controller(tester);
-    await _focusEditor(tester, controller);
-    await _addImage(tester);
-    // Close Quill's 400 ms history window so the move is its own undo entry.
-    controller.document.history.lastRecorded = 0;
-
-    await tester.tap(find.byTooltip('Move image'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tap in the note where the image should go.'),
-        findsOneWidget);
-
-    controller.updateSelection(
-        const TextSelection.collapsed(offset: 8), quill.ChangeSource.local);
-    await tester.pump();
-    expect(find.text('Move here'), findsOneWidget);
-    await tester.tap(find.text('Move here'));
-    await tester.pumpAndSettle();
-
-    final images = NoteImageDocument.images(controller.document);
-    expect(images, hasLength(1));
-    expect(images.single.index, 7);
-    expect(controller.document.toPlainText().replaceAll('\uFFFC', '').trim(),
-        'First paragraph\nSecond paragraph');
-
-    controller.undo();
-    await tester.pump();
-    expect(NoteImageDocument.images(controller.document).single.index, 0);
-    expect(controller.document.toPlainText().replaceAll('\uFFFC', '').trim(),
-        'First paragraph\nSecond paragraph');
-
-    controller.redo();
-    await tester.pump();
-    expect(NoteImageDocument.images(controller.document).single.index, 7);
-    expect(controller.document.toPlainText().replaceAll('\uFFFC', '').trim(),
-        'First paragraph\nSecond paragraph');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   testWidgets('legacy trailing image moves inline and undo restores it',
       (tester) async {
     final note = NoteModel.empty('owner').copyWith(
@@ -347,13 +308,9 @@ void main() {
     final controller = _controller(tester);
     expect(find.byType(NoteAttachment), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Move image into note'));
+    await tester.tap(find.byTooltip('Place image in the text'));
     await tester.pumpAndSettle();
-    controller.updateSelection(
-        const TextSelection.collapsed(offset: 8), quill.ChangeSource.local);
-    await tester.pump();
-    await tester.tap(find.text('Move here'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
 
     expect(NoteImageDocument.images(controller.document), hasLength(1));
     expect(find.byType(NoteImageEmbed), findsOneWidget);
@@ -558,7 +515,7 @@ void main() {
     await _focusEditor(tester, controller);
     await _addImage(tester);
     expect(NoteImageDocument.images(controller.document), isEmpty);
-    expect(find.text('Could not add attachment.'), findsOneWidget);
+    expect(find.text('Could not upload the image.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     harness.dispose();
 
@@ -596,7 +553,7 @@ void main() {
     await _addImage(tester);
     expect(harness.picker.calls, 1);
     expect(harness.attachments.uploads, ['image']);
-    expect(find.text('Could not add attachment.'), findsOneWidget);
+    expect(find.text('Could not upload the image.'), findsOneWidget);
     expect(NoteImageDocument.images(controller.document), isEmpty);
 
     harness.attachments.error = null;
@@ -606,7 +563,7 @@ void main() {
     // The picker was not reopened: the originally picked bytes were reused.
     expect(harness.picker.calls, 1);
     expect(harness.attachments.uploads, ['image', 'image']);
-    expect(find.text('Could not add attachment.'), findsNothing);
+    expect(find.text('Could not upload the image.'), findsNothing);
     expect(NoteImageDocument.images(controller.document), isNotEmpty);
   });
 
@@ -708,7 +665,7 @@ void main() {
           attachments: [if (entry) attached],
         );
     Future<void> choose(WidgetTester tester, String action) async {
-      await tester.tap(find.byTooltip('Image actions'));
+      await tester.tap(find.byType(NoteImageEmbed));
       await tester.pumpAndSettle();
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
@@ -781,7 +738,7 @@ void main() {
       harness.picker.file = _file();
       await _pumpEditor(tester, harness, note);
       final controller = _controller(tester);
-      await tester.tap(find.byTooltip('Image actions'));
+      await tester.tap(find.byType(NoteImageEmbed));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replace image'));
       for (var i = 0; i < 6; i++) {
@@ -801,28 +758,34 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     });
 
-    testWidgets('undoing a move keeps text typed after it', (tester) async {
+    testWidgets('Move up and Move down step through the text and undo',
+        (tester) async {
       final note = withImage();
       final harness = _harness(note);
       addTearDown(harness.dispose);
       await _pumpEditor(tester, harness, note);
       final controller = _controller(tester);
-      await tester.tap(find.byTooltip('Move image'));
-      await tester.pump();
-      controller.updateSelection(
-          const TextSelection.collapsed(offset: 0), quill.ChangeSource.local);
-      await tester.pump();
-      await tester.tap(find.text('Move here'));
+      int at() => NoteImageDocument.images(controller.document).single.index;
+      await choose(tester, 'Move up');
+      expect(at(), 0);
+
+      // At the top there is no Move up to offer.
+      await tester.tap(find.byType(NoteImageEmbed));
       await tester.pumpAndSettle();
-      expect(NoteImageDocument.images(controller.document).single.index, 0);
+      expect(find.text('Move up'), findsNothing);
+      await tester.tap(find.text('Move down'));
+      await tester.pumpAndSettle();
+      expect(at(), 'First\n'.length);
+
+      await choose(tester, 'Move down');
+      expect(at(), 'First\nSecond\n'.length);
       controller.replaceText(
-          controller.document.length - 1, 0, ' typed', null);
+          0, 0, 'typed ', const TextSelection.collapsed(offset: 6));
       await tester.pump();
       await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
       await tester.pumpAndSettle();
-      expect(NoteImageDocument.images(controller.document).single.index,
-          'First\n'.length);
-      expect(controller.document.toPlainText(), contains('typed'));
+      expect(at(), 'typed First\n'.length);
+      expect(controller.document.toPlainText(), startsWith('typed First\n'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 6));
     });
@@ -851,6 +814,302 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 6));
+    });
+  });
+
+  group('photos in the text', () {
+    const sized = {
+      'insert': {'image': _imageRef},
+      'attributes': {'width': '1200', 'height': '900'},
+    };
+    NoteModel noteWith(List<Map<String, dynamic>> ops) => NoteModel.empty('owner')
+        .copyWith(noteId: 'note', revision: 1, content: _richContent(ops));
+    Finder line(String text) => find.byWidgetPredicate((widget) =>
+        widget is RichText && widget.text.toPlainText().contains(text));
+    void phone(WidgetTester tester) {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> leave(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    }
+
+    Future<Completer<Map<String, dynamic>>> startUpload(
+        WidgetTester tester, _Harness harness, NoteModel note,
+        {required int offset}) async {
+      final upload = harness.attachments.pending = Completer();
+      harness.picker.file =
+          XFile.fromData(_png, name: 'photo.png', mimeType: 'image/png');
+      await _pumpEditor(tester, harness, note);
+      await _focusEditor(tester, _controller(tester), offset: offset);
+      await tester.tap(find.byTooltip('Add image'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      return upload;
+    }
+
+    const uploaded = {
+      'type': 'image',
+      'path': 'users/owner/notes/note/1_photo.png',
+      'url': _imageRef,
+    };
+    NoteModel plain() => noteWith([
+          {'insert': 'First\nSecond\n'}
+        ]);
+
+    testWidgets('a picked photo shows at once and nothing moves when it is done',
+        (tester) async {
+      final note = plain();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      final upload =
+          await startUpload(tester, harness, note, offset: 'First\n'.length);
+      final controller = _controller(tester);
+
+      expect(find.byType(PhotoUploadPreview), findsOneWidget);
+      expect(tester.getSize(find.byType(LocalPhoto)).height, 40);
+      final second = tester.getTopLeft(line('Second'));
+
+      // Writing goes on during the upload, and what is saved has no trace of
+      // the unfinished photo.
+      final end = controller.document.length - 1;
+      controller.replaceText(
+          end, 0, ' more', TextSelection.collapsed(offset: end + 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(harness.repo.saved.last.content, contains('Second more'));
+      expect(harness.repo.saved.last.content, isNot(contains('image')));
+      expect(harness.repo.saved.last.content, isNot(contains('local')));
+      expect(
+          tester
+              .widget<IconButton>(find.ancestor(
+                  of: find.byTooltip('Formatting'),
+                  matching: find.byType(IconButton)))
+              .onPressed,
+          isNotNull);
+
+      final caret = controller.selection;
+      upload.complete(uploaded);
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoUploadPreview), findsNothing);
+      expect(tester.getTopLeft(line('Second more')), second);
+      expect(controller.selection, caret);
+      final image = NoteImageDocument.images(controller.document).single;
+      expect(image.size, const Size(60, 40));
+      expect(harness.repo.saved.last.content, contains('"width":"60"'));
+
+      // One Undo takes the photo out and leaves the writing.
+      controller.undo();
+      await tester.pump();
+      expect(controller.document.toPlainText(), 'First\nSecond more\n');
+      await leave(tester);
+    });
+
+    testWidgets('someone else writing during the upload keeps the preview',
+        (tester) async {
+      final note = plain();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      final upload =
+          await startUpload(tester, harness, note, offset: 'First\n'.length);
+      harness.repo.updates.add(note.copyWith(
+          revision: 2,
+          content: _richContent([
+            {'insert': 'Theirs\nFirst\nSecond\n'}
+          ])));
+      await tester.pump();
+      await tester.pump();
+      final controller = _controller(tester);
+      expect(find.byType(PhotoUploadPreview), findsOneWidget);
+      expect(NoteImageDocument.localPhotoIndex(controller.document),
+          'Theirs\nFirst\n'.length);
+      upload.complete(uploaded);
+      await tester.pumpAndSettle();
+      expect(NoteImageDocument.images(controller.document).single.index,
+          'Theirs\nFirst\n'.length);
+      await leave(tester);
+    });
+
+    testWidgets('deleting the preview cancels the photo', (tester) async {
+      final note = plain();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      final upload = await startUpload(tester, harness, note, offset: 0);
+      final controller = _controller(tester);
+      controller.replaceText(0, 1, '', const TextSelection.collapsed(offset: 0));
+      await tester.pump();
+      expect(find.byType(PhotoUploadPreview), findsNothing);
+      upload.complete(uploaded);
+      await tester.pumpAndSettle();
+      expect(NoteImageDocument.images(controller.document), isEmpty);
+      expect(harness.attachments.removed, [uploaded['path']]);
+      await leave(tester);
+    });
+
+    testWidgets('a failed photo stays, says so, and can be sent again',
+        (tester) async {
+      final note = plain();
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      final upload = await startUpload(tester, harness, note, offset: 0);
+      upload.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not uploaded'), findsOneWidget);
+
+      // Leaving would lose it, so the app asks.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Leave without this image?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Not uploaded'), findsOneWidget);
+
+      harness.attachments.pending = null;
+      await tester.tap(find.text('Not uploaded'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Retry'));
+      await tester.pumpAndSettle();
+      expect(harness.picker.calls, 1);
+      expect(find.text('Could not upload the image.'), findsNothing);
+      expect(NoteImageDocument.images(_controller(tester).document).single.index,
+          0);
+      await leave(tester);
+    });
+
+    testWidgets('a stored photo keeps its space before it has loaded',
+        (tester) async {
+      final signed = Completer<String>();
+      MediaUrlResolver.setSignerForTesting((_, __) => signed.future);
+      final note = noteWith([
+        {'insert': 'First\n'},
+        sized,
+        {'insert': '\nSecond\n'},
+      ]);
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final before = tester.getTopLeft(line('Second'));
+      signed.complete('https://example.test/photo.png');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(line('Second')), before);
+      expect(
+          tester
+              .getSize(find.descendant(
+                  of: find.byType(PhotoFrame), matching: find.byType(Image)))
+              .height,
+          PhotoFrame.maxHeight);
+      await leave(tester);
+    });
+
+    testWidgets('holding a photo drags it to where the line shows',
+        (tester) async {
+      phone(tester);
+      final note = noteWith([
+        {'insert': 'First\n'},
+        sized,
+        {'insert': '\nSecond\nThird\n'},
+      ]);
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final controller = _controller(tester);
+      final dropLine = find.byKey(const ValueKey('photo-drop-line'));
+      int at() => NoteImageDocument.images(controller.document).single.index;
+
+      final drag = await tester
+          .startGesture(tester.getCenter(find.byType(NoteImageEmbed)));
+      await tester.pump(const Duration(milliseconds: 400));
+      // Over itself nothing would change, so no line shows.
+      await drag.moveBy(const Offset(0, 5));
+      await tester.pump();
+      expect(dropLine, findsNothing);
+
+      final first = tester.getRect(line('First'));
+      await drag.moveTo(first.topLeft + const Offset(30, 2));
+      await tester.pump();
+      expect(dropLine, findsOneWidget);
+      expect(tester.getCenter(dropLine).dy, lessThan(first.center.dy));
+
+      // Someone else adds a line above during the drag.
+      harness.repo.updates.add(note.copyWith(
+          revision: 2,
+          content: _richContent([
+            {'insert': 'Theirs\nFirst\n'},
+            sized,
+            {'insert': '\nSecond\nThird\n'},
+          ])));
+      await tester.pump();
+      await tester.pump();
+      final third = tester.getRect(line('Third'));
+      await drag.moveTo(third.bottomLeft + const Offset(30, -2));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(at(), 'Theirs\nFirst\nSecond\nThird\n'.length);
+      expect(dropLine, findsNothing);
+      expect(NoteImageDocument.images(controller.document).single.size,
+          const Size(1200, 900));
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
+
+    testWidgets('dropping outside the note leaves the photo alone',
+        (tester) async {
+      phone(tester);
+      final note = noteWith([
+        {'insert': 'First\n'},
+        sized,
+        {'insert': '\nSecond\n'},
+      ]);
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final drag = await tester
+          .startGesture(tester.getCenter(find.byType(NoteImageEmbed)));
+      await tester.pump(const Duration(milliseconds: 400));
+      await drag.moveTo(const Offset(40, 4));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(
+          NoteImageDocument.images(_controller(tester).document).single.index,
+          'First\n'.length);
+      expect(find.text('Image moved'), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('a photo can be dropped between list items', (tester) async {
+      phone(tester);
+      final note = noteWith([
+        sized,
+        {'insert': '\nOne'},
+        {
+          'insert': '\n',
+          'attributes': {'list': 'bullet'}
+        },
+        {'insert': 'Two'},
+        {
+          'insert': '\n',
+          'attributes': {'list': 'bullet'}
+        },
+      ]);
+      final harness = _harness(note);
+      addTearDown(harness.dispose);
+      await _pumpEditor(tester, harness, note);
+      final drag = await tester
+          .startGesture(tester.getCenter(find.byType(NoteImageEmbed)));
+      await tester.pump(const Duration(milliseconds: 400));
+      await drag.moveTo(
+          tester.getRect(line('Two')).topLeft + const Offset(10, 2));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(_controller(tester).document.toPlainText(), 'One\n\uFFFC\nTwo\n');
+      await leave(tester);
     });
   });
 }
